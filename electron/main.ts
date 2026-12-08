@@ -1,7 +1,6 @@
 import path from "node:path";
-import { app, BrowserWindow, ipcMain, shell } from "electron";
-
-// UI scaffold only: no server calls, no OffShoot or Resolve integration yet.
+import { app, BrowserWindow, shell } from "electron";
+import { registerIpc } from "./ipc";
 
 const devServerUrl = process.env.VITE_DEV_SERVER_URL;
 
@@ -37,9 +36,8 @@ function createWindow(): BrowserWindow {
   return win;
 }
 
-ipcMain.handle("app:version", () => app.getVersion());
-
 void app.whenReady().then(() => {
+  registerIpc();
   createWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

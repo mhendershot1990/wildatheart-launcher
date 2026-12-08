@@ -1,8 +1,13 @@
+import { useState } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { HashRouter, Navigate, Route, Routes } from "react-router";
+import { ApiError } from "@/api/client";
 import { AppShell } from "@/components/shell/AppShell";
 import { ToastProvider } from "@/components/ui/Toast";
+import { ChangePassword } from "@/screens/ChangePassword";
 import { Login } from "@/screens/Login";
 import { ProjectPicker } from "@/screens/ProjectPicker";
+import { Splash } from "@/screens/Splash";
 import { RawMedia } from "@/screens/media/RawMedia";
 import { Proxies } from "@/screens/media/Proxies";
 import { Volumes } from "@/screens/offload/Volumes";
@@ -10,11 +15,24 @@ import { Offloads } from "@/screens/offload/Offloads";
 import { Jobs } from "@/screens/transcode/Jobs";
 import { Settings } from "@/screens/settings/Settings";
 import { SessionProvider, useSession } from "@/state/session";
-import type { Me } from "@/types/api";
+
+function newQueryClient(): QueryClient {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        staleTime: 15_000,
+        // Client errors (401/403/404/422) won't fix themselves; retry only network/5xx.
+        retry: (count, err) => count < 2 && !(err instanceof ApiError && err.status >= 400 && err.status < 500),
+      },
+    },
+  });
+}
 
 function AppRoutes() {
-  const { user } = useSession();
-  if (!user) return <Login />;
+  const { status, info } = useSession();
+  if (status === "loading") return <Splash />;
+  if (status === "signed-out") return <Login />;
+  if (info?.must_change_password) return <ChangePassword />;
   return (
     <Routes>
       <Route element={<AppShell />}>
@@ -34,14 +52,17 @@ function AppRoutes() {
   );
 }
 
-export function App({ initialUser }: { initialUser?: Me | null }) {
+export function App() {
+  const [client] = useState(newQueryClient);
   return (
-    <SessionProvider initialUser={initialUser}>
+    <QueryClientProvider client={client}>
       <ToastProvider>
-        <HashRouter>
-          <AppRoutes />
-        </HashRouter>
+        <SessionProvider>
+          <HashRouter>
+            <AppRoutes />
+          </HashRouter>
+        </SessionProvider>
       </ToastProvider>
-    </SessionProvider>
+    </QueryClientProvider>
   );
 }

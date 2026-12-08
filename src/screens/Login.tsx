@@ -1,58 +1,72 @@
-import { useState } from "react";
-import { KeyRound, ShieldCheck } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { KeyRound } from "lucide-react";
+import { errorMessage } from "@/api/client";
 import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Field";
-import { Dot } from "@/components/ui/StatusPill";
 import { useSession } from "@/state/session";
+import { ConnectionFields } from "./login/ConnectionFields";
 
-export function Login() {
-  const { signIn } = useSession();
-  const [username, setUsername] = useState("dit.sam");
-  const [password, setPassword] = useState("");
-
+export function AuthCard({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
   return (
     <div className="drag flex h-full items-center justify-center bg-bg">
-      <form
-        className="no-drag w-[380px] rounded-xl border border-line bg-panel p-7 shadow-2xl"
-        onSubmit={(e) => {
-          e.preventDefault();
-          signIn();
-        }}
-      >
+      <div className="no-drag w-[400px] rounded-xl border border-line bg-panel p-7 shadow-2xl">
         <div className="mb-6 flex items-center gap-3">
           <div className="flex size-10 items-center justify-center rounded-lg bg-accent/15 text-accent">
             <KeyRound size={18} />
           </div>
           <div>
-            <h1 className="text-base font-semibold">Wild at Heart Launcher</h1>
-            <p className="text-xs text-muted">Sign in to the pipeline server</p>
+            <h1 className="text-base font-semibold">{title}</h1>
+            <p className="text-xs text-muted">{subtitle}</p>
           </div>
         </div>
-        <div className="flex flex-col gap-4">
-          <Field label="Username">
-            <Input value={username} onChange={(e) => setUsername(e.target.value)} autoFocus />
-          </Field>
-          <Field label="Password">
-            <Input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-            />
-          </Field>
-          <Button variant="primary" type="submit" className="mt-1 h-9">
-            Sign in
-          </Button>
-        </div>
-        <div className="mt-6 flex items-center gap-2 border-t border-line pt-4 text-[11px] text-muted">
-          <Dot tone="ok" />
-          <span className="font-mono">https://wah-db.local</span>
-          <span className="ml-auto flex items-center gap-1">
-            <ShieldCheck size={12} className="text-ok" /> Certificate trusted
-          </span>
-        </div>
-        <p className="mt-2 text-[11px] text-faint">Workstation: DIT-CART-01 · v0.1.0</p>
-      </form>
+        {children}
+      </div>
     </div>
+  );
+}
+
+export function Login() {
+  const { signIn, notice } = useSession();
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await signIn(username.trim().toLowerCase(), password);
+    } catch (err) {
+      setError(errorMessage(err));
+      setPassword("");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <AuthCard title="Wild at Heart Launcher" subtitle="Sign in to the pipeline server">
+      <form className="flex flex-col gap-4" onSubmit={(e) => void submit(e)}>
+        {notice && <p className="rounded-md bg-warn/10 px-3 py-2 text-xs text-warn">{notice}</p>}
+        <Field label="Username">
+          <Input value={username} onChange={(e) => setUsername(e.target.value)} autoFocus autoComplete="username" />
+        </Field>
+        <Field label="Password">
+          <Input
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="current-password"
+          />
+        </Field>
+        {error && <p className="text-xs text-err">{error}</p>}
+        <Button variant="primary" type="submit" className="mt-1 h-9" disabled={busy || !username || !password}>
+          {busy ? "Signing in…" : "Sign in"}
+        </Button>
+        <ConnectionFields />
+      </form>
+    </AuthCard>
   );
 }

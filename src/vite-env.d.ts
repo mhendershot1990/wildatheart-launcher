@@ -1,8 +1,5 @@
 /// <reference types="vite/client" />
 
 interface Window {
-  launcher?: {
-    platform: string;
-    getVersion: () => Promise<string>;
-  };
+  launcher?: import("../shared/bridge").LauncherBridge;
 }

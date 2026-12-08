@@ -1,8 +1,7 @@
 import { useParams } from "react-router";
-import { projects } from "@/mock/projects";
-import type { Project } from "@/types/api";
 
-export function useCurrentProject(): Project | undefined {
+/** The project uuid from the /p/:projectId route. Screens under that route always have one. */
+export function useProjectId(): string {
   const { projectId } = useParams();
-  return projects.find((p) => p.uuid === projectId);
+  return projectId ?? "";
 }
