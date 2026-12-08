@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NPM_VERSION: "11.19.1"
+
+jobs:
+  checks:
+    name: Lint, types, tests, audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Pin npm
+        run: npm install -g "npm@${NPM_VERSION}"
+      - name: Install (fails if package-lock.json is out of date)
+        run: npm ci
+      - name: No floating versions in package.json
+        run: |
+          if grep -nE '"[~^]|": "(latest|\*|>)' package.json; then
+            echo "::error::package.json must use exact versions"; exit 1
+          fi
+      - name: Lint and format
+        run: npm run lint
+      - name: Types
+        run: npm run typecheck
+      - name: Tests
+        run: npm test
+      - name: Audit
+        run: npm audit --audit-level=high
+
+  build:
+    name: Package macOS app
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Pin npm
+        run: npm install -g "npm@${NPM_VERSION}"
+      - run: npm ci
+      - name: Build unsigned .app
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npm run dist:dir
+      - name: Check the app bundle
+        run: |
+          app=$(ls -d release/mac*/"Wild at Heart Launcher.app")
+          test -x "$app/Contents/MacOS/Wild at Heart Launcher"
+          npx --no-install asar list "$app/Contents/Resources/app.asar" | grep -q '^/dist/index.html$'
+          echo "OK: $app"

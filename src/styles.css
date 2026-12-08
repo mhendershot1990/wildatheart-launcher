@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "SF Pro Text", sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+
+  --color-bg: #0f1012;
+  --color-panel: #16181b;
+  --color-raised: #1d2024;
+  --color-hover: #24282d;
+  --color-line: #2a2e34;
+  --color-line-strong: #3a3f47;
+  --color-fg: #e7e9ec;
+  --color-muted: #9aa1ab;
+  --color-faint: #6b727c;
+
+  --color-accent: #e3a23b;
+  --color-accent-hover: #f0b252;
+  --color-accent-fg: #1a1205;
+
+  --color-ok: #3fb97a;
+  --color-warn: #e3a23b;
+  --color-err: #e5534b;
+  --color-info: #4f8ff7;
+  --color-idle: #7b828c;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    background: var(--color-bg);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+    overflow: hidden;
+  }
+  input,
+  textarea,
+  select {
+    user-select: text;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-line-strong);
+    border-radius: 999px;
+    border: 3px solid transparent;
+    background-clip: content-box;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--color-accent) 35%, transparent);
+  }
+}
+
+@utility drag {
+  -webkit-app-region: drag;
+}
+@utility no-drag {
+  -webkit-app-region: no-drag;
+}

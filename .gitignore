@@ -1,0 +1,12 @@
+node_modules/
+dist/
+dist-electron/
+release/
+*.log
+.env
+.env.*
+*.p12
+*.pem
+*.key
+.claude/settings.local.json
+.DS_Store

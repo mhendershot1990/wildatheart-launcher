@@ -1,0 +1,31 @@
+appId: film.wildatheart.launcher
+productName: Wild at Heart Launcher
+copyright: Copyright © 2026 Wild at Heart
+
+directories:
+  output: release
+  buildResources: build
+
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - package.json
+
+asar: true
+
+mac:
+  target:
+    - target: dmg
+      arch: universal
+    - target: zip
+      arch: universal
+  category: public.app-category.video
+  artifactName: ${productName}-${version}-mac-${arch}.${ext}
+  icon: build/icon.png
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  # Signing and notarization only run when the release workflow provides
+  # CSC_LINK / CSC_KEY_PASSWORD and APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID
+  # (electron-builder notarizes automatically when the APPLE_* variables are set).
