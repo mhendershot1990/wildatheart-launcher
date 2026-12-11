@@ -1,6 +1,12 @@
 import { app, BrowserWindow, ipcMain } from "electron";
 import { hasAgentKey, saveAgentKey } from "../copyd/agentKey";
-import { createElectronCopydService, type SessionAccess } from "../copyd/electron";
+import {
+  createElectronCopydService,
+  electronServerClient,
+  type SessionAccess,
+} from "../copyd/electron";
+import { unwrap } from "../copyd/serverClient";
+import type { OffloadOut } from "../copyd/types";
 import { readToken } from "../credentials";
 import { readSettings } from "../settings";
 import { createElectronUpdater, installUpdateOnQuit } from "../updater/electron";
@@ -67,6 +73,11 @@ export function registerEngineIpc(): void {
   const handlers = engineHandlers({
     engine,
     agentKey: { save: saveAgentKey, has: hasAgentKey },
+    getOffload: async (uuid) => {
+      const server = electronServerClient(session, session.sessionToken);
+      const path = `/api/v1/offloads/${encodeURIComponent(uuid)}`;
+      return unwrap<OffloadOut>(await server.call("GET", path), "Loading the offload");
+    },
     updater: {
       status: () => updater?.current ?? null,
       check: async () => (updater ? updater.checkNow() : null),
@@ -90,5 +101,10 @@ export function onServerEvent(type: string): void {
 
 /** After login: send events spooled while nobody was signed in. */
 export function afterLogin(): void {
-  void engine.current?.sender.kick();
+  engine.resumeSender();
+}
+
+/** The server URL changed: nothing spooled for the old server may go to the new one. */
+export function onServerChanged(): void {
+  engine.pauseSender();
 }

@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { bridge, errorMessage } from "@/api/client";
 import * as api from "@/api/endpoints";
@@ -6,7 +6,7 @@ import { keys } from "@/api/keys";
 import type {
   CommitOut,
   OffloadRegistration,
-  ScanResult,
+  ScanSummary,
   StartedOffload,
 } from "../../../shared/copyd";
 
@@ -18,7 +18,7 @@ export type FlowPhase = "form" | "scanning" | "registering" | "preview" | "start
 
 export interface FlowState {
   phase: FlowPhase;
-  scan?: ScanResult;
+  scan?: ScanSummary;
   commit?: CommitOut;
   started?: StartedOffload;
   error?: string;
@@ -27,19 +27,31 @@ export interface FlowState {
 export function useOffloadFlow(project: string) {
   const client = useQueryClient();
   const [state, setState] = useState<FlowState>({ phase: "form" });
+  // Set when the wizard is closed mid-way: a registration that lands afterwards is withdrawn.
+  const abandoned = useRef(false);
   const refresh = useCallback(() => {
     for (const key of [keys.offloads(project), keys.rolls(project), keys.copydJobs]) {
       void client.invalidateQueries({ queryKey: key });
     }
   }, [client, project]);
+  const withdraw = useCallback(
+    async (uuid: string) => {
+      await api.offloads.cancel(uuid).catch(() => undefined);
+      refresh();
+    },
+    [refresh],
+  );
 
   /** Scan, then register: ends on `preview` with the server's plan, or back on `form` with an error. */
   const prepare = async (reg: OffloadRegistration) => {
+    abandoned.current = false;
     setState({ phase: "scanning" });
     try {
       const scan = await bridge().copyd.scan(reg.source_root);
+      if (abandoned.current) return;
       setState({ phase: "registering", scan });
-      const commit = await bridge().copyd.register(reg, scan);
+      const commit = await bridge().copyd.register(reg, scan.scanId);
+      if (abandoned.current) return void withdraw(commit.offload.uuid);
       setState({ phase: "preview", scan, commit });
       refresh();
     } catch (err) {
@@ -52,7 +64,7 @@ export function useOffloadFlow(project: string) {
     if (!commit) return;
     setState({ ...state, phase: "starting", error: undefined });
     try {
-      const started = await bridge().copyd.start(commit);
+      const started = await bridge().copyd.start(commit.offload.uuid);
       setState({ ...state, phase: "copying", started, error: undefined });
     } catch (err) {
       // The flow cancels the offload on the server when startJob fails; start over from the form.
@@ -61,13 +73,15 @@ export function useOffloadFlow(project: string) {
     refresh();
   };
 
-  /** Drops a registered-but-not-started offload so it doesn't linger as `pending`. */
-  const discard = async () => {
+  /**
+   * The wizard is going away (Discard, X, backdrop). A registered offload that never started is
+   * withdrawn so it doesn't linger as `pending` (or, mid-registration, once it lands).
+   */
+  const close = async () => {
+    if (state.phase === "scanning" || state.phase === "registering") abandoned.current = true;
     const uuid = state.commit?.offload.uuid;
-    if (state.phase !== "preview" || !uuid) return;
-    await api.offloads.cancel(uuid).catch(() => undefined);
-    refresh();
+    if (state.phase === "preview" && uuid) await withdraw(uuid);
   };
 
-  return { state, prepare, start, discard };
+  return { state, prepare, start, close };
 }

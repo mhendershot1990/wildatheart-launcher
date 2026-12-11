@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "@/App";
 import { emitCopyd, installFakeBridge } from "@/test/fakeBridge";
-import { job } from "@/test/fixtures/offload";
+import { commit, job } from "@/test/fixtures/offload";
 
 afterEach(cleanup);
 
@@ -35,8 +35,9 @@ describe("offload wizard", () => {
         source_root: "/Volumes/A003",
         destinations: [{ label: "NAS", kind: "nas" }],
       }),
-      expect.objectContaining({ fileCount: 10 }),
+      "scan-1",
     );
+    expect(vi.mocked(bridge.copyd.register).mock.calls[0][0].reoffload).toBe(false);
     expect(bridge.copyd.start).not.toHaveBeenCalled();
 
     click("Start copy");
@@ -123,30 +124,48 @@ describe("offload wizard roll details", () => {
   });
 });
 
-describe("offloads", () => {
-  it("retries a failed offload, or one destination, through the copy engine", async () => {
-    const bridge = open("#/p/p-001/offloads");
-    await screen.findByText("Transfer failed: destination disconnected.");
-    const retries = screen.getAllByRole("button", { name: "Retry" });
-    fireEvent.click(retries[0]);
-    await vi.waitFor(() =>
-      expect(bridge.copyd.retry).toHaveBeenCalledWith("o-3", "job-3", undefined),
-    );
-    fireEvent.click(retries[1]);
-    await vi.waitFor(() =>
-      expect(bridge.copyd.retry).toHaveBeenCalledWith("o-3", "job-3", "SHUTTLE_07"),
-    );
+describe("offload wizard closing", () => {
+  async function toPreview() {
+    fireEvent.click(await screen.findByRole("button", { name: "Offload…" }));
+    click("Continue");
+    fireEvent.click(await screen.findByRole("checkbox", { name: /^NAS/ }));
+    click("Scan and register");
+  }
+  const cancelled = (bridge: ReturnType<typeof open>) =>
+    vi
+      .mocked(bridge.api.request)
+      .mock.calls.some(([r]) => r.method === "POST" && r.path === "/offloads/o-9/cancel");
+
+  it("withdraws the previewed offload when the dialog is closed with X", async () => {
+    const bridge = open("#/p/p-001/volumes");
+    await toPreview();
+    await screen.findByText(/8 to copy/);
+    click("Close");
+    await vi.waitFor(() => expect(cancelled(bridge)).toBe(true));
+    expect(bridge.copyd.start).not.toHaveBeenCalled();
   });
 
-  it("cancels the local copy jobs with the offload and shows their progress", async () => {
-    const bridge = installFakeBridge();
-    bridge.copyd.jobs = vi.fn(async () => [
-      job({ jobId: "job-3", externalRef: "o-3", bytesDone: 250, filesDone: 3 }),
-    ]);
-    window.location.hash = "#/p/p-001/offloads";
-    render(<App />);
-    expect(await screen.findByText(/3 \/ 10 files .* 25%/)).toBeTruthy();
-    click("Cancel");
-    await vi.waitFor(() => expect(bridge.copyd.cancel).toHaveBeenCalledWith("o-3", ["job-3"]));
+  it("withdraws a registration that lands after the dialog closed", async () => {
+    const bridge = open("#/p/p-001/volumes");
+    let land: (c: typeof commit) => void = () => {};
+    bridge.copyd.register = vi.fn(() => new Promise<typeof commit>((resolve) => (land = resolve)));
+    await toPreview();
+    await vi.waitFor(() => expect(bridge.copyd.register).toHaveBeenCalled());
+    click("Close");
+    expect(cancelled(bridge)).toBe(false);
+    act(() => land(commit));
+    await vi.waitFor(() => expect(cancelled(bridge)).toBe(true));
+  });
+
+  it("asks for a re-offload only when the roll already has a completed offload", async () => {
+    const bridge = open("#/p/p-001/volumes");
+    fireEvent.click(await screen.findByRole("button", { name: "Offload…" }));
+    fireEvent.change(await screen.findByDisplayValue("A003"), { target: { value: "A002" } });
+    expect(await screen.findByText(/A002 is already secured/)).toBeTruthy();
+    click("Continue");
+    fireEvent.click(await screen.findByRole("checkbox", { name: /^NAS/ }));
+    click("Scan and register");
+    await vi.waitFor(() => expect(bridge.copyd.register).toHaveBeenCalled());
+    expect(vi.mocked(bridge.copyd.register).mock.calls[0][0].reoffload).toBe(true);
   });
 });

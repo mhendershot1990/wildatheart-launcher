@@ -23,6 +23,8 @@ export class EngineHolder {
   private service: CopydService | null = null;
   private starting: Promise<CopydService> | null = null;
   private error: string | null = null;
+  /** The spool sender is held (server changed, not signed in again yet): keep it stopped. */
+  private senderPaused = false;
 
   constructor(private readonly deps: EngineHolderDeps) {}
 
@@ -62,6 +64,18 @@ export class EngineHolder {
     };
   }
 
+  /** Stops sending spooled events (and their uploads) until resumeSender(). */
+  pauseSender(): void {
+    this.senderPaused = true;
+    this.service?.sender.stop();
+  }
+
+  /** Sends again, e.g. after signing in to the (new) server; drains what's waiting. */
+  resumeSender(): void {
+    this.senderPaused = false;
+    if (this.service?.status().helper === "ready") this.service.sender.start();
+  }
+
   async stop(): Promise<void> {
     await this.service?.stop();
   }
@@ -69,7 +83,8 @@ export class EngineHolder {
   private async boot(): Promise<CopydService> {
     try {
       this.service ??= this.build();
-      await this.service.start();
+      await this.service.start(); // also (re)starts the spool sender
+      if (this.senderPaused) this.service.sender.stop();
       this.error = null;
       return this.service;
     } catch (err) {

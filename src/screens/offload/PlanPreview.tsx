@@ -1,7 +1,7 @@
 import { copyJobFor, jobsFor, useCopydJobs } from "@/api/copyd";
 import { formatBytes } from "@/lib/format";
 import { formatLabel } from "@/lib/status";
-import type { CommitOut, ScanResult, StartedOffload } from "../../../shared/copyd";
+import type { CommitOut, ScanSummary, StartedOffload } from "../../../shared/copyd";
 import { JobProgress } from "./JobProgress";
 
 function Rows({ rows }: { rows: Array<[string, string]> }) {
@@ -17,7 +17,7 @@ function Rows({ rows }: { rows: Array<[string, string]> }) {
   );
 }
 
-export function planRows(scan: ScanResult, commit: CommitOut): Array<[string, string]> {
+export function planRows(scan: ScanSummary, commit: CommitOut): Array<[string, string]> {
   const by = commit.files_by_plan_state;
   const latest = new Map(commit.offload.destinations.map((d) => [d.label, d]));
   return [
@@ -33,7 +33,7 @@ export function planRows(scan: ScanResult, commit: CommitOut): Array<[string, st
 }
 
 /** The server's plan for the registered card, shown before anything is copied. */
-export function PlanPreview({ scan, commit }: { scan: ScanResult; commit: CommitOut }) {
+export function PlanPreview({ scan, commit }: { scan: ScanSummary; commit: CommitOut }) {
   return (
     <div className="flex flex-col gap-3">
       <p className="text-xs text-muted">

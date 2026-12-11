@@ -38,7 +38,8 @@ interface RollStepProps {
   set: (f: Partial<RollForm>) => void;
   cameras: Camera[];
   days: ShootDay[];
-  existing: boolean;
+  /** The roll is already in the project: "secured" when it has a completed offload. */
+  existing: "exists" | "secured" | null;
   project: string;
 }
 
@@ -89,7 +90,9 @@ export function RollStep({ form, set, cameras, days, existing, project }: RollSt
       </p>
       {existing && (
         <p className="rounded-md bg-warn/10 px-2.5 py-1.5 text-[11px] text-warn">
-          Roll {form.roll} already exists in this project. Continuing registers a re-offload.
+          {existing === "secured"
+            ? `Roll ${form.roll} is already secured. Continuing registers a re-offload.`
+            : `Roll ${form.roll} already exists in this project; this adds another offload to it.`}
         </p>
       )}
     </div>

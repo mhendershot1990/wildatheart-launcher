@@ -3,8 +3,11 @@ import type { ApiRequest, LauncherSettings } from "../shared/bridge";
 import { currentSession, login, logout } from "./auth";
 import { startEvents, stopEvents } from "./events";
 import { apiRequest } from "./http";
-import { afterLogin, registerEngineIpc } from "./engine";
+import { clearAgentKey } from "./copyd/agentKey";
+import { clearSession } from "./credentials";
+import { afterLogin, onServerChanged, registerEngineIpc } from "./engine";
 import { resolve } from "./integrations";
+import { onServerUrlChange } from "./serverUrl";
 import { readSettings, updateSettings } from "./settings";
 import { ejectVolume, listVolumes } from "./volumes";
 
@@ -15,7 +18,18 @@ function handle<A extends unknown[], R>(channel: string, fn: (...args: A) => R):
 function registerCore(): void {
   handle("app:version", () => app.getVersion());
   handle("settings:get", () => readSettings());
-  handle("settings:update", (patch: Partial<LauncherSettings>) => updateSettings(patch));
+  handle("settings:update", (patch: Partial<LauncherSettings>) => {
+    const before = readSettings().serverUrl;
+    const next = updateSettings(patch);
+    // The token and copy-agent key belong to the old server: never send them to the new one.
+    onServerUrlChange(before, next.serverUrl, {
+      clearSession,
+      clearAgentKey,
+      stopEvents,
+      pauseSender: onServerChanged,
+    });
+    return next;
+  });
   handle("auth:current", () => currentSession());
   handle("auth:login", async (username: string, password: string) => {
     const result = await login(username, password);

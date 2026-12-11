@@ -1,6 +1,6 @@
 import type { MountedVolume } from "../../../shared/bridge";
 import type { Offload, OffloadIssue, ProxyJob, RenderNode, WorkstationMount } from "@/api/types";
-import type { CommitOut, JobDetail, ScanResult } from "../../../shared/copyd";
+import type { CommitOut, JobDetail, ScanSummary } from "../../../shared/copyd";
 
 export const volumes: MountedVolume[] = [
   {
@@ -83,6 +83,24 @@ export const offloads: Offload[] = [
     created_at: "2026-12-06T19:02:00Z",
     destinations: [],
   },
+  {
+    uuid: "o-4",
+    project_uuid: "p-001",
+    roll_uuid: "r-b001",
+    roll_name: "B001",
+    source_root: "/Volumes/B001",
+    status: "copying",
+    is_reoffload: false,
+    expected_file_count: 10,
+    expected_bytes: 1000,
+    planned_file_count: 10,
+    planned_bytes: 1000,
+    copy_job_id: "job-4",
+    started_at: T,
+    completed_at: null,
+    created_at: T,
+    destinations: [],
+  },
 ];
 
 export const issues: Record<string, OffloadIssue[]> = {
@@ -127,8 +145,7 @@ export function job(overrides: Partial<JobDetail> = {}): JobDetail {
   };
 }
 
-export const scanResult: ScanResult = {
-  manifestPath: "/tmp/manifest.ndjson",
+export const scanSummary: Omit<ScanSummary, "scanId"> = {
   fileCount: 10,
   totalBytes: 1000,
   clipCount: 2,

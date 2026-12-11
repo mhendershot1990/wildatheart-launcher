@@ -91,6 +91,22 @@ describe("SpoolSender", () => {
   });
 });
 
+describe("SpoolSender stopped", () => {
+  it("sends nothing after stop(), even when kicked, until start()", async () => {
+    const file = spoolEvent("job.state");
+    const server = fakeServer(() => ({ status: 200, data: { result: "processed" } }));
+    const sender = createSpoolSender({ server, spoolDir: () => spool });
+    sender.stop();
+    await sender.kick();
+    expect(server.calls).toHaveLength(0);
+    expect(fs.existsSync(file)).toBe(true);
+    sender.start();
+    await sender.kick();
+    expect(fs.existsSync(file)).toBe(false);
+    sender.stop();
+  });
+});
+
 describe("SpoolSender failures", () => {
   it("quarantines a 422 so later events still go", async () => {
     const bad = spoolEvent("job.weird");

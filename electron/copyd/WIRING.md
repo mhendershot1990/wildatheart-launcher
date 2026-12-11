@@ -62,12 +62,12 @@ These replace the `offshoot:*` and `card:scan` stubs in `electron/integrations.t
 | Channel | Handler | Notes |
 |---|---|---|
 | `copyd:status` | `copyd.status()` | `{helper, version, protocol, spool, sender}` |
-| `copyd:scan` | `copyd.offloads.scan(mountPath)` | returns `ScanResult` (summary only) |
+| `copyd:scan` | `copyd.offloads.scan(mountPath)` | returns the summary under a `scanId`; the scan (manifest path, counts) stays in main |
 | `copyd:offload` | `copyd.offloads.offloadCard(reg, options)` | scan → register → plan → startJob; or call `register` + `start` separately to show the plan preview in between |
-| `copyd:register` | `copyd.offloads.register(reg, scan)` | returns the server's `CommitOut` |
-| `copyd:start` | `copyd.offloads.start(commit, options)` | `{offloadUuid, copyJob, indexJob?, indexError?}` |
-| `copyd:retry` | `copyd.offloads.retry(offloadUuid, jobId, destinationLabel?)` | replaces `offshoot:restart-transfer` |
-| `copyd:cancel` | `copyd.offloads.cancel(offloadUuid, jobIds)` | |
+| `copyd:register` | `copyd.offloads.register(reg, keptScan)` | takes `(reg, scanId)`; `source_root` is the scanned folder; returns the server's `CommitOut` (kept in main) |
+| `copyd:start` | `copyd.offloads.start(keptCommit, options)` | takes `(offloadUuid, options)`; the kept commit, else `GET /offloads/{uuid}` if `pending`; only `hashAlgos`/`verifyMode`/`ejectSourceWhenDone` from options |
+| `copyd:retry` | `copyd.offloads.retry(offloadUuid, jobId, destinationLabel?)` | replaces `offshoot:restart-transfer`; the job must be this offload's (`externalRef`) in this helper |
+| `copyd:cancel` | `copyd.offloads.cancel(offloadUuid, jobIds)` | same job check |
 | `copyd:pause` / `copyd:resume` | `copyd.request("pause"/"resume", {jobId})` | |
 | `copyd:jobs` | `copyd.request("jobs", {limit})` | |
 | `copyd:set-agent-key` | `saveAgentKey(key)` then `copyd.sender.kick()` | replaces `offshoot:set-hook-key`; key never returns to the renderer |

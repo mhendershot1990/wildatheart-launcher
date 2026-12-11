@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { app } from "electron";
 import type { LauncherSettings } from "../shared/bridge";
+import { checkServerUrl } from "./serverUrl";
 
 const DEFAULTS: LauncherSettings = {
   serverUrl: "https://wah-db.local",
@@ -34,7 +35,7 @@ function readStored(): LauncherSettings {
 function envOverrides(): Partial<LauncherSettings> {
   if (app.isPackaged) return {};
   const out: Partial<LauncherSettings> = {};
-  if (process.env.WAH_SERVER_URL) out.serverUrl = process.env.WAH_SERVER_URL.replace(/\/+$/, "");
+  if (process.env.WAH_SERVER_URL) out.serverUrl = checkServerUrl(process.env.WAH_SERVER_URL);
   if (process.env.WAH_WORKSTATION_ID) out.workstationId = process.env.WAH_WORKSTATION_ID;
   return out;
 }
@@ -43,9 +44,10 @@ export function readSettings(): LauncherSettings {
   return { ...readStored(), ...envOverrides() };
 }
 
+/** Saves the patch (the IPC handler deals with a changed server: see serverUrl.ts). */
 export function updateSettings(patch: Partial<LauncherSettings>): LauncherSettings {
   const next = { ...readStored(), ...patch };
-  next.serverUrl = next.serverUrl.trim().replace(/\/+$/, "");
+  next.serverUrl = checkServerUrl(next.serverUrl);
   fs.mkdirSync(path.dirname(settingsFile()), { recursive: true });
   fs.writeFileSync(settingsFile(), JSON.stringify(next, null, 2));
   return readSettings();

@@ -14,6 +14,10 @@ export interface ScanResult {
   reelName: string | null;
 }
 
+/** What the renderer gets back from a scan: the summary under an opaque id. The manifest path
+ * stays in the main process; register with the id. */
+export type ScanSummary = Omit<ScanResult, "manifestPath"> & { scanId: string };
+
 export type JobState =
   "scheduled" | "running" | "paused" | "suspended" | "cancelled" | "failed" | "completed";
 

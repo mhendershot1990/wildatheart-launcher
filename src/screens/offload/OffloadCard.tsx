@@ -8,13 +8,11 @@ import { Button } from "@/components/ui/Button";
 import { Panel, PanelHeader } from "@/components/ui/Panel";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { dayLabel, formatBytes, formatTime } from "@/lib/format";
+import { CANCELLABLE_OFFLOAD, RETRYABLE_OFFLOAD, SETTLED_OFFLOAD } from "@/lib/status";
 import { useProjectId } from "@/state/project";
 import type { JobDetail } from "../../../shared/copyd";
 import { IssueRow } from "./IssueRow";
 import { JobProgress } from "./JobProgress";
-
-export const FINAL = ["completed", "canceled"];
-const RETRYABLE = ["failed", "completed_with_warnings"];
 
 function SafeBadge({ status }: { status: string }) {
   if (status === "completed")
@@ -66,7 +64,7 @@ function Destinations({ o, retry }: { o: Offload; retry: ((label?: string) => vo
           <span className="truncate font-mono text-[10.5px] text-faint">
             {d.absolute_destination_path}
           </span>
-          <StatusPill status={d.state ?? (FINAL.includes(o.status) ? o.status : "copying")} />
+          <StatusPill status={d.state ?? (SETTLED_OFFLOAD.has(o.status) ? o.status : "copying")} />
           {d.state === "failed" && retry ? (
             <Button
               size="sm"
@@ -98,20 +96,22 @@ function offloadMeta(o: Offload, lookups: Lookups): string {
   ].join(" · ");
 }
 
-function retryTarget(o: Offload, local: JobDetail | undefined): RetryTarget | null {
-  if (!RETRYABLE.includes(o.status)) return null;
-  const jobId = o.copy_job_id ?? local?.jobId;
-  return jobId ? { uuid: o.uuid, jobId } : null;
+/**
+ * What to retry, or null. Only a job in *this* workstation's helper can be retried here: an
+ * offload copied on another workstation is retried there.
+ */
+export function retryTarget(o: Offload, localJobs: JobDetail[]): RetryTarget | null {
+  if (!RETRYABLE_OFFLOAD.has(o.status)) return null;
+  const mine = localJobs.filter((j) => j.externalRef === o.uuid && j.mode === "offload");
+  const job = mine.find((j) => j.jobId === o.copy_job_id) ?? mine[0];
+  return job ? { uuid: o.uuid, jobId: job.jobId } : null;
 }
 
 function Actions({ o, jobs }: { o: Offload; jobs: JobDetail[] }) {
   const projectId = useProjectId();
   const cancel = useCancelOffload(projectId);
   const retry = useRetryOffload(projectId);
-  const target = retryTarget(
-    o,
-    jobs.find((j) => j.mode === "offload"),
-  );
+  const target = retryTarget(o, jobs);
   const active = jobs.filter(isActiveJob).map((j) => j.jobId);
   return (
     <>
@@ -126,7 +126,7 @@ function Actions({ o, jobs }: { o: Offload; jobs: JobDetail[] }) {
           Retry
         </Button>
       )}
-      {!FINAL.includes(o.status) && (
+      {CANCELLABLE_OFFLOAD.has(o.status) && (
         <Button
           size="sm"
           variant="ghost"
@@ -148,7 +148,7 @@ export function OffloadCard({ offload: o }: { offload: Offload }) {
   const copy = copyJobFor(allJobs, o.uuid);
   const issues = useOffloadIssues(o.uuid).data ?? [];
   const retry = useRetryOffload(projectId);
-  const target = retryTarget(o, copy);
+  const target = retryTarget(o, jobs);
   const retryLabel = target ? (label?: string) => retry.mutate({ ...target, label }) : null;
   return (
     <Panel>

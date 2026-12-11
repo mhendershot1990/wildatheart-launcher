@@ -5,13 +5,14 @@ import { PageHeader } from "@/components/ui/Panel";
 import { QueryState } from "@/components/ui/QueryState";
 import { Segmented } from "@/components/ui/Tabs";
 import { useProjectId } from "@/state/project";
-import { FINAL, OffloadCard } from "./OffloadCard";
+import { needsAttention } from "@/lib/status";
+import { OffloadCard } from "./OffloadCard";
 
 export function Offloads() {
   const projectId = useProjectId();
   const offloads = useOffloads(projectId);
   const [filter, setFilter] = useState<"active" | "all">("active");
-  const shown = (offloads.data ?? []).filter((o) => filter === "all" || !FINAL.includes(o.status));
+  const shown = (offloads.data ?? []).filter((o) => filter === "all" || needsAttention(o.status));
   return (
     <div className="flex-1 overflow-auto">
       <PageHeader

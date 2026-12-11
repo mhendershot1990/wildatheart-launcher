@@ -74,3 +74,34 @@ const FORMAT_LABELS: Record<string, string> = {
 export function formatLabel(format: string): string {
   return FORMAT_LABELS[format] ?? format;
 }
+
+// Offload actions, mirroring server/src/wah_server/services/offload_status.py (ALLOWED) and
+// offload_actions.py (RETRYABLE).
+
+/** Statuses the server lets move to `canceled`. */
+export const CANCELLABLE_OFFLOAD: ReadonlySet<string> = new Set([
+  "registering",
+  "pending",
+  "not_started",
+  "queued",
+  "copying",
+  "suspended",
+  "stalled",
+]);
+
+/** Statuses a retry is accepted from. */
+export const RETRYABLE_OFFLOAD: ReadonlySet<string> = new Set([
+  "failed",
+  "completed_with_warnings",
+]);
+
+/** Statuses that won't change without someone acting (retry/accept). */
+export const SETTLED_OFFLOAD: ReadonlySet<string> = new Set([
+  "completed",
+  "completed_with_warnings",
+  "failed",
+  "canceled",
+]);
+
+/** "Needs attention": still in progress (incl. reconciling), or ended with problems. */
+export const needsAttention = (status: string) => status !== "completed" && status !== "canceled";

@@ -16,7 +16,7 @@ import {
   offloads,
   proxyJobs,
   renderNodes,
-  scanResult,
+  scanSummary,
   volumes,
 } from "./fixtures/offload";
 import { cameras, health, projectDetail, projects, session, shootDays } from "./fixtures/projects";
@@ -107,7 +107,7 @@ export function emitCopyd(event: CopydEvent): void {
 export function fakeCopyd(jobs: JobDetail[] = []): LauncherBridge["copyd"] {
   return {
     status: vi.fn(async () => engineReady),
-    scan: vi.fn(async () => scanResult),
+    scan: vi.fn(async () => ({ ...scanSummary, scanId: "scan-1" })),
     register: vi.fn(async () => commit),
     start: vi.fn(async () => ({
       offloadUuid: commit.offload.uuid,

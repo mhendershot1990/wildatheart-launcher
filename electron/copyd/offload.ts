@@ -54,6 +54,25 @@ export interface StartedOffload {
 }
 
 const PAGE_ATTEMPTS = 3;
+const HASH_ALGO = /^[a-z0-9]{2,16}$/;
+
+/**
+ * Only the three copy settings, checked: `options` can come from the renderer, so anything else
+ * (source, destinations, planPath, mode, ...) is dropped rather than passed to startJob.
+ */
+export function copyOptions(options: unknown): CopyOptions {
+  const o = (options ?? {}) as Record<string, unknown>;
+  const out: CopyOptions = {};
+  if (
+    Array.isArray(o.hashAlgos) &&
+    o.hashAlgos.every((a) => typeof a === "string" && HASH_ALGO.test(a))
+  ) {
+    out.hashAlgos = o.hashAlgos as string[];
+  }
+  if (o.verifyMode === "standard" || o.verifyMode === "paranoid") out.verifyMode = o.verifyMode;
+  if (typeof o.ejectSourceWhenDone === "boolean") out.ejectSourceWhenDone = o.ejectSourceWhenDone;
+  return out;
+}
 
 async function withRetry<T extends { ok: boolean; status: number }>(fn: () => Promise<T>) {
   let result = await fn();
@@ -144,13 +163,14 @@ async function start(
   ctx.progress("planning", { pages: commit.plan_pages });
   const plan = await writePlanFile(ctx.server, offload.uuid, ctx.planDir, commit.plan_pages);
   const params: StartJobParams = {
+    // Options first: they may only add these three settings, never replace the fixed fields.
+    ...copyOptions(options),
     source: offload.source_root,
     destinations: currentRoots(offload),
     label: offload.roll_name,
     mode: "offload",
     planPath: plan.planPath,
     externalRef: offload.uuid,
-    ...options,
   };
   ctx.progress("starting", { destinations: params.destinations?.length ?? 0 });
   try {

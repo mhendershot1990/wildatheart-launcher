@@ -51,6 +51,10 @@ running" with the paths it tried; the app retries on the next offload.
 `WAH_SERVER_URL` / `WAH_WORKSTATION_ID` override the stored settings in an unpackaged app only and
 are never saved.
 
+The server URL must be `https://` (plain `http://` only for `127.0.0.1` / `localhost`).
+Changing it signs out, forgets the copy-agent key and holds the helper's unsent events until
+someone signs in to the new server.
+
 ## Build a real app
 
 ```bash

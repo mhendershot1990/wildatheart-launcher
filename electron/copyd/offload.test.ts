@@ -224,6 +224,35 @@ describe("offload flow", () => {
   });
 });
 
+describe("offload flow options", () => {
+  it("lets options add copy settings but never override the server's source or destinations", async () => {
+    const server = planServer(() => null);
+    const copyd = fakeCopyd(() => ({ jobId: "J" }));
+    const flow = createOffloadFlow({ copyd, server, planDir: dir });
+    const hostile = {
+      source: "/etc",
+      destinations: ["/tmp/evil"],
+      planPath: "/tmp/plan",
+      mode: "index",
+      externalRef: "other",
+      hashAlgos: ["md5", "../x"],
+      verifyMode: "paranoid",
+      ejectSourceWhenDone: true,
+    };
+    await flow.start(COMMIT, hostile as never);
+    const copy = copyd.calls.find((c) => c.cmd === "startJob")!.params;
+    expect(copy).toMatchObject({
+      source: "/Volumes/A001",
+      destinations: ["/Volumes/WAH-RAID/WAH-7", "/Volumes/SHUTTLE1/WAH-7-retry"],
+      mode: "offload",
+      externalRef: "off-1",
+      verifyMode: "paranoid",
+      planPath: path.join(dir, "off-1.plan.ndjson"),
+    });
+    expect(copy).not.toHaveProperty("hashAlgos"); // one bad algorithm drops the list
+  });
+});
+
 describe("offload flow errors and actions", () => {
   it("surfaces a server refusal with its code", async () => {
     const server = planServer((call) =>

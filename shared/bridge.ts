@@ -9,7 +9,7 @@ import type {
   JobDetail,
   OffloadRegistration,
   RetriedOffload,
-  ScanResult,
+  ScanSummary,
   StartedOffload,
   SwapDecision,
   UpdaterStatus,
@@ -131,11 +131,14 @@ export interface LauncherBridge {
   copyd: {
     status(): Promise<CopydStatus>;
     /** Walk a card or folder (file-system info only); the manifest stays in the main process. */
-    scan(mountPath: string): Promise<ScanResult>;
-    /** POST /offloads + manifest pages + commit: returns the plan preview. */
-    register(reg: OffloadRegistration, scan: ScanResult): Promise<CommitOut>;
-    /** Fetch the plan and start the copy job (externalRef = offload uuid). */
-    start(commit: CommitOut, options?: CopyOptions): Promise<StartedOffload>;
+    scan(mountPath: string): Promise<ScanSummary>;
+    /**
+     * POST /offloads + manifest pages + commit for a kept scan: returns the plan preview.
+     * `source_root` and the counts come from the scan, not from `reg`.
+     */
+    register(reg: OffloadRegistration, scanId: string): Promise<CommitOut>;
+    /** Fetch the plan and start copying a registered offload (only the copy settings in options). */
+    start(offloadUuid: string, options?: CopyOptions): Promise<StartedOffload>;
     retry(offloadUuid: string, jobId: string, destinationLabel?: string): Promise<RetriedOffload>;
     cancel(offloadUuid: string, jobIds?: string[]): Promise<void>;
     pause(jobId: string): Promise<unknown>;

@@ -42,8 +42,8 @@ const launcher: LauncherBridge = {
   copyd: {
     status: () => invoke("copyd:status"),
     scan: (mountPath) => invoke("copyd:scan", mountPath),
-    register: (reg, scan) => invoke("copyd:register", reg, scan),
-    start: (commit, options) => invoke("copyd:start", commit, options),
+    register: (reg, scanId) => invoke("copyd:register", reg, scanId),
+    start: (offloadUuid, options) => invoke("copyd:start", offloadUuid, options),
     retry: (offloadUuid, jobId, label) => invoke("copyd:retry", offloadUuid, jobId, label),
     cancel: (offloadUuid, jobIds) => invoke("copyd:cancel", offloadUuid, jobIds),
     pause: (jobId) => invoke("copyd:pause", jobId),

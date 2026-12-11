@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useCopydStatus } from "@/api/copyd";
 import {
   useCameras,
+  useOffloads,
   useProject,
   useRolls,
   useShootDays,
@@ -99,6 +100,7 @@ function useWizardData(projectId: string) {
     cameras: useCameras(projectId).data ?? [],
     days: useShootDays(projectId).data ?? [],
     rolls: useRolls(projectId).data ?? [],
+    offloads: useOffloads(projectId).data ?? [],
     engine: useCopydStatus().data,
   };
 }
@@ -124,7 +126,7 @@ function FlowBody({ state }: { state: FlowState }) {
 
 export function OffloadWizard({ source, onClose }: { source: OffloadSource; onClose: () => void }) {
   const projectId = useProjectId();
-  const { project, cameras, days, rolls, engine } = useWizardData(projectId);
+  const { project, cameras, days, rolls, offloads, engine } = useWizardData(projectId);
   const flow = useOffloadFlow(projectId);
   const [formStep, setFormStep] = useState(0);
   const [form, setForm] = useState<RollForm>({
@@ -137,16 +139,25 @@ export function OffloadWizard({ source, onClose }: { source: OffloadSource; onCl
   const set = (f: Partial<RollForm>) => setForm((prev) => ({ ...prev, ...f }));
   const { choices, nasHint } = useChoices(project, source, form.folders);
   const existing = rolls.some((r) => r.name === form.roll.trim());
+  // The server wants reoffload=true only when the roll already has a completed offload.
+  const reoffload = offloads.some(
+    (o) => o.roll_name === form.roll.trim() && o.status === "completed",
+  );
   const phase = flow.state.phase;
   const step = stepFor(phase, formStep);
   const problem = formProblem(form);
+  // Every way out (Cancel, Discard, X, backdrop) withdraws an offload that never started.
+  const dismiss = () => {
+    void flow.close();
+    onClose();
+  };
   const onNext = () => {
     if (phase === "preview") return void flow.start();
     if (formStep === 0) return setFormStep(1);
-    if (project) void flow.prepare(buildRegistration(project, source, form, choices, existing));
+    if (project) void flow.prepare(buildRegistration(project, source, form, choices, reoffload));
   };
   const onBack = () => {
-    if (phase === "preview") void flow.discard().then(onClose);
+    if (phase === "preview") dismiss();
     else setFormStep(formStep - 1);
   };
   const footer = (
@@ -156,11 +167,11 @@ export function OffloadWizard({ source, onClose }: { source: OffloadSource; onCl
       problem={problem}
       onBack={onBack}
       onNext={onNext}
-      onClose={onClose}
+      onClose={dismiss}
     />
   );
   return (
-    <Modal title={`Offload ${source.name}`} onClose={onClose} width="max-w-2xl" footer={footer}>
+    <Modal title={`Offload ${source.name}`} onClose={dismiss} width="max-w-2xl" footer={footer}>
       <StepBar steps={STEPS} current={step} />
       <p className="mb-3 truncate font-mono text-[11px] text-faint">{source.path}</p>
       <Notices engine={engine} error={flow.state.error} />
@@ -170,7 +181,7 @@ export function OffloadWizard({ source, onClose }: { source: OffloadSource; onCl
           set={set}
           cameras={cameras}
           days={days}
-          existing={existing}
+          existing={reoffload ? "secured" : existing ? "exists" : null}
           project={projectId}
         />
       )}

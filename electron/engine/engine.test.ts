@@ -54,7 +54,10 @@ function setup(opts: { missing?: number } = {}) {
     check: async () => null,
     relaunch: async () => ({ ok: false, reason: "dev" }),
   };
-  const deps: HandlerDeps = { engine, agentKey, updater };
+  const getOffload = vi.fn(async () => {
+    throw new Error("not used here");
+  });
+  const deps: HandlerDeps = { engine, agentKey, updater, getOffload };
   const handlers = engineHandlers(deps) as Record<string, (...a: unknown[]) => Promise<unknown>>;
   return { engine, handlers, children, events, statuses, create, agentKey };
 }
@@ -97,6 +100,19 @@ describe("EngineHolder", () => {
     await engine.stop();
   });
 
+  it("holds the spool sender across a helper restart until resumed", async () => {
+    const { engine } = setup();
+    await engine.get();
+    engine.pauseSender();
+    expect(engine.status().sender.state).toBe("stopped");
+    await engine.stop();
+    await engine.get(); // restarts the service, which would restart the sender
+    expect(engine.status().sender.state).toBe("stopped");
+    engine.resumeSender();
+    expect(engine.status().sender.state).not.toBe("stopped");
+    await engine.stop();
+  });
+
   it("won't restart a helper stopped by a permanent fatal", async () => {
     const { engine, children } = setup();
     await engine.get();
@@ -125,14 +141,16 @@ describe("copyd IPC handlers", () => {
     await engine.stop();
   });
 
-  it("scans through the helper and rejects an empty source", async () => {
+  it("scans through the helper, keeps the manifest path, and rejects an empty source", async () => {
     const { engine, handlers, children } = setup();
     await expect(handlers["copyd:scan"]("")).rejects.toThrow("A source folder is required");
-    await handlers["copyd:scan"]("/Volumes/A001");
+    const summary = await handlers["copyd:scan"]("/Volumes/A001");
     expect(children[0].requests.at(-1)).toMatchObject({
       cmd: "scan",
       params: { source: "/Volumes/A001" },
     });
+    expect(summary).toHaveProperty("scanId");
+    expect(summary).not.toHaveProperty("manifestPath");
     await engine.stop();
   });
 

@@ -50,6 +50,8 @@ export class SpoolSender {
   private running: Promise<void> | null = null;
   private again = false;
   private holds = 0;
+  /** Set by stop(): nothing is sent (kicks included) until start(). */
+  private stopped = false;
   private interval: ReturnType<typeof setInterval> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private delay: number;
@@ -66,12 +68,14 @@ export class SpoolSender {
   /** Drains now and every `intervalMs` (default 60 s). */
   start(): void {
     this.stop();
+    this.stopped = false;
     this.update({ state: "idle" });
     this.interval = setInterval(() => void this.kick(), this.deps.intervalMs ?? 60_000);
     void this.kick();
   }
 
   stop(): void {
+    this.stopped = true;
     if (this.interval) clearInterval(this.interval);
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.interval = null;
@@ -81,6 +85,7 @@ export class SpoolSender {
 
   /** Requests a drain (call it on every helper event). Resolves when the queue has been tried. */
   kick(): Promise<void> {
+    if (this.stopped) return Promise.resolve();
     if (this.running) {
       this.again = true;
       return this.running;
@@ -120,7 +125,7 @@ export class SpoolSender {
     const files = pendingSpoolFiles(dir);
     this.update({ state: "sending", pending: files.length });
     for (const [index, file] of files.entries()) {
-      if (this.holds > 0) return;
+      if (this.holds > 0 || this.stopped) return;
       const outcome = await this.sendFile(file);
       if (outcome === "offline" || outcome === "unauthorized") return this.pause(outcome);
       this.update({ pending: files.length - index - 1 });
