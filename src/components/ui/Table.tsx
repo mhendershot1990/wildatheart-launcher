@@ -1,4 +1,4 @@
-import type { ReactNode, TdHTMLAttributes, ThHTMLAttributes } from "react";
+import type { MouseEvent, ReactNode, TdHTMLAttributes, ThHTMLAttributes } from "react";
 import { cx } from "@/lib/cx";
 
 export function Table({ children }: { children: ReactNode }) {
@@ -24,16 +24,24 @@ export function Td({ className, ...rest }: TdHTMLAttributes<HTMLTableCellElement
 export function Tr({
   selected,
   onClick,
+  onDoubleClick,
   children,
 }: {
   selected?: boolean;
-  onClick?: () => void;
+  onClick?: (e: MouseEvent) => void;
+  onDoubleClick?: () => void;
   children: ReactNode;
 }) {
   return (
     <tr
       onClick={onClick}
-      className={cx(onClick && "cursor-default", selected ? "bg-accent/10" : "hover:bg-hover/60")}
+      onDoubleClick={onDoubleClick}
+      aria-selected={selected}
+      className={cx(
+        // select-none: shift-click selects rows, not the text between them.
+        onClick && "cursor-default select-none",
+        selected ? "bg-accent/10" : "hover:bg-hover/60",
+      )}
     >
       {children}
     </tr>
