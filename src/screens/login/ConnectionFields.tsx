@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import type { LauncherSettings } from "../../../shared/bridge";
 import { ShieldAlert, ShieldCheck } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@/api/client";
@@ -30,15 +31,15 @@ function HealthLine() {
 /** Server URL + workstation id: entered once at workstation setup (dev-docs/07). */
 export function ConnectionFields() {
   const settings = useSettings();
+  if (!settings.data) return null;
+  return <ConnectionForm initial={settings.data} />;
+}
+
+function ConnectionForm({ initial }: { initial: LauncherSettings }) {
   const update = useUpdateSettings();
   const client = useQueryClient();
-  const [serverUrl, setServerUrl] = useState("");
-  const [workstationId, setWorkstationId] = useState("");
-  useEffect(() => {
-    if (!settings.data) return;
-    setServerUrl(settings.data.serverUrl);
-    setWorkstationId(settings.data.workstationId);
-  }, [settings.data]);
+  const [serverUrl, setServerUrl] = useState(initial.serverUrl);
+  const [workstationId, setWorkstationId] = useState(initial.workstationId);
 
   const save = () =>
     update.mutate(

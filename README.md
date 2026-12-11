@@ -2,7 +2,26 @@
 
 Electron app that runs on each workstation: pick a project, browse raw media and proxies, offload camera cards (via OffShoot), and queue headless Resolve proxy renders. It talks to `wah-server` (see `../dev-docs/`).
 
-> **Status: UI scaffold.** Every screen runs on mock data in `src/mock/`. Buttons that would call the server, OffShoot or Resolve show a "not wired up yet" toast. No backend logic exists yet.
+> **Status:** the UI talks to the real server API. Login, sessions, projects, shoot days, cameras and rolls work against `wah-server` today. Screens for clips, offloads and proxy jobs call the endpoints from `dev-docs/04-api.md`; until the server ships them they show "Not available on this server yet". OffShoot, Resolve and card scanning are stubs (see [Wiring checklist](#wiring-checklist)).
+
+## How it fits together
+
+```
+renderer (React, sandboxed)          main process (Node)                  wah-server
+  src/api/queries.ts  ──┐
+  src/api/mutations.ts ─┼─ window.launcher ─ electron/ipc.ts ─ electron/http.ts ── HTTPS /api/v1/*
+  src/api/live.ts ──────┘   (shared/bridge.ts)   │              electron/events.ts ─ SSE /api/v1/events
+                                                 ├ electron/credentials.ts  token in Keychain (safeStorage)
+                                                 ├ electron/settings.ts     ~/Library/Application Support/…/settings.json
+                                                 ├ electron/volumes.ts      /Volumes listing, eject
+                                                 └ electron/integrations.ts OffShoot / Resolve / card scan (stubs)
+```
+
+- **All server calls go through the main process.** The server has no CORS (the renderer is a `file://` page), and the session token never reaches the renderer. `net.fetch` uses the macOS trust store, so the Caddy CA installed at workstation setup works with no extra config.
+- Every request carries `Authorization`, `X-WAH-Workstation` and `X-Request-ID`; creating POSTs add `Idempotency-Key`; PATCH sends `If-Match` (dev-docs/04).
+- Errors keep the server's shape (`ApiError` with `code`, `message`, `details`, `request_id`). A 401 anywhere signs the user out; a 404 on a list shows "not available on this server yet".
+- Data loading is [TanStack Query](https://tanstack.com/query). Live events (`offload.updated`, `proxy_job.updated`, …) invalidate the matching queries in `src/api/live.ts`.
+- `GET /health` gates the app: `min_client_version` newer than the app shows "Update required".
 
 ## Develop
 
@@ -10,9 +29,14 @@ Electron app that runs on each workstation: pick a project, browse raw media and
 nvm use            # Node version from .nvmrc
 npm ci             # never `npm install` in CI; lockfile is the source of truth
 npm run dev        # Vite + Electron with hot reload
+
+# Against a local server (from ../server):
+#   uv run wah-server migrate && uv run wah-server create-admin --username you
+#   uv run wah-server serve --port 8000
+# then set Server to http://127.0.0.1:8000 on the login screen.
 npm run lint       # eslint + prettier --check
 npm run typecheck
-npm test           # vitest smoke tests: every screen renders
+npm test           # vitest: every screen renders from fixture API responses
 ```
 
 ## Build a real app
@@ -28,9 +52,10 @@ Unsigned builds open with right-click → Open the first time.
 
 | Path | What |
 |---|---|
-| `electron/main.ts`, `electron/preload.ts` | Window + minimal sandboxed bridge (`window.launcher`) |
-| `src/types/api.ts` | Hand-written mirror of the server API/data model. Replace with `openapi-typescript` output once the server publishes `/api/v1/openapi.json`. |
-| `src/mock/` | Mock data in the API's shapes |
+| `shared/bridge.ts` | The typed contract between main process and renderer |
+| `electron/` | Window, IPC handlers, HTTP, SSE, Keychain, settings, volumes, integration stubs |
+| `src/api/` | Types, client, one function per endpoint, query hooks, mutations, live events |
+| `src/test/` | Fake bridge + fixtures in the server's shapes, used only by tests |
 | `src/components/ui/` | Buttons, pills, tables, fields, modal, toast |
 | `src/components/shell/` | Title bar, project switcher, sidebar |
 | `src/screens/` | Login, Projects, Raw media, Proxies, Volumes + offload wizard, Offloads, Transcode jobs, Settings |
@@ -54,3 +79,32 @@ Follows `../dev-docs/09-ci-cd.md`:
 
 1. Bump `version` in `package.json` in a PR, merge.
 2. `git tag -a v0.2.0 -m v0.2.0 && git push origin v0.2.0`
+
+## Wiring checklist
+
+What's left once the server phases land. Each item is one place in the code.
+
+| Feature | Where | Needs |
+|---|---|---|
+| Card scan → manifest + clip grouping | `electron/integrations.ts` `card.scan` | dev-docs/03 §1; grouping fixtures from Step 0 |
+| Start offload in OffShoot | `integrations.ts` `offshoot.startOffload` | `offshoot://` setSource / setDestination / start, check response log |
+| Retry a transfer | `integrations.ts` `offshoot.restartTransfer` | `offshoot://restartTransfer?id=` (renderer then calls `POST /offloads/{uuid}/retry`) |
+| Hook scripts + key | `offshoot.installHooks`, `offshoot.setHookKey` | Script template; Keychain item the scripts read |
+| Spool resend | main process timer | Resend `~/…/spool` every 60 s (dev-docs/03 §Hook spool) |
+| OffShoot detection | `offshoot.status` | Read OffShoot.app Info.plist |
+| Open clip / relink proxies in Resolve | `integrations.ts` `resolve.*` | Resolve scripting API |
+| Clip Awareness upload | after offload reaches `reconciling` | `POST /offloads/{uuid}/clip-metadata` |
+| Generated types | replace `src/api/types.ts` | `openapi-typescript` against `/api/v1/openapi.json` |
+
+## API gaps
+
+The launcher needs these from the server beyond what `dev-docs/04-api.md` promises today. Each is marked `ASSUMED` in `src/api/types.ts`.
+
+| Needed | Used by |
+|---|---|
+| `GET /render-nodes` (or workstations readable by non-admins): name, last seen, current job | Transcode jobs → Render nodes |
+| Clip list rows include `copies`, `bytes` and a per-preset `proxies` summary | Raw media, Proxies, New job ("clips without this proxy") |
+| Offload list rows include `started_by` display name | Offloads |
+| Proxy job list rows include item counts, `progress`, requester / node display names | Transcode jobs |
+| `POST /offloads` body field names (`roll_name`, `destination_labels`, `manifest`, …) | Offload wizard |
+| `PATCH` responses / `GET /me` include `display_name` (today it comes from the login response) | Title bar after restart |

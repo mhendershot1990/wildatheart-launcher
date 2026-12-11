@@ -25,8 +25,7 @@ export interface ApiErrorBody {
 }
 
 export type ApiResult =
-  | { ok: true; status: number; data: unknown }
-  | { ok: false; status: number; error: ApiErrorBody };
+  { ok: true; status: number; data: unknown } | { ok: false; status: number; error: ApiErrorBody };
 
 export interface LauncherSettings {
   serverUrl: string;

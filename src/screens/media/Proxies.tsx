@@ -1,23 +1,22 @@
 import { useState } from "react";
-import { Link2, Sparkles } from "lucide-react";
+import { Clapperboard, Link2, Sparkles } from "lucide-react";
+import { bridge } from "@/api/client";
+import { useBridgeAction } from "@/api/mutations";
+import { useClips, usePresets } from "@/api/queries";
+import type { Clip, ProxyPreset } from "@/api/types";
 import { Button } from "@/components/ui/Button";
 import { Search, Select } from "@/components/ui/Field";
 import { PageHeader, Stat } from "@/components/ui/Panel";
+import { QueryState } from "@/components/ui/QueryState";
 import { Dot, StatusPill } from "@/components/ui/StatusPill";
 import { Table, Td, Th, Tr } from "@/components/ui/Table";
-import { useNotWired } from "@/components/ui/Toast";
 import { formatBytes } from "@/lib/format";
-import { clips, proxies, proxyPresets } from "@/mock/media";
-import type { Clip, ProxyPreset } from "@/types/api";
+import { useProjectId } from "@/state/project";
 import { NewJobModal } from "../transcode/NewJobModal";
 
-function proxyFor(clipId: string, presetId: string) {
-  return proxies.find((p) => p.clip === clipId && p.preset === presetId);
-}
-
-function ProxyCell({ clipId, presetId }: { clipId: string; presetId: string }) {
-  const p = proxyFor(clipId, presetId);
-  if (!p || p.state === "none") return <span className="text-faint">—</span>;
+function ProxyCell({ clip, presetId }: { clip: Clip; presetId: string }) {
+  const p = clip.proxies.find((x) => x.preset === presetId);
+  if (!p) return <span className="text-faint">—</span>;
   return (
     <span className="flex items-center gap-2">
       <StatusPill status={p.state} />
@@ -31,8 +30,9 @@ function ProxyCell({ clipId, presetId }: { clipId: string; presetId: string }) {
   );
 }
 
-function ProxyStats() {
-  const count = (state: string) => proxies.filter((p) => p.state === state).length;
+function ProxyStats({ clips }: { clips: Clip[] }) {
+  const all = clips.flatMap((c) => c.proxies);
+  const count = (state: string) => all.filter((p) => p.state === state).length;
   return (
     <div className="grid grid-cols-4 gap-3 px-6 pb-4">
       <Stat label="Completed" value={count("completed")} tone="text-ok" />
@@ -84,7 +84,7 @@ function ProxyMatrix({ clips, presets, selected, onToggle }: MatrixProps) {
               </Td>
               {presets.map((p) => (
                 <Td key={p.uuid}>
-                  <ProxyCell clipId={c.uuid} presetId={p.uuid} />
+                  <ProxyCell clip={c} presetId={p.uuid} />
                 </Td>
               ))}
             </Tr>
@@ -95,11 +95,19 @@ function ProxyMatrix({ clips, presets, selected, onToggle }: MatrixProps) {
   );
 }
 
-function PresetFilter({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+function PresetFilter({
+  presets,
+  value,
+  onChange,
+}: {
+  presets: ProxyPreset[];
+  value: string;
+  onChange: (v: string) => void;
+}) {
   return (
     <Select value={value} onChange={(e) => onChange(e.target.value)} className="h-7 w-48 text-xs">
       <option value="all">All presets</option>
-      {proxyPresets.map((p) => (
+      {presets.map((p) => (
         <option key={p.uuid} value={p.uuid}>
           {p.name}
         </option>
@@ -121,13 +129,18 @@ function useSelection() {
 }
 
 export function Proxies() {
-  const notWired = useNotWired();
+  const projectId = useProjectId();
+  const clips = useClips(projectId);
+  const presets = usePresets().data ?? [];
+  const run = useBridgeAction();
   const [query, setQuery] = useState("");
   const [preset, setPreset] = useState("all");
   const { selected, toggle } = useSelection();
   const [creating, setCreating] = useState(false);
-  const shownPresets = proxyPresets.filter((p) => preset === "all" || p.uuid === preset);
-  const shown = clips.filter((c) => c.clip_name.toLowerCase().includes(query.toLowerCase()));
+  const shownPresets = presets.filter((p) => preset === "all" || p.uuid === preset);
+  const shown = (clips.data ?? []).filter((c) =>
+    c.clip_name.toLowerCase().includes(query.toLowerCase()),
+  );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -137,8 +150,11 @@ export function Proxies() {
         actions={
           <>
             <Search value={query} onChange={setQuery} placeholder="Filter clips…" />
-            <PresetFilter value={preset} onChange={setPreset} />
-            <Button icon={<Link2 size={14} />} onClick={notWired("Relink proxies in Resolve")}>
+            <PresetFilter presets={presets} value={preset} onChange={setPreset} />
+            <Button
+              icon={<Link2 size={14} />}
+              onClick={run(() => bridge().resolve.relinkProxies(projectId))}
+            >
               Relink in Resolve
             </Button>
             <Button
@@ -151,13 +167,28 @@ export function Proxies() {
           </>
         }
       />
-      <ProxyStats />
+      <ProxyStats clips={clips.data ?? []} />
       <div className="min-h-0 flex-1 overflow-auto px-6 pb-6">
-        <ProxyMatrix clips={shown} presets={shownPresets} selected={selected} onToggle={toggle} />
+        <QueryState
+          query={clips}
+          isEmpty={() => shown.length === 0}
+          empty={{
+            icon: <Clapperboard size={28} />,
+            title: "No clips",
+            body: "Clips appear here once rolls are offloaded.",
+          }}
+        >
+          {() => (
+            <ProxyMatrix
+              clips={shown}
+              presets={shownPresets}
+              selected={selected}
+              onToggle={toggle}
+            />
+          )}
+        </QueryState>
       </div>
-      {creating && (
-        <NewJobModal clipCount={selected.size || undefined} onClose={() => setCreating(false)} />
-      )}
+      {creating && <NewJobModal selection={[...selected]} onClose={() => setCreating(false)} />}
     </div>
   );
 }

@@ -5,10 +5,13 @@ import type {
   Health,
   Me,
   OffloadDetail,
+  OffloadRegister,
+  OffloadRegistered,
   OffloadSummary,
   Page,
   Project,
   ProjectCreate,
+  ProjectDetail,
   ProxyJob,
   ProxyJobCreate,
   ProxyPreset,
@@ -29,12 +32,13 @@ export const system = {
 
 export const projects = {
   list: (status?: string) => get<Page<Project>>("/projects", { status, limit: 500 }),
-  get: (uuid: string) => get<Project>(`/projects/${uuid}`),
+  archive: (uuid: string) => post<Project>(`/projects/${uuid}/archive`),
+  get: (uuid: string) => get<ProjectDetail>(`/projects/${uuid}`),
   create: (body: ProjectCreate) => create<Project>("/projects", body),
   update: (uuid: string, body: Partial<ProjectCreate>, version: number) =>
     patch<Project>(`/projects/${uuid}`, body, version),
-  shootDays: (uuid: string) => get<Page<ShootDay>>(`/projects/${uuid}/shoot-days`),
-  cameras: (uuid: string) => get<Page<Camera>>(`/projects/${uuid}/cameras`),
+  shootDays: (uuid: string) => get<Page<ShootDay>>(`/projects/${uuid}/shoot-days`, { limit: 500 }),
+  cameras: (uuid: string) => get<Page<Camera>>(`/projects/${uuid}/cameras`, { limit: 500 }),
   rolls: (uuid: string) => get<Page<Roll>>(`/projects/${uuid}/rolls`, { limit: 500 }),
   clips: (uuid: string, filters: Record<string, string | undefined> = {}) =>
     get<Page<Clip>>(`/projects/${uuid}/clips`, { ...filters, limit: 500 }),
@@ -43,6 +47,7 @@ export const projects = {
 export const offloads = {
   list: (project: string) => get<Page<OffloadSummary>>("/offloads", { project, limit: 100 }),
   get: (uuid: string) => get<OffloadDetail>(`/offloads/${uuid}`),
+  register: (body: OffloadRegister) => create<OffloadRegistered>("/offloads", body),
   cancel: (uuid: string) => post<OffloadDetail>(`/offloads/${uuid}/cancel`),
   retry: (uuid: string, destination_label: string) =>
     create<OffloadDetail>(`/offloads/${uuid}/retry`, { destination_label }),

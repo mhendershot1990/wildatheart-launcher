@@ -1,17 +1,45 @@
+import { useQuery } from "@tanstack/react-query";
+import { Download } from "lucide-react";
 import { Outlet } from "react-router";
+import { bridge } from "@/api/client";
+import { useLiveEvents } from "@/api/live";
+import { useHealth } from "@/api/queries";
+import { EmptyState } from "@/components/ui/Panel";
+import { isOlder } from "@/lib/version";
+import { useSession } from "@/state/session";
 import { Sidebar } from "./Sidebar";
 import { TitleBar } from "./TitleBar";
 
+/** The server refuses old clients (min_client_version in /health, dev-docs/04 §Versioning). */
+function useUpdateRequired(): string | null {
+  const health = useHealth();
+  const version = useQuery({ queryKey: ["app-version"], queryFn: () => bridge().getVersion() });
+  const minimum = health.data?.min_client_version;
+  if (!minimum || !version.data) return null;
+  return isOlder(version.data, minimum) ? minimum : null;
+}
+
 export function AppShell() {
+  const { status, expire } = useSession();
+  const live = useLiveEvents(status === "signed-in", expire);
+  const minimum = useUpdateRequired();
   return (
     <div className="flex h-full flex-col">
-      <TitleBar />
-      <div className="flex min-h-0 flex-1">
-        <Sidebar />
-        <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
-          <Outlet />
-        </main>
-      </div>
+      <TitleBar live={live} />
+      {minimum ? (
+        <EmptyState
+          icon={<Download size={28} />}
+          title="Update required"
+          body={`The server needs launcher ${minimum} or newer. Install the latest release to continue.`}
+        />
+      ) : (
+        <div className="flex min-h-0 flex-1">
+          <Sidebar />
+          <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+            <Outlet />
+          </main>
+        </div>
+      )}
     </div>
   );
 }

@@ -2,7 +2,13 @@
 
 Electron + React + Vite + Tailwind v4 workstation app for the Wild at Heart pipeline. Design docs: `../dev-docs/` (API `04`, data model `02`, write flow `03`, CI/CD `09`).
 
-**Current state: UI only.** Data comes from `src/mock/`; actions call `useNotWired()`. When wiring a feature, keep types in `src/types/api.ts` matching the server's API and replace the mock import, not the component.
+**Current state:** screens read and write the real server API through `src/api/`. Endpoints the server hasn't built yet show "Not available on this server yet". OffShoot/Resolve/card-scan are stubs in `electron/integrations.ts` that reject with "not implemented". README has the wiring checklist and the API gaps.
+
+- Server calls go renderer → `window.launcher.api.request` → main process (`electron/http.ts`). Never `fetch` the server from the renderer (no CORS, and the token lives only in the main process).
+- Keep `src/api/types.ts` in step with `../server/src/wah_server/schemas/`. Fields the server doesn't provide yet are marked `ASSUMED`.
+- One function per endpoint in `src/api/endpoints.ts`; screens use hooks from `queries.ts` / `mutations.ts`, and render through `QueryState` for loading/error/empty.
+- New IPC: add it to `shared/bridge.ts`, `electron/preload.ts` and `electron/ipc.ts`, and to the fake in `src/test/fakeBridge.ts`.
+- Tests use `src/test/fakeBridge.ts` + fixtures; there is no mock data in the app.
 
 ## Rules
 

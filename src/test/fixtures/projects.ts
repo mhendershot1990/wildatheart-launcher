@@ -1,0 +1,96 @@
+import type { SessionInfo } from "../../../shared/bridge";
+import type { Camera, Health, Project, ProjectDetail, ShootDay } from "@/api/types";
+
+const T = "2026-12-01T09:00:00Z";
+
+export const session: SessionInfo = {
+  expires_at: "2099-01-01T00:00:00Z",
+  must_change_password: false,
+  user: {
+    uuid: "u-01",
+    username: "dit.sam",
+    display_name: "Sam Rivera",
+    email: null,
+    role: "producer",
+    is_active: true,
+    must_change_password: false,
+    last_login_at: T,
+    created_at: T,
+    version: 1,
+  },
+};
+
+export const health: Health = {
+  status: "ok",
+  version: "0.1.0",
+  schema_revision: "0003",
+  db_ok: true,
+  last_backup_at: T,
+  last_backup_ok: true,
+  min_client_version: "0.1.0",
+};
+
+function project(
+  uuid: string,
+  code: string,
+  name: string,
+  client: string | null,
+  extra: Partial<Project> = {},
+): Project {
+  return {
+    uuid,
+    code,
+    name,
+    client,
+    status: "active",
+    root_path: `Projects/${code}`,
+    default_fps: "24000/1001",
+    required_copies: 2,
+    destination_template: "Footage/D{day:02}/{camera}/{roll}",
+    archived_at: null,
+    created_at: T,
+    updated_at: T,
+    version: 1,
+    ...extra,
+  };
+}
+
+export const projects: Project[] = [
+  project("p-001", "WAH-2026-014", "Northern Lights", "Atlas Films"),
+  project("p-002", "WAH-2026-011", "Salt & Iron", "Harbour Pictures", { default_fps: "25" }),
+  project("p-003", "WAH-2025-087", "The Long Quiet", null, { status: "archived", archived_at: T }),
+];
+
+export const projectDetail = (uuid: string): ProjectDetail => ({
+  ...(projects.find((p) => p.uuid === uuid) ?? projects[0]),
+  rolls_total: 6,
+  rolls_by_status: { secured: 3, has_issues: 1, offloading: 1, registered: 1 },
+});
+
+const day = (n: number): ShootDay => ({
+  uuid: `d-${n}`,
+  project_uuid: "p-001",
+  day_number: n,
+  date: `2026-12-0${n}`,
+  unit: "main",
+  notes: null,
+  version: 1,
+});
+
+export const shootDays: ShootDay[] = [day(1), day(2), day(3)];
+
+const camera = (label: string, make: string, model: string): Camera => ({
+  uuid: `c-${label.toLowerCase()}`,
+  project_uuid: "p-001",
+  label,
+  make,
+  model,
+  serial: null,
+  version: 1,
+});
+
+export const cameras: Camera[] = [
+  camera("A", "RED", "V-RAPTOR [X]"),
+  camera("B", "Sony", "BURANO"),
+  camera("C", "Blackmagic", "PYXIS 6K"),
+];

@@ -6,7 +6,7 @@ import { AppShell } from "@/components/shell/AppShell";
 import { ToastProvider } from "@/components/ui/Toast";
 import { ChangePassword } from "@/screens/ChangePassword";
 import { Login } from "@/screens/Login";
-import { ProjectPicker } from "@/screens/ProjectPicker";
+import { ProjectPicker } from "@/screens/projects/ProjectPicker";
 import { Splash } from "@/screens/Splash";
 import { RawMedia } from "@/screens/media/RawMedia";
 import { Proxies } from "@/screens/media/Proxies";
@@ -22,7 +22,8 @@ function newQueryClient(): QueryClient {
       queries: {
         staleTime: 15_000,
         // Client errors (401/403/404/422) won't fix themselves; retry only network/5xx.
-        retry: (count, err) => count < 2 && !(err instanceof ApiError && err.status >= 400 && err.status < 500),
+        retry: (count, err) =>
+          count < 2 && !(err instanceof ApiError && err.status >= 400 && err.status < 500),
       },
     },
   });

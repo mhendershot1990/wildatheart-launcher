@@ -1,103 +1,79 @@
 import { useState } from "react";
-import { CheckCircle2, FolderOpen, KeyRound } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { KeyRound } from "lucide-react";
+import { bridge, errorMessage } from "@/api/client";
+import { useBridgeAction, useChangePassword } from "@/api/mutations";
+import { usePresets } from "@/api/queries";
 import { Button } from "@/components/ui/Button";
-import { Field, Input, Select, Toggle } from "@/components/ui/Field";
+import { Field, Input } from "@/components/ui/Field";
+import { Modal } from "@/components/ui/Modal";
+import { QueryState } from "@/components/ui/QueryState";
 import { Dot } from "@/components/ui/StatusPill";
 import { Table, Td, Th, Tr } from "@/components/ui/Table";
-import { useNotWired } from "@/components/ui/Toast";
-import { proxyPresets } from "@/mock/media";
 import { useSession } from "@/state/session";
-
-export function Section({
-  title,
-  body,
-  children,
-}: {
-  title: string;
-  body?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="grid grid-cols-[220px_1fr] gap-8 border-b border-line py-6 last:border-0">
-      <div>
-        <h3 className="text-[13px] font-semibold">{title}</h3>
-        {body && <p className="mt-1 text-xs text-muted">{body}</p>}
-      </div>
-      <div className="flex max-w-xl flex-col gap-4">{children}</div>
-    </section>
-  );
-}
+import { ConnectionFields } from "../login/ConnectionFields";
+import { Section, SettingInput, SettingToggle } from "./fields";
 
 export function ServerSettings() {
-  const notWired = useNotWired();
   return (
-    <>
-      <Section
-        title="Pipeline server"
-        body="Where the launcher sends offloads, issues and proxy requests."
-      >
-        <Field label="Server URL">
-          <Input className="font-mono" defaultValue="https://wah-db.local" />
-        </Field>
-        <div className="flex items-center gap-4 text-xs text-muted">
-          <span className="flex items-center gap-1.5">
-            <Dot tone="ok" /> Connected · v0.1.0 · schema 0007
-          </span>
-          <span className="flex items-center gap-1.5">
-            <CheckCircle2 size={13} className="text-ok" /> Certificate trusted
-          </span>
-        </div>
-        <div>
-          <Button onClick={notWired("Test connection")}>Test connection</Button>
-        </div>
-      </Section>
-      <Section
-        title="This workstation"
-        body="Registered in the server admin UI. Sent as X-WAH-Workstation."
-      >
-        <Field label="Workstation ID">
-          <Input className="font-mono" defaultValue="0193a7c2-5e1f-7b0a-9d3e-1c4f8a2b6d90" />
-        </Field>
-        <Field label="Display name">
-          <Input defaultValue="DIT-CART-01" />
-        </Field>
-      </Section>
-    </>
-  );
-}
-
-export function AccountSettings() {
-  const { user, signOut } = useSession();
-  const notWired = useNotWired();
-  return (
-    <Section title="Account" body="Your session token is stored in the macOS Keychain.">
-      <Field label="Signed in as">
-        <Input readOnly value={`${user?.display_name} (${user?.username})`} />
-      </Field>
-      <Field label="Role">
-        <Input readOnly value={user?.role ?? ""} />
-      </Field>
-      <div className="flex gap-2">
-        <Button onClick={notWired("Change password")}>Change password</Button>
-        <Button variant="danger" onClick={signOut}>
-          Sign out
-        </Button>
-      </div>
+    <Section
+      title="Pipeline server"
+      body="Where this workstation sends offloads, issues and proxy requests. Changes apply immediately."
+    >
+      <ConnectionFields />
     </Section>
   );
 }
 
-function PathField({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  const notWired = useNotWired();
+function PasswordModal({ onClose }: { onClose: () => void }) {
+  const change = useChangePassword();
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
   return (
-    <Field label={label} hint={hint}>
+    <Modal
+      title="Change password"
+      onClose={onClose}
+      footer={
+        <Button
+          variant="primary"
+          disabled={!current || !next}
+          onClick={() => change.mutate({ current, next }, { onSuccess: onClose })}
+        >
+          Change password
+        </Button>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <Field label="Current password">
+          <Input type="password" value={current} onChange={(e) => setCurrent(e.target.value)} />
+        </Field>
+        <Field label="New password">
+          <Input type="password" value={next} onChange={(e) => setNext(e.target.value)} />
+        </Field>
+      </div>
+    </Modal>
+  );
+}
+
+export function AccountSettings() {
+  const { info, signOut } = useSession();
+  const [changing, setChanging] = useState(false);
+  return (
+    <Section title="Account" body="Your session token is kept in the macOS Keychain.">
+      <Field label="Signed in as">
+        <Input readOnly value={info ? `${info.user.display_name} (${info.user.username})` : ""} />
+      </Field>
+      <Field label="Role">
+        <Input readOnly value={info?.user.role ?? ""} />
+      </Field>
       <div className="flex gap-2">
-        <Input className="font-mono" defaultValue={value} />
-        <Button icon={<FolderOpen size={14} />} onClick={notWired("Choose folder")}>
-          Choose…
+        <Button onClick={() => setChanging(true)}>Change password</Button>
+        <Button variant="danger" onClick={() => void signOut()}>
+          Sign out
         </Button>
       </div>
-    </Field>
+      {changing && <PasswordModal onClose={() => setChanging(false)} />}
+    </Section>
   );
 }
 
@@ -107,66 +83,99 @@ export function PathSettings() {
       title="Storage paths"
       body="How this machine reaches the NAS and where shuttle copies go."
     >
-      <PathField
+      <SettingInput
+        name="nasMountPath"
         label="NAS mount"
-        value="/Volumes/WAH-RAID"
         hint="Project root paths are resolved under this mount."
+        folder
       />
-      <PathField label="Shuttle folder template" value="{project_code}/D{day:02}/{camera}/{roll}" />
-      <PathField
-        label="OffShoot event spool"
-        value="~/Library/Application Support/WAH Launcher/spool"
+      <SettingInput
+        name="shuttleTemplate"
+        label="Shuttle folder template"
+        hint="Tokens: {project_code} {day:02} {camera} {roll}"
       />
     </Section>
   );
 }
 
+function HookKeyModal({ onClose }: { onClose: () => void }) {
+  const run = useBridgeAction();
+  const [key, setKey] = useState("");
+  return (
+    <Modal
+      title="OffShoot hook key"
+      onClose={onClose}
+      footer={
+        <Button
+          variant="primary"
+          disabled={!key.startsWith("wah_")}
+          onClick={run(() => bridge().offshoot.setHookKey(key).then(onClose), "Hook key saved")}
+        >
+          Save to Keychain
+        </Button>
+      }
+    >
+      <Field
+        label="API key"
+        hint="An offshoot_hook key bound to this workstation, created in the server admin UI."
+      >
+        <Input
+          type="password"
+          className="font-mono"
+          value={key}
+          onChange={(e) => setKey(e.target.value)}
+          placeholder="wah_…"
+        />
+      </Field>
+    </Modal>
+  );
+}
+
 export function OffShootSettings() {
-  const notWired = useNotWired();
+  const run = useBridgeAction();
+  const [settingKey, setSettingKey] = useState(false);
+  const status = useQuery({
+    queryKey: ["offshoot-status"],
+    queryFn: () => bridge().offshoot.status(),
+    retry: false,
+  });
   return (
     <Section
       title="OffShoot"
       body="Event scripts report transfer progress to the server using this workstation's hook key."
     >
       <div className="flex items-center gap-2 text-xs">
-        <Dot tone="ok" /> OffShoot Pro 26.1 detected
-      </div>
-      <div className="flex items-center gap-2 text-xs">
-        <KeyRound size={13} className="text-ok" /> Hook key stored in Keychain (wah_k3f9…)
+        {status.isError ? (
+          <>
+            <Dot tone="idle" /> {errorMessage(status.error)}
+          </>
+        ) : (
+          <>
+            <Dot tone={status.data?.installed ? "ok" : "warn"} />{" "}
+            {status.data?.installed
+              ? `OffShoot ${status.data.version ?? ""} detected`
+              : "Checking…"}
+          </>
+        )}
       </div>
       <div className="flex gap-2">
-        <Button onClick={notWired("Set hook key")}>Replace hook key…</Button>
-        <Button onClick={notWired("Install hook scripts")}>Install hook scripts</Button>
+        <Button icon={<KeyRound size={14} />} onClick={() => setSettingKey(true)}>
+          Set hook key…
+        </Button>
+        <Button onClick={run(() => bridge().offshoot.installHooks(), "Hook scripts installed")}>
+          Install hook scripts
+        </Button>
       </div>
-      <Field label="Verification">
-        <Select defaultValue="source_dest">
-          <option value="source_dest">Source + destination (xxHash64)</option>
-          <option value="dest">Destination only</option>
-        </Select>
-      </Field>
+      {settingKey && <HookKeyModal onClose={() => setSettingKey(false)} />}
     </Section>
   );
 }
 
-export function ResolveSettings() {
-  const [renderNode, setRenderNode] = useState(true);
+function PresetTable() {
+  const presets = usePresets();
   return (
-    <>
-      <Section title="DaVinci Resolve" body="Used for headless proxy renders on this machine.">
-        <PathField
-          label="Resolve Studio"
-          value="/Applications/DaVinci Resolve/DaVinci Resolve.app"
-        />
-        <Toggle
-          checked={renderNode}
-          onChange={setRenderNode}
-          label="Use this workstation as a render node"
-        />
-        <Field label="Max concurrent jobs">
-          <Input type="number" defaultValue={1} min={1} max={4} />
-        </Field>
-      </Section>
-      <Section title="Proxy presets" body="Managed by admins on the server. Read-only here.">
+    <QueryState query={presets}>
+      {(rows) => (
         <div className="rounded-md border border-line">
           <Table>
             <thead>
@@ -178,7 +187,7 @@ export function ResolveSettings() {
               </tr>
             </thead>
             <tbody>
-              {proxyPresets.map((p) => (
+              {rows.map((p) => (
                 <Tr key={p.uuid}>
                   <Td>
                     {p.name}
@@ -196,6 +205,20 @@ export function ResolveSettings() {
             </tbody>
           </Table>
         </div>
+      )}
+    </QueryState>
+  );
+}
+
+export function ResolveSettings() {
+  return (
+    <>
+      <Section title="DaVinci Resolve" body="Used for headless proxy renders on this machine.">
+        <SettingInput name="resolveAppPath" label="Resolve Studio" />
+        <SettingToggle name="useAsRenderNode" label="Use this workstation as a render node" />
+      </Section>
+      <Section title="Proxy presets" body="Managed by admins on the server. Read-only here.">
+        <PresetTable />
       </Section>
     </>
   );

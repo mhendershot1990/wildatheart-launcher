@@ -12,7 +12,11 @@ interface LoginResponse {
 /** POST /auth/login, keep the token in the Keychain, return everything except the token. */
 export async function login(username: string, password: string): Promise<ApiResult> {
   clearSession();
-  const result = await apiRequest({ method: "POST", path: "/auth/login", body: { username, password } });
+  const result = await apiRequest({
+    method: "POST",
+    path: "/auth/login",
+    body: { username, password },
+  });
   if (!result.ok) return result;
   const { token, ...rest } = result.data as LoginResponse;
   const info: SessionInfo = rest;

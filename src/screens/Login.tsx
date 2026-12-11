@@ -6,7 +6,15 @@ import { Field, Input } from "@/components/ui/Field";
 import { useSession } from "@/state/session";
 import { ConnectionFields } from "./login/ConnectionFields";
 
-export function AuthCard({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
+export function AuthCard({
+  title,
+  subtitle,
+  children,
+}: {
+  title: string;
+  subtitle: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="drag flex h-full items-center justify-center bg-bg">
       <div className="no-drag w-[400px] rounded-xl border border-line bg-panel p-7 shadow-2xl">
@@ -51,7 +59,12 @@ export function Login() {
       <form className="flex flex-col gap-4" onSubmit={(e) => void submit(e)}>
         {notice && <p className="rounded-md bg-warn/10 px-3 py-2 text-xs text-warn">{notice}</p>}
         <Field label="Username">
-          <Input value={username} onChange={(e) => setUsername(e.target.value)} autoFocus autoComplete="username" />
+          <Input
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            autoFocus
+            autoComplete="username"
+          />
         </Field>
         <Field label="Password">
           <Input
@@ -62,7 +75,12 @@ export function Login() {
           />
         </Field>
         {error && <p className="text-xs text-err">{error}</p>}
-        <Button variant="primary" type="submit" className="mt-1 h-9" disabled={busy || !username || !password}>
+        <Button
+          variant="primary"
+          type="submit"
+          className="mt-1 h-9"
+          disabled={busy || !username || !password}
+        >
           {busy ? "Signing in…" : "Sign in"}
         </Button>
         <ConnectionFields />

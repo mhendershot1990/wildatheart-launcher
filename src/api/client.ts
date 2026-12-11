@@ -33,13 +33,14 @@ export const get = <T>(path: string, query?: ApiRequest["query"]) =>
 export const create = <T>(path: string, body: unknown) =>
   request<T>({ method: "POST", path, body, idempotencyKey: crypto.randomUUID() });
 
-export const post = <T>(path: string, body?: unknown) =>
-  request<T>({ method: "POST", path, body });
+export const post = <T>(path: string, body?: unknown) => request<T>({ method: "POST", path, body });
 
 export const patch = <T>(path: string, body: unknown, version: number) =>
   request<T>({ method: "PATCH", path, body, ifMatch: version });
 
 export function errorMessage(err: unknown): string {
   if (err instanceof ApiError && err.code === "network_error") return "Can't reach the server.";
-  return err instanceof Error ? err.message : String(err);
+  const message = err instanceof Error ? err.message : String(err);
+  // Errors thrown in the main process arrive wrapped by Electron's IPC.
+  return message.replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
 }

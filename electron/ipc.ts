@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
-import type { ApiRequest, LauncherSettings, OffloadStartRequest } from "../shared/bridge";
+import type { ApiRequest, LauncherSettings } from "../shared/bridge";
 import { currentSession, login, logout } from "./auth";
 import { startEvents, stopEvents } from "./events";
 import { apiRequest } from "./http";
@@ -33,7 +33,9 @@ function registerLocal(): void {
   ipcMain.handle("shell:choose-folder", async (event, defaultPath?: string) => {
     const win = BrowserWindow.fromWebContents(event.sender);
     const options = { defaultPath, properties: ["openDirectory" as const] };
-    const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+    const result = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options);
     return result.canceled ? null : (result.filePaths[0] ?? null);
   });
 }
@@ -42,7 +44,7 @@ function registerIntegrations(): void {
   handle("offshoot:status", offshoot.status);
   handle("offshoot:install-hooks", offshoot.installHooks);
   handle("offshoot:set-hook-key", offshoot.setHookKey);
-  handle("offshoot:start-offload", (_req: OffloadStartRequest) => offshoot.startOffload());
+  handle("offshoot:start-offload", offshoot.startOffload);
   handle("offshoot:restart-transfer", offshoot.restartTransfer);
   handle("resolve:open-clip", resolve.openClip);
   handle("resolve:relink-proxies", resolve.relinkProxies);

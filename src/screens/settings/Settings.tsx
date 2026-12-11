@@ -1,15 +1,14 @@
-import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/Button";
-import { Toggle } from "@/components/ui/Field";
+import { useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { bridge } from "@/api/client";
 import { PageHeader } from "@/components/ui/Panel";
 import { Tabs } from "@/components/ui/Tabs";
-import { useNotWired } from "@/components/ui/Toast";
+import { Section, SettingToggle } from "./fields";
 import {
   AccountSettings,
   OffShootSettings,
   PathSettings,
   ResolveSettings,
-  Section,
   ServerSettings,
 } from "./SettingsSections";
 
@@ -25,41 +24,27 @@ const TABS: ReadonlyArray<{ id: Tab; label: string }> = [
 ];
 
 function GeneralSettings() {
-  const notWired = useNotWired();
-  const [tray, setTray] = useState(true);
-  const [notify, setNotify] = useState(true);
-  const [version, setVersion] = useState("dev");
-  useEffect(() => {
-    void window.launcher?.getVersion().then(setVersion);
-  }, []);
+  const version = useQuery({ queryKey: ["app-version"], queryFn: () => bridge().getVersion() });
   return (
     <>
       <Section title="Behaviour">
-        <Toggle
-          checked={tray}
-          onChange={setTray}
+        <SettingToggle
+          name="showInMenuBar"
           label="Show in menu bar (offload when a card is inserted)"
         />
-        <Toggle
-          checked={notify}
-          onChange={setNotify}
+        <SettingToggle
+          name="notifications"
           label="Notify when a roll is secured or an offload fails"
         />
       </Section>
       <Section title="About">
-        <div className="text-xs text-muted">Wild at Heart Launcher {version}</div>
-        <div className="flex gap-2">
-          <Button onClick={notWired("Check for updates")}>Check for updates</Button>
-          <Button variant="ghost" onClick={notWired("Open logs")}>
-            Show logs
-          </Button>
-        </div>
+        <div className="text-xs text-muted">Wild at Heart Launcher {version.data ?? ""}</div>
       </Section>
     </>
   );
 }
 
-const PANES: Record<Tab, () => React.ReactNode> = {
+const PANES: Record<Tab, () => ReactNode> = {
   server: ServerSettings,
   account: AccountSettings,
   paths: PathSettings,

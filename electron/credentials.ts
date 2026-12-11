@@ -34,7 +34,8 @@ export function readSessionInfo(): SessionInfo | null {
 
 export function updateSessionInfo(patch: Partial<SessionInfo>): void {
   const current = readSessionInfo();
-  if (current) fs.writeFileSync(infoFile(), JSON.stringify({ ...current, ...patch }), { mode: 0o600 });
+  if (current)
+    fs.writeFileSync(infoFile(), JSON.stringify({ ...current, ...patch }), { mode: 0o600 });
 }
 
 export function clearSession(): void {
