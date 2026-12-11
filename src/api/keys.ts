@@ -9,6 +9,8 @@ export const keys = {
   clips: (uuid: string) => ["projects", uuid, "clips"] as const,
   offloads: (project: string) => ["offloads", project] as const,
   offload: (uuid: string) => ["offload", uuid] as const,
+  // Not under "offload": live events refetch those, and a committed plan never changes.
+  plan: (offload: string) => ["offload-plan", offload] as const,
   issues: (offload: string) => ["offload", offload, "issues"] as const,
   mounts: ["workstation-mounts"] as const,
   copydStatus: ["copyd", "status"] as const,

@@ -205,6 +205,27 @@ export interface Offload {
   destinations: OffloadDestination[];
 }
 
+export type PlanAction = "copy" | "skip" | "in_place";
+
+/** PlanLine: one card file in the committed plan (GET /offloads/{uuid}/plan). */
+export interface PlanLine {
+  /** Card-relative path. */
+  path: string;
+  /** The clip the file belongs to. The server sends null for now (files aren't grouped yet). */
+  clip: string | null;
+  action: PlanAction;
+  asset_type: string;
+  target_folder: string | null;
+  target: string | null;
+}
+
+/** PlanPage */
+export interface PlanPage {
+  page: number;
+  pages: number;
+  lines: PlanLine[];
+}
+
 /** IssueOut (GET /issues?offload=…). */
 export interface OffloadIssue {
   uuid: Uuid;

@@ -1,5 +1,12 @@
 import type { MountedVolume } from "../../../shared/bridge";
-import type { Offload, OffloadIssue, ProxyJob, RenderNode, WorkstationMount } from "@/api/types";
+import type {
+  Offload,
+  OffloadIssue,
+  PlanLine,
+  ProxyJob,
+  RenderNode,
+  WorkstationMount,
+} from "@/api/types";
 import type { CommitOut, JobDetail, ScanSummary } from "../../../shared/copyd";
 
 export const volumes: MountedVolume[] = [
@@ -221,4 +228,26 @@ export const renderNodes: RenderNode[] = [
     last_seen_at: "2026-12-07T19:00:00Z",
     current_job: "j-7",
   },
+];
+
+/** GET /offloads/o-9/plan: the committed plan behind `commit` (8 to copy, 2 skipped). */
+export const planLines: PlanLine[] = [
+  ...[1, 2, 3, 4].flatMap((i) =>
+    ["R3D", "RMD"].map((ext): PlanLine => ({
+      path: `A003/A003_C00${i}_1201XQ.RDC/A003_C00${i}_1201XQ_001.${ext}`,
+      clip: null,
+      action: "copy",
+      asset_type: ext === "R3D" ? "red_r3d" : "red_rmd",
+      target_folder: "Footage/D01/A/A003",
+      target: null,
+    })),
+  ),
+  ...["._DS_Store", "System/index.db"].map((path): PlanLine => ({
+    path,
+    clip: null,
+    action: "skip",
+    asset_type: "junk",
+    target_folder: null,
+    target: null,
+  })),
 ];

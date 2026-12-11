@@ -1,8 +1,16 @@
+import { useMemo } from "react";
+import { FileStack } from "lucide-react";
 import { copyJobFor, jobsFor, useCopydJobs } from "@/api/copyd";
+import { useOffloadPlan } from "@/api/queries";
+import { QueryState } from "@/components/ui/QueryState";
 import { formatBytes } from "@/lib/format";
 import { formatLabel } from "@/lib/status";
 import type { CommitOut, ScanSummary, StartedOffload } from "../../../shared/copyd";
 import { JobProgress } from "./JobProgress";
+import { PlanList } from "./PlanList";
+import { planItems } from "./planItems";
+
+const NONE: ReadonlySet<string> = new Set();
 
 function Rows({ rows }: { rows: Array<[string, string]> }) {
   return (
@@ -32,8 +40,40 @@ export function planRows(scan: ScanSummary, commit: CommitOut): Array<[string, s
   ];
 }
 
+function PlanFiles(props: Omit<PlanPreviewProps, "scan">) {
+  const plan = useOffloadPlan(props.commit.offload.uuid);
+  const items = useMemo(() => planItems(plan.data ?? []), [plan.data]);
+  return (
+    <QueryState
+      query={plan}
+      isEmpty={(lines) => lines.length === 0}
+      empty={{ icon: <FileStack size={28} />, title: "The plan has no files" }}
+    >
+      {() => (
+        <PlanList
+          items={items}
+          excluded={props.excluded ?? NONE}
+          onExcludedChange={props.onExcludedChange}
+        />
+      )}
+    </QueryState>
+  );
+}
+
+export interface PlanPreviewProps {
+  scan: ScanSummary;
+  commit: CommitOut;
+  /**
+   * Rows left out of the copy: clip names when the plan groups files into clips, otherwise
+   * card-relative file paths (see PlanItem.key). Defaults to none.
+   */
+  excluded?: ReadonlySet<string>;
+  /** Makes the rows selectable; called with the new excluded set. Omit for a read-only list. */
+  onExcludedChange?: (next: Set<string>) => void;
+}
+
 /** The server's plan for the registered card, shown before anything is copied. */
-export function PlanPreview({ scan, commit }: { scan: ScanSummary; commit: CommitOut }) {
+export function PlanPreview({ scan, commit, excluded, onExcludedChange }: PlanPreviewProps) {
   return (
     <div className="flex flex-col gap-3">
       <p className="text-xs text-muted">
@@ -41,6 +81,7 @@ export function PlanPreview({ scan, commit }: { scan: ScanSummary; commit: Commi
         <span className="font-mono">{commit.offload.roll_name}</span>. Nothing has been copied yet.
       </p>
       <Rows rows={planRows(scan, commit)} />
+      <PlanFiles commit={commit} excluded={excluded} onExcludedChange={onExcludedChange} />
     </div>
   );
 }

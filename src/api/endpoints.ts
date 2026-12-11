@@ -7,6 +7,7 @@ import type {
   Offload,
   OffloadIssue,
   Page,
+  PlanPage,
   Project,
   ProjectCreate,
   ProjectDetail,
@@ -54,6 +55,8 @@ export const projects = {
 export const offloads = {
   list: (project: string) => get<Page<Offload>>("/offloads", { project, limit: 100 }),
   get: (uuid: string) => get<Offload>(`/offloads/${uuid}`),
+  /** One page of a committed offload's plan (2000 lines a page). */
+  plan: (uuid: string, page: number) => get<PlanPage>(`/offloads/${uuid}/plan`, { page }),
   /** Server-only cancel, for an offload with no local copy job (e.g. a discarded preview). */
   cancel: (uuid: string) => post<Offload>(`/offloads/${uuid}/cancel`),
 };

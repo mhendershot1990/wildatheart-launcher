@@ -39,6 +39,8 @@ describe("offload wizard", () => {
     );
     expect(vi.mocked(bridge.copyd.register).mock.calls[0][0].reoffload).toBe(false);
     expect(bridge.copyd.start).not.toHaveBeenCalled();
+    // The plan's files are listed (read-only until exclusions are wired into the flow).
+    expect(await screen.findByText("Showing 10 of 10")).toBeTruthy();
 
     click("Start copy");
     expect(await screen.findByText(/0 \/ 10 files/)).toBeTruthy();

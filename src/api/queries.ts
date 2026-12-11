@@ -38,6 +38,20 @@ export const useOffloads = (project: string) =>
 export const useOffload = (uuid: string) =>
   useQuery({ queryKey: keys.offload(uuid), queryFn: () => api.offloads.get(uuid) });
 
+/** Every line of a committed offload's plan (all pages; the first page says how many). */
+export const useOffloadPlan = (uuid: string) =>
+  useQuery({
+    queryKey: keys.plan(uuid),
+    queryFn: async () => {
+      const first = await api.offloads.plan(uuid, 1);
+      const rest = await Promise.all(
+        Array.from({ length: first.pages - 1 }, (_, i) => api.offloads.plan(uuid, i + 2)),
+      );
+      return [first, ...rest].flatMap((p) => p.lines);
+    },
+    staleTime: Infinity,
+  });
+
 export const useOffloadIssues = (uuid: string) =>
   useQuery({
     queryKey: keys.issues(uuid),
