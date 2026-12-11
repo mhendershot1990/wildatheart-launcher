@@ -44,6 +44,15 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+      - name: Fetch wah-copyd (version + sha256 pinned in copyd-version.json)
+        env:
+          GH_TOKEN: ${{ secrets.COPYD_READ_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::COPYD_READ_TOKEN is not set. Add a fine-grained token with read-only Contents access to the wah-copyd repo (see README, Releasing)."
+            exit 1
+          fi
+          node scripts/fetch-copyd.mjs
       - name: Package (signs + notarizes only when the secrets exist)
         env:
           CSC_LINK: ${{ secrets.MAC_CERT_P12_BASE64 }}
@@ -62,6 +71,16 @@ jobs:
             unset APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
           fi
           npm run dist
+      - name: Check the helper is in the app
+        run: |
+          app="release/mac-universal/Wild at Heart Launcher.app"
+          for bin in wah-copyd ffprobe; do
+            f="$app/Contents/Resources/bin/$bin"
+            test -x "$f" || { echo "::error::$f missing from the app"; exit 1; }
+            lipo "$f" -verify_arch arm64 x86_64
+          done
+          test -f "$app/Contents/Resources/licenses/wah-copyd/release.json"
+          "$app/Contents/Resources/bin/wah-copyd" --version
       - name: Checksums
         working-directory: release
         run: |

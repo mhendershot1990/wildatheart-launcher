@@ -43,7 +43,7 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
-    // electron/ tests opt into the node environment with a `@vitest-environment node` docblock.
-    include: ["src/**/*.test.tsx", "electron/**/*.test.ts"],
+    // electron/ and scripts/ tests opt into the node environment with a `@vitest-environment node` docblock.
+    include: ["src/**/*.test.tsx", "electron/**/*.test.ts", "scripts/**/*.test.mjs"],
   },
 });

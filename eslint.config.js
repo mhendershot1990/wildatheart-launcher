@@ -21,6 +21,19 @@ export default tseslint.config(
     },
   },
   {
+    // Build scripts (plain Node ESM): same size limits.
+    files: ["scripts/**/*.mjs"],
+    extends: [js.configs.recommended],
+    languageOptions: { globals: { ...globals.node } },
+    rules: {
+      "max-lines": ["error", { max: 300, skipBlankLines: true, skipComments: true }],
+      "max-lines-per-function": ["error", { max: 80, skipBlankLines: true, skipComments: true }],
+      complexity: ["error", 8],
+      "max-depth": ["error", 3],
+      "max-params": ["error", 5],
+    },
+  },
+  {
     files: ["src/mock/**"],
     rules: { "max-lines": "off", complexity: "off" },
   },
