@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Search, Select } from "@/components/ui/Field";
 import type { ListFilter } from "@/lib/useListFilter";
 import type { Selection } from "@/lib/useSelection";
@@ -29,12 +30,15 @@ export function FilterControls<T>({
   placeholder = "Filter… (* and ? wildcards)",
   active = filter.active,
   onClear = filter.clear,
+  children,
 }: {
   filter: ListFilter<T>;
   placeholder?: string;
   /** Override when the screen has its own filters too (e.g. the roll tree). */
   active?: boolean;
   onClear?: () => void;
+  /** Extra status shown at the end of the row (e.g. a loading hint). */
+  children?: ReactNode;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -48,6 +52,7 @@ export function FilterControls<T>({
           Clear filters
         </button>
       )}
+      {children}
     </div>
   );
 }
