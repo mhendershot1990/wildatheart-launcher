@@ -54,6 +54,6 @@
   },
   "author": "Wild at Heart",
   "overrides": {
-    "tar": "^8.1.7"
+    "tar": "8.1.7"
   }
 }
