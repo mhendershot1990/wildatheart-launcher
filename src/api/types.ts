@@ -141,11 +141,12 @@ export interface Clip {
   start_tc: string | null;
   duration_frames: number | null;
   audio_channels: number | null;
-  /** ASSUMED: verified copies and total size of the clip's files. */
-  copies: number;
-  bytes: number;
-  /** ASSUMED: proxy summary per preset on list rows (needed by the Proxies screen). */
-  proxies: ClipProxy[];
+  /** ASSUMED: verified copies and total size of the clip's files. The server's clip list
+   * doesn't send these yet, so they're optional and screens show "—". */
+  copies?: number;
+  bytes?: number;
+  /** ASSUMED: proxy summary per preset on list rows. Not on the server's list rows yet. */
+  proxies?: ClipProxy[];
 }
 
 export interface ProxyPreset {

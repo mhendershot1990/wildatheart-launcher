@@ -15,7 +15,7 @@ import { useProjectId } from "@/state/project";
 import { NewJobModal } from "../transcode/NewJobModal";
 
 function ProxyCell({ clip, presetId }: { clip: Clip; presetId: string }) {
-  const p = clip.proxies.find((x) => x.preset === presetId);
+  const p = (clip.proxies ?? []).find((x) => x.preset === presetId);
   if (!p) return <span className="text-faint">—</span>;
   return (
     <span className="flex items-center gap-2">
@@ -31,7 +31,7 @@ function ProxyCell({ clip, presetId }: { clip: Clip; presetId: string }) {
 }
 
 function ProxyStats({ clips }: { clips: Clip[] }) {
-  const all = clips.flatMap((c) => c.proxies);
+  const all = clips.flatMap((c) => c.proxies ?? []);
   const count = (state: string) => all.filter((p) => p.state === state).length;
   return (
     <div className="grid grid-cols-4 gap-3 px-6 pb-4">

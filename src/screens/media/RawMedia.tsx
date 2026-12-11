@@ -48,6 +48,13 @@ function StatusFilter({ value, onChange }: { value: string; onChange: (v: string
   );
 }
 
+/** "N clips · size", leaving the size out while the server's list rows don't carry it. */
+function clipsSubtitle(clips: Clip[]): string {
+  const sizes = clips.map((c) => c.bytes).filter((b): b is number => b !== undefined);
+  if (sizes.length === 0) return `${clips.length} clips`;
+  return `${clips.length} clips · ${formatBytes(sizes.reduce((sum, b) => sum + b, 0))}`;
+}
+
 export function RawMedia() {
   const projectId = useProjectId();
   const clips = useClips(projectId);
@@ -71,7 +78,7 @@ export function RawMedia() {
       <div className="flex min-w-0 flex-1 flex-col">
         <PageHeader
           title="Raw media"
-          subtitle={`${shown.length} clips · ${formatBytes(shown.reduce((sum, c) => sum + c.bytes, 0))}`}
+          subtitle={clipsSubtitle(shown)}
           actions={
             <>
               <Search value={query} onChange={setQuery} placeholder="Filter clips…" />

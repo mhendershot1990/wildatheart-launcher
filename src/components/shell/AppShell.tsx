@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
-import { Outlet } from "react-router";
+import { Outlet, useLocation } from "react-router";
 import { bridge } from "@/api/client";
 import { useCopydLive } from "@/api/copyd";
 import { useLiveEvents } from "@/api/live";
 import { useHealth } from "@/api/queries";
 import { EmptyState } from "@/components/ui/Panel";
+import { ScreenErrorBoundary } from "@/components/ui/ScreenErrorBoundary";
 import { isOlder } from "@/lib/version";
 import { useSession } from "@/state/session";
 import { Sidebar } from "./Sidebar";
@@ -25,6 +26,7 @@ export function AppShell() {
   const live = useLiveEvents(status === "signed-in", expire);
   useCopydLive();
   const minimum = useUpdateRequired();
+  const { pathname } = useLocation();
   return (
     <div className="flex h-full flex-col">
       <TitleBar live={live} />
@@ -38,7 +40,9 @@ export function AppShell() {
         <div className="flex min-h-0 flex-1">
           <Sidebar />
           <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
-            <Outlet />
+            <ScreenErrorBoundary key={pathname}>
+              <Outlet />
+            </ScreenErrorBoundary>
           </main>
         </div>
       )}
