@@ -117,3 +117,11 @@ volume_uuid?, destinations: [{label, kind: "nas"|"shuttle", volume_path?}], reof
   sha256 + manifest id/version (it isn't code-signed) and installed with renames into
   `/Library/Application Support/Blackmagic Design/DaVinci Resolve/Workflow Integration Plugins`
   (needs that folder to be writable by the user).
+
+## Helper that won't start
+
+If `copyd.status().helper` is `"failed"`, the helper stopped with a fatal code a restart can't
+fix and the launcher won't restart it. Today that's only `store_newer_than_helper`: a rollback
+installed a helper older than its database (dev-docs/04, wah-copyd fatal codes). Show "Copy engine
+is older than its database: ask an admin to promote a newer launcher" and disable offloads; nothing
+on disk was changed, and promoting a newer build fixes it.

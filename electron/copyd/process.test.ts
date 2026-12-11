@@ -46,6 +46,34 @@ describe("CopydProcess", () => {
     await expect(ready).rejects.toThrow("cannot open state");
   });
 
+  it("stays down on a store newer than the helper (a rollback), keeping the code", async () => {
+    vi.useFakeTimers();
+    const { proc, children } = setup({ backoff: { initialMs: 100, maxMs: 400, resetAfterMs: 1 } });
+    const ready = proc.start();
+    children[0].send({
+      event: "fatal",
+      code: "store_newer_than_helper",
+      message: "store needs reader level 2; this helper reads level 1",
+    });
+    await expect(ready).rejects.toMatchObject({ code: "store_newer_than_helper" });
+    children[0].exit(1);
+    expect(proc.state).toBe("failed");
+    vi.advanceTimersByTime(10_000);
+    expect(children).toHaveLength(1);
+  });
+
+  it("restarts after a fatal that a restart can fix", async () => {
+    vi.useFakeTimers();
+    const { proc, children } = setup({ backoff: { initialMs: 100, maxMs: 400, resetAfterMs: 1 } });
+    const ready = proc.start();
+    children[0].send({ event: "fatal", code: "startup_failed", message: "disk busy" });
+    await expect(ready).rejects.toMatchObject({ code: "startup_failed" });
+    children[0].exit(1);
+    expect(proc.state).toBe("restarting");
+    vi.advanceTimersByTime(100);
+    expect(children).toHaveLength(2);
+  });
+
   it("correlates responses by id and surfaces helper errors", async () => {
     const { proc, children } = await started();
     const child = children[0];

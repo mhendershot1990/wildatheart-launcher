@@ -20,7 +20,14 @@ export interface ChildLike {
 
 export type SpawnFn = (command: string, args: string[]) => ChildLike;
 
-export type CopydState = "stopped" | "starting" | "ready" | "restarting" | "stopping";
+export type CopydState = "stopped" | "starting" | "ready" | "restarting" | "stopping" | "failed";
+
+/**
+ * Fatal codes a restart can't fix (dev-docs/04 wah-copyd fatal codes). `store_newer_than_helper`:
+ * a rollback bundled a helper older than its database; restarting would loop forever, so the
+ * helper stays down until the launcher is updated again.
+ */
+const PERMANENT_FATALS = new Set(["store_newer_than_helper"]);
 
 export interface CopydProcessOptions {
   binaryPath: string;
@@ -49,6 +56,7 @@ export class CopydProcess extends EventEmitter {
   private readyInfo: ReadyEvent | null = null;
   private delay: number;
   private restartTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastFatal: CopydEvent | null = null;
   private startedAt = 0;
   private readonly stderrTail: string[] = [];
   private readonly opts: Required<CopydProcessOptions>;
@@ -139,6 +147,7 @@ export class CopydProcess extends EventEmitter {
     this.clearRestart();
     this.setState("starting");
     this.readyInfo = null;
+    this.lastFatal = null;
     const child = this.opts.spawn(this.opts.binaryPath, this.opts.args);
     this.child = child;
     this.startedAt = Date.now();
@@ -168,6 +177,7 @@ export class CopydProcess extends EventEmitter {
   }
 
   private onEvent(event: CopydEvent): void {
+    if (event.event === "fatal") this.lastFatal = event;
     if (event.event === "ready") {
       this.readyInfo = event as ReadyEvent;
       this.setState("ready");
@@ -182,11 +192,17 @@ export class CopydProcess extends EventEmitter {
     this.rpc?.failAll("helper_exited", error?.message ?? `wah-copyd exited (${code ?? signal})`);
     this.rpc = null;
     this.emit("exit", code, signal);
+    this.afterExit();
+  }
+
+  private afterExit(): void {
     if (this.current === "stopping" || this.current === "stopped") {
       this.setState("stopped");
-      return;
+    } else if (PERMANENT_FATALS.has(String(this.lastFatal?.code))) {
+      this.setState("failed");
+    } else {
+      this.scheduleRestart();
     }
-    this.scheduleRestart();
   }
 
   private scheduleRestart(): void {
@@ -217,9 +233,8 @@ export class CopydProcess extends EventEmitter {
       const onEvent = (event: CopydEvent) => {
         if (event.event !== "fatal") return;
         cleanup();
-        reject(
-          new CopydRequestError("fatal", String(event.message ?? "wah-copyd failed to start")),
-        );
+        const code = typeof event.code === "string" ? event.code : "fatal";
+        reject(new CopydRequestError(code, String(event.message ?? "wah-copyd failed to start")));
       };
       const timer = setTimeout(() => {
         cleanup();
