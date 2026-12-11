@@ -34,7 +34,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["src/mock/**"],
+    files: ["src/test/**"],
     rules: { "max-lines": "off", complexity: "off" },
   },
 );

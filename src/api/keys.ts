@@ -1,0 +1,21 @@
+// Query keys. Live events (src/api/live.ts) invalidate by these prefixes.
+export const keys = {
+  health: ["health"] as const,
+  projects: ["projects"] as const,
+  project: (uuid: string) => ["projects", uuid] as const,
+  shootDays: (uuid: string) => ["projects", uuid, "shoot-days"] as const,
+  cameras: (uuid: string) => ["projects", uuid, "cameras"] as const,
+  rolls: (uuid: string) => ["projects", uuid, "rolls"] as const,
+  clips: (uuid: string) => ["projects", uuid, "clips"] as const,
+  offloads: (project: string) => ["offloads", project] as const,
+  offload: (uuid: string) => ["offload", uuid] as const,
+  issues: (offload: string) => ["offload", offload, "issues"] as const,
+  mounts: ["workstation-mounts"] as const,
+  copydStatus: ["copyd", "status"] as const,
+  copydJobs: ["copyd", "jobs"] as const,
+  presets: ["proxy-presets"] as const,
+  proxyJobs: (project: string) => ["proxy-jobs", project] as const,
+  renderNodes: ["render-nodes"] as const,
+  volumes: ["volumes"] as const,
+  settings: ["settings"] as const,
+};

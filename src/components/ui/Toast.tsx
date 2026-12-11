@@ -1,32 +1,37 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
-import { Info } from "lucide-react";
+import { AlertCircle, CheckCircle2 } from "lucide-react";
 
-const ToastContext = createContext<(message: string) => void>(() => {});
+type Tone = "info" | "error";
+type Show = (message: string, tone?: Tone) => void;
+
+const ToastContext = createContext<Show>(() => {});
 
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [message, setMessage] = useState<string | null>(null);
-  const show = useCallback((text: string) => {
-    setMessage(text);
-    window.setTimeout(() => setMessage((m) => (m === text ? null : m)), 2400);
+  const [toast, setToast] = useState<{ message: string; tone: Tone } | null>(null);
+  const show = useCallback<Show>((message, tone = "info") => {
+    setToast({ message, tone });
+    window.setTimeout(() => setToast((t) => (t?.message === message ? null : t)), 3500);
   }, []);
   return (
     <ToastContext.Provider value={show}>
       {children}
-      {message && (
-        <div className="fixed bottom-5 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-lg border border-line-strong bg-raised px-4 py-2.5 text-[13px] shadow-xl">
-          <Info size={14} className="text-accent" />
-          {message}
+      {toast && (
+        <div
+          role="status"
+          className="fixed bottom-5 left-1/2 z-[60] flex max-w-lg -translate-x-1/2 items-center gap-2 rounded-lg border border-line-strong bg-raised px-4 py-2.5 text-[13px] shadow-xl"
+        >
+          {toast.tone === "error" ? (
+            <AlertCircle size={14} className="shrink-0 text-err" />
+          ) : (
+            <CheckCircle2 size={14} className="shrink-0 text-ok" />
+          )}
+          {toast.message}
         </div>
       )}
     </ToastContext.Provider>
   );
 }
 
-/** Placeholder handler for actions that will call the server / OffShoot / Resolve later. */
-export function useNotWired() {
-  const show = useContext(ToastContext);
-  return useCallback(
-    (action: string) => () => show(`${action} — not wired up yet (UI scaffold)`),
-    [show],
-  );
+export function useToast(): Show {
+  return useContext(ToastContext);
 }

@@ -10,8 +10,8 @@ import {
   Upload,
 } from "lucide-react";
 import { cx } from "@/lib/cx";
-import { offloads, proxyJobs } from "@/mock/offload";
-import { useCurrentProject } from "@/state/project";
+import { useOffloads, useProxyJobs } from "@/api/queries";
+import { useProjectId } from "@/state/project";
 
 function Item({
   to,
@@ -57,43 +57,48 @@ function Count({ n, tone = "bg-raised text-muted" }: { n: number; tone?: string 
   return <span className={cx("rounded px-1.5 text-[11px] tabular-nums", tone)}>{n}</span>;
 }
 
-export function Sidebar() {
-  const project = useCurrentProject();
-  const base = `/p/${project?.uuid}`;
-  const activeOffloads = offloads.filter(
-    (o) => !["completed", "canceled"].includes(o.status),
-  ).length;
-  const activeJobs = proxyJobs.filter((j) =>
-    ["queued", "claimed", "rendering"].includes(j.status),
-  ).length;
+const FINAL_OFFLOAD = ["completed", "canceled"];
+const ACTIVE_JOB = ["queued", "claimed", "rendering"];
 
+function ProjectNav({ projectId }: { projectId: string }) {
+  const offloads = useOffloads(projectId);
+  const jobs = useProxyJobs(projectId);
+  const base = `/p/${projectId}`;
+  const activeOffloads =
+    offloads.data?.filter((o) => !FINAL_OFFLOAD.includes(o.status)).length ?? 0;
+  const activeJobs = jobs.data?.filter((j) => ACTIVE_JOB.includes(j.status)).length ?? 0;
+  return (
+    <>
+      <Group label="Browse">
+        <Item to={`${base}/media`} icon={<Film size={15} />} label="Raw media" />
+        <Item to={`${base}/proxies`} icon={<Clapperboard size={15} />} label="Proxies" />
+      </Group>
+      <Group label="Offload">
+        <Item to={`${base}/volumes`} icon={<HardDrive size={15} />} label="Volumes" />
+        <Item
+          to={`${base}/offloads`}
+          icon={<Upload size={15} />}
+          label="Offloads"
+          badge={<Count n={activeOffloads} tone="bg-info/15 text-info" />}
+        />
+      </Group>
+      <Group label="Resolve">
+        <Item
+          to={`${base}/jobs`}
+          icon={<Sparkles size={15} />}
+          label="Transcode jobs"
+          badge={<Count n={activeJobs} tone="bg-accent/15 text-accent" />}
+        />
+      </Group>
+    </>
+  );
+}
+
+export function Sidebar() {
+  const projectId = useProjectId();
   return (
     <nav className="flex w-56 shrink-0 flex-col border-r border-line bg-panel px-2 pb-3">
-      {project && (
-        <>
-          <Group label="Browse">
-            <Item to={`${base}/media`} icon={<Film size={15} />} label="Raw media" />
-            <Item to={`${base}/proxies`} icon={<Clapperboard size={15} />} label="Proxies" />
-          </Group>
-          <Group label="Offload">
-            <Item to={`${base}/volumes`} icon={<HardDrive size={15} />} label="Volumes" />
-            <Item
-              to={`${base}/offloads`}
-              icon={<Upload size={15} />}
-              label="Offloads"
-              badge={<Count n={activeOffloads} tone="bg-info/15 text-info" />}
-            />
-          </Group>
-          <Group label="Resolve">
-            <Item
-              to={`${base}/jobs`}
-              icon={<Sparkles size={15} />}
-              label="Transcode jobs"
-              badge={<Count n={activeJobs} tone="bg-accent/15 text-accent" />}
-            />
-          </Group>
-        </>
-      )}
+      {projectId && <ProjectNav projectId={projectId} />}
       <div className="mt-auto flex flex-col gap-0.5 border-t border-line pt-2">
         <Item to="/projects" icon={<ListChecks size={15} />} label="All projects" />
         <Item to="/settings" icon={<Settings size={15} />} label="Settings" />

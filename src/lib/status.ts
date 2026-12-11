@@ -12,7 +12,9 @@ const TONES: Record<string, Tone> = {
   has_issues: "err",
   missing: "err",
   // offload
+  registering: "idle",
   pending: "idle",
+  suspended: "warn",
   not_started: "warn",
   queued: "idle",
   stalled: "warn",
@@ -29,12 +31,23 @@ const TONES: Record<string, Tone> = {
   // metadata
   extracted: "ok",
   unsupported: "idle",
-  // destinations
-  Success: "ok",
-  Failed: "err",
-  Warnings: "warn",
-  Canceled: "idle",
-  Stopped: "warn",
+  // wah-copyd jobs (local copy engine)
+  scheduled: "idle",
+  running: "info",
+  paused: "warn",
+  cancelled: "idle",
+  // copy engine helper / spool sender
+  ready: "ok",
+  starting: "info",
+  restarting: "warn",
+  stopping: "idle",
+  stopped: "idle",
+  unavailable: "err",
+  idle: "ok",
+  sending: "info",
+  offline: "warn",
+  unauthorized: "err",
+  held: "info",
   // issues
   error: "err",
   warning: "warn",
@@ -61,3 +74,34 @@ const FORMAT_LABELS: Record<string, string> = {
 export function formatLabel(format: string): string {
   return FORMAT_LABELS[format] ?? format;
 }
+
+// Offload actions, mirroring server/src/wah_server/services/offload_status.py (ALLOWED) and
+// offload_actions.py (RETRYABLE).
+
+/** Statuses the server lets move to `canceled`. */
+export const CANCELLABLE_OFFLOAD: ReadonlySet<string> = new Set([
+  "registering",
+  "pending",
+  "not_started",
+  "queued",
+  "copying",
+  "suspended",
+  "stalled",
+]);
+
+/** Statuses a retry is accepted from. */
+export const RETRYABLE_OFFLOAD: ReadonlySet<string> = new Set([
+  "failed",
+  "completed_with_warnings",
+]);
+
+/** Statuses that won't change without someone acting (retry/accept). */
+export const SETTLED_OFFLOAD: ReadonlySet<string> = new Set([
+  "completed",
+  "completed_with_warnings",
+  "failed",
+  "canceled",
+]);
+
+/** "Needs attention": still in progress (incl. reconciling), or ended with problems. */
+export const needsAttention = (status: string) => status !== "completed" && status !== "canceled";

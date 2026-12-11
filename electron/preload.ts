@@ -1,10 +1,69 @@
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
+import type { EventStreamState, LauncherBridge, ServerEvent } from "../shared/bridge";
+import type { CopydEvent, CopydStatus, UpdaterStatus } from "../shared/copyd";
 
-const launcher = {
+const invoke = (channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args);
+
+function subscribe<T>(channel: string, cb: (value: T) => void) {
+  const listener = (_event: IpcRendererEvent, value: T) => cb(value);
+  ipcRenderer.on(channel, listener);
+  return () => {
+    ipcRenderer.off(channel, listener);
+  };
+}
+
+const launcher: LauncherBridge = {
   platform: process.platform,
-  getVersion: (): Promise<string> => ipcRenderer.invoke("app:version"),
+  getVersion: () => invoke("app:version"),
+  settings: {
+    get: () => invoke("settings:get"),
+    update: (patch) => invoke("settings:update", patch),
+  },
+  auth: {
+    current: () => invoke("auth:current"),
+    login: (username, password) => invoke("auth:login", username, password),
+    logout: () => invoke("auth:logout"),
+  },
+  api: { request: (req) => invoke("api:request", req) },
+  events: {
+    start: () => invoke("events:start"),
+    stop: () => invoke("events:stop"),
+    onEvent: (cb) => subscribe<ServerEvent>("events:event", cb),
+    onState: (cb) => subscribe<EventStreamState>("events:state", cb),
+  },
+  volumes: {
+    list: () => invoke("volumes:list"),
+    eject: (mountPath) => invoke("volumes:eject", mountPath),
+  },
+  shell: {
+    reveal: (path) => invoke("shell:reveal", path),
+    chooseFolder: (defaultPath) => invoke("shell:choose-folder", defaultPath),
+  },
+  copyd: {
+    status: () => invoke("copyd:status"),
+    scan: (mountPath) => invoke("copyd:scan", mountPath),
+    register: (reg, scanId) => invoke("copyd:register", reg, scanId),
+    start: (offloadUuid, options) => invoke("copyd:start", offloadUuid, options),
+    retry: (offloadUuid, jobId, label) => invoke("copyd:retry", offloadUuid, jobId, label),
+    cancel: (offloadUuid, jobIds) => invoke("copyd:cancel", offloadUuid, jobIds),
+    pause: (jobId) => invoke("copyd:pause", jobId),
+    resume: (jobId) => invoke("copyd:resume", jobId),
+    jobs: (limit) => invoke("copyd:jobs", limit),
+    setAgentKey: (key) => invoke("copyd:set-agent-key", key),
+    hasAgentKey: () => invoke("copyd:has-agent-key"),
+    onEvent: (cb) => subscribe<CopydEvent>("copyd:event", cb),
+    onStatus: (cb) => subscribe<CopydStatus>("copyd:status", cb),
+  },
+  updater: {
+    status: () => invoke("updater:status"),
+    check: () => invoke("updater:check"),
+    relaunch: () => invoke("updater:relaunch"),
+    onStatus: (cb) => subscribe<UpdaterStatus>("updater:status", cb),
+  },
+  resolve: {
+    openClip: (path) => invoke("resolve:open-clip", path),
+    relinkProxies: (projectUuid) => invoke("resolve:relink-proxies", projectUuid),
+  },
 };
 
 contextBridge.exposeInMainWorld("launcher", launcher);
-
-export type LauncherBridge = typeof launcher;

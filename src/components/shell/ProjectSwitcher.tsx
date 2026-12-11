@@ -1,19 +1,21 @@
 import { useState } from "react";
 import { Check, ChevronDown, LayoutGrid } from "lucide-react";
 import { useNavigate } from "react-router";
-import { projects } from "@/mock/projects";
-import { useCurrentProject } from "@/state/project";
+import { useProjects } from "@/api/queries";
 import { cx } from "@/lib/cx";
+import { useProjectId } from "@/state/project";
 
 export function ProjectSwitcher() {
-  const current = useCurrentProject();
+  const projectId = useProjectId();
+  const projects = useProjects();
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
+  const current = projects.data?.find((p) => p.uuid === projectId);
+  const active = projects.data?.filter((p) => p.status === "active") ?? [];
   const go = (path: string) => {
     setOpen(false);
     navigate(path);
   };
-  const active = projects.filter((p) => p.status === "active");
 
   return (
     <div className="relative">
@@ -41,15 +43,15 @@ export function ProjectSwitcher() {
               onClick={() => go(`/p/${p.uuid}/media`)}
               className={cx(
                 "flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left hover:bg-hover",
-                p.uuid === current?.uuid && "bg-hover",
+                p.uuid === projectId && "bg-hover",
               )}
             >
               <span className="w-28 font-mono text-[11px] text-muted">{p.code}</span>
               <span className="flex-1 truncate">{p.name}</span>
-              {p.uuid === current?.uuid && <Check size={14} className="text-accent" />}
+              {p.uuid === projectId && <Check size={14} className="text-accent" />}
             </button>
           ))}
-          <div className="my-1 border-t border-line" />
+          {active.length > 0 && <div className="my-1 border-t border-line" />}
           <button
             type="button"
             onClick={() => go("/projects")}

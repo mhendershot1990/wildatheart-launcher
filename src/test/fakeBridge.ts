@@ -1,0 +1,165 @@
+import { vi } from "vitest";
+import type {
+  ApiRequest,
+  ApiResult,
+  LauncherBridge,
+  LauncherSettings,
+  SessionInfo,
+} from "../../shared/bridge";
+import { clips, proxyPresets, rolls } from "./fixtures/media";
+import type { CopydEvent, CopydStatus, JobDetail } from "../../shared/copyd";
+import {
+  commit,
+  issues,
+  job,
+  mounts,
+  offloads,
+  proxyJobs,
+  renderNodes,
+  scanSummary,
+  volumes,
+} from "./fixtures/offload";
+import { cameras, health, projectDetail, projects, session, shootDays } from "./fixtures/projects";
+
+const page = <T>(items: T[]) => ({ items, next_cursor: null });
+
+// GET routes the screens use, answered from fixtures. Anything else returns 404.
+const ROUTES: Array<[RegExp, (m: RegExpMatchArray, req: ApiRequest) => unknown]> = [
+  [/^\/health$/, () => health],
+  [
+    /^\/me$/,
+    () => ({
+      actor: "user:dit.sam",
+      user_uuid: "u-01",
+      role: "producer",
+      scopes: [],
+      must_change_password: false,
+    }),
+  ],
+  [/^\/projects$/, () => page(projects)],
+  [/^\/projects\/([^/]+)$/, (m) => projectDetail(m[1])],
+  [/^\/projects\/[^/]+\/shoot-days$/, () => page(shootDays)],
+  [/^\/projects\/[^/]+\/cameras$/, () => page(cameras)],
+  [/^\/projects\/[^/]+\/rolls$/, () => page(rolls)],
+  [/^\/projects\/[^/]+\/clips$/, () => page(clips)],
+  [/^\/offloads$/, () => page(offloads)],
+  [/^\/offloads\/([^/]+)$/, (m) => offloads.find((o) => o.uuid === m[1])],
+  [/^\/issues$/, (_m, req) => page(issues[String(req.query?.offload)] ?? [])],
+  [/^\/workstation\/mounts$/, () => mounts],
+  [/^\/proxy-presets$/, () => page(proxyPresets)],
+  [/^\/proxy-jobs$/, () => page(proxyJobs)],
+  [/^\/render-nodes$/, () => page(renderNodes)],
+];
+
+// Creating POSTs the tests use: echo the body back as the new record.
+const POSTS: Array<[RegExp, (req: ApiRequest) => unknown]> = [
+  [/^\/projects\/([^/]+)\/cameras$/, (req) => ({ uuid: "c-new", ...(req.body as object) })],
+  [/^\/projects\/([^/]+)\/shoot-days$/, (req) => ({ uuid: "sd-new", ...(req.body as object) })],
+];
+
+function answer(req: ApiRequest): ApiResult {
+  for (const [pattern, handler] of POSTS) {
+    if (req.method === "POST" && pattern.test(req.path)) {
+      return { ok: true, status: 201, data: handler(req) };
+    }
+  }
+  for (const [pattern, handler] of ROUTES) {
+    const match = req.method === "GET" ? req.path.match(pattern) : null;
+    if (match) return { ok: true, status: 200, data: handler(match, req) };
+  }
+  return {
+    ok: false,
+    status: 404,
+    error: { code: "not_found", message: `No fixture for ${req.method} ${req.path}` },
+  };
+}
+
+const settings: LauncherSettings = {
+  serverUrl: "https://wah-db.local",
+  workstationId: "w-9",
+  nasMountPath: "/Volumes/WAH-RAID",
+  shuttleTemplate: "{project_code}/D{day:02}/{camera}/{roll}",
+  resolveAppPath: "/Applications/DaVinci Resolve/DaVinci Resolve.app",
+  useAsRenderNode: false,
+  showInMenuBar: true,
+  notifications: true,
+};
+
+const notImplemented = () => Promise.reject(new Error("not implemented yet"));
+
+export const engineReady: CopydStatus = {
+  helper: "ready",
+  version: "0.4.0",
+  protocol: "wah-copyd/1",
+  spool: "/tmp/spool",
+  sender: { state: "idle", pending: 0, sent: 0, rejected: 0 },
+  error: null,
+};
+
+/** Helper events pushed by tests through `emitCopyd`. */
+const copydListeners = new Set<(event: CopydEvent) => void>();
+
+export function emitCopyd(event: CopydEvent): void {
+  copydListeners.forEach((l) => l(event));
+}
+
+/** The local copy engine: answers from fixtures; tests override single methods with vi.fn. */
+export function fakeCopyd(jobs: JobDetail[] = []): LauncherBridge["copyd"] {
+  return {
+    status: vi.fn(async () => engineReady),
+    scan: vi.fn(async () => ({ ...scanSummary, scanId: "scan-1" })),
+    register: vi.fn(async () => commit),
+    start: vi.fn(async () => ({
+      offloadUuid: commit.offload.uuid,
+      planPath: "/tmp/plan.ndjson",
+      copyJob: job(),
+    })),
+    retry: vi.fn(async (uuid: string, jobId: string) => ({
+      job: job({ jobId, externalRef: uuid }),
+      offload: commit.offload,
+    })),
+    cancel: vi.fn(async () => {}),
+    pause: vi.fn(async () => ({})),
+    resume: vi.fn(async () => ({})),
+    jobs: vi.fn(async () => jobs),
+    setAgentKey: vi.fn(async () => {}),
+    hasAgentKey: vi.fn(async () => false),
+    onEvent: (cb) => {
+      copydListeners.add(cb);
+      return () => copydListeners.delete(cb);
+    },
+    onStatus: () => () => {},
+  };
+}
+
+export function installFakeBridge(signedIn: SessionInfo | null = session): LauncherBridge {
+  const bridge: LauncherBridge = {
+    platform: "darwin",
+    getVersion: async () => "0.1.0",
+    settings: { get: async () => settings, update: async (patch) => ({ ...settings, ...patch }) },
+    auth: {
+      current: async () => signedIn,
+      login: vi.fn(async () => ({ ok: true as const, status: 200, data: session })),
+      logout: vi.fn(async () => {}),
+    },
+    api: { request: vi.fn(async (req: ApiRequest) => answer(req)) },
+    events: {
+      start: async () => {},
+      stop: async () => {},
+      onEvent: () => () => {},
+      onState: () => () => {},
+    },
+    volumes: { list: async () => volumes, eject: async () => {} },
+    shell: { reveal: async () => {}, chooseFolder: async () => null },
+    copyd: fakeCopyd(),
+    updater: {
+      status: async () => null,
+      check: async () => null,
+      relaunch: async () => ({ ok: false, reason: "updates only run in the installed app" }),
+      onStatus: () => () => {},
+    },
+    resolve: { openClip: notImplemented, relinkProxies: notImplemented },
+  };
+  window.launcher = bridge;
+  return bridge;
+}

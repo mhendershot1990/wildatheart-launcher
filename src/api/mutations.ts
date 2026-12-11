@@ -1,0 +1,118 @@
+import { useMutation, useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { useToast } from "@/components/ui/Toast";
+import type { LauncherSettings } from "../../shared/bridge";
+import { bridge, errorMessage } from "./client";
+import * as api from "./endpoints";
+import { keys } from "./keys";
+import type { ProjectCreate, ProxyJobCreate } from "./types";
+
+/** A mutation that toasts on success/failure and refreshes the given queries. */
+function useAction<A, R>(fn: (args: A) => Promise<R>, done: string, invalidate: QueryKey[] = []) {
+  const client = useQueryClient();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      toast(done);
+      for (const key of invalidate) void client.invalidateQueries({ queryKey: key });
+    },
+    onError: (err) => toast(errorMessage(err), "error"),
+  });
+}
+
+export const useCreateProject = () =>
+  useAction((body: ProjectCreate) => api.projects.create(body), "Project created", [keys.projects]);
+
+/**
+ * Cancels the offload's local copy jobs and then the offload on the server (copyd:cancel). With no
+ * local job (a discarded preview, or a job on another workstation) only the server is told.
+ */
+export const useCancelOffload = (project: string) =>
+  useAction(
+    async ({ uuid, jobIds }: { uuid: string; jobIds: string[] }) => {
+      if (jobIds.length > 0) return bridge().copyd.cancel(uuid, jobIds);
+      await api.offloads.cancel(uuid);
+    },
+    "Offload canceled",
+    [keys.offloads(project), ["offload"], keys.copydJobs],
+  );
+
+/**
+ * Retry (dev-docs/03 Resolving issues): wah-copyd re-runs the failed files, then the server opens
+ * the next destination attempt. One label retries that destination only.
+ */
+export const useRetryOffload = (project: string) =>
+  useAction(
+    ({ uuid, jobId, label }: { uuid: string; jobId: string; label?: string }) =>
+      bridge().copyd.retry(uuid, jobId, label),
+    "Retry started",
+    [keys.offloads(project), ["offload"], keys.copydJobs],
+  );
+
+export const useSetAgentKey = () =>
+  useAction((key: string) => bridge().copyd.setAgentKey(key), "Copy agent key saved", [["copyd"]]);
+
+export const useAcknowledgeIssue = () =>
+  useAction((uuid: string) => api.issues.acknowledge(uuid), "Issue acknowledged", [["offload"]]);
+
+export const useAcceptIssue = () =>
+  useAction(
+    ({ uuid, note }: { uuid: string; note: string }) => api.issues.accept(uuid, note),
+    "Issue accepted",
+    [["offload"]],
+  );
+
+export const useCreateProxyJob = (project: string) =>
+  useAction((body: ProxyJobCreate) => api.proxies.createJob(body), "Proxy job queued", [
+    keys.proxyJobs(project),
+    keys.clips(project),
+  ]);
+
+export const useCreateShootDay = (project: string) =>
+  useAction(
+    (body: { day_number: number; date?: string | null }) =>
+      api.projects.createShootDay(project, body),
+    "Shoot day added",
+    [keys.shootDays(project)],
+  );
+
+export const useCreateCamera = (project: string) =>
+  useAction((label: string) => api.projects.createCamera(project, { label }), "Camera added", [
+    keys.cameras(project),
+  ]);
+
+export const useCancelProxyJob = (project: string) =>
+  useAction((uuid: string) => api.proxies.cancelJob(uuid), "Job canceled", [
+    keys.proxyJobs(project),
+  ]);
+
+export const useEjectVolume = () =>
+  useAction((mountPath: string) => bridge().volumes.eject(mountPath), "Ejected", [keys.volumes]);
+
+export const useChangePassword = () =>
+  useAction(
+    ({ current, next }: { current: string; next: string }) =>
+      api.system.changePassword(current, next),
+    "Password changed",
+  );
+
+export function useUpdateSettings() {
+  const client = useQueryClient();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: (patch: Partial<LauncherSettings>) => bridge().settings.update(patch),
+    onSuccess: (settings) => client.setQueryData(keys.settings, settings),
+    onError: (err) => toast(errorMessage(err), "error"),
+  });
+}
+
+/** Wraps a bridge call that may not be implemented yet, surfacing its error as a toast. */
+export function useBridgeAction() {
+  const toast = useToast();
+  return (fn: () => Promise<unknown>, done?: string) => () => {
+    fn().then(
+      () => done && toast(done),
+      (err: unknown) => toast(errorMessage(err), "error"),
+    );
+  };
+}

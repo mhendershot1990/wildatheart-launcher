@@ -1,20 +1,23 @@
 import { useMemo, useState } from "react";
 import { Film, Sparkles } from "lucide-react";
+import { useLookups } from "@/api/lookups";
+import { useClips, useRolls } from "@/api/queries";
+import type { Clip, ClipStatus } from "@/api/types";
 import { Button } from "@/components/ui/Button";
 import { Search, Select } from "@/components/ui/Field";
-import { EmptyState, PageHeader } from "@/components/ui/Panel";
-import { useNotWired } from "@/components/ui/Toast";
+import { PageHeader } from "@/components/ui/Panel";
+import { QueryState } from "@/components/ui/QueryState";
 import { formatBytes } from "@/lib/format";
-import { clips, rolls } from "@/mock/media";
-import type { Clip, ClipStatus } from "@/types/api";
+import { useProjectId } from "@/state/project";
+import { NewJobModal } from "../transcode/NewJobModal";
 import { ClipDetail } from "./ClipDetail";
 import { ClipTable } from "./ClipTable";
 import { RollTree, type RollFilter } from "./RollTree";
 
 function inFolder(c: Clip, f: RollFilter): boolean {
-  if (f.day && c.day_number !== f.day) return false;
-  if (f.camera && c.camera !== f.camera) return false;
-  return !f.roll || c.roll === f.roll;
+  if (f.day !== undefined && c.shoot_day_uuid !== f.day) return false;
+  if (f.camera !== undefined && c.camera_uuid !== f.camera) return false;
+  return !f.roll || c.roll_uuid === f.roll;
 }
 
 function matches(c: Clip, f: RollFilter, status: string, q: string): boolean {
@@ -46,49 +49,64 @@ function StatusFilter({ value, onChange }: { value: string; onChange: (v: string
 }
 
 export function RawMedia() {
-  const notWired = useNotWired();
+  const projectId = useProjectId();
+  const clips = useClips(projectId);
+  const rolls = useRolls(projectId);
+  const lookups = useLookups(projectId);
   const [filter, setFilter] = useState<RollFilter>({});
   const [status, setStatus] = useState("all");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Clip | null>(null);
+  const [requesting, setRequesting] = useState(false);
   const shown = useMemo(
-    () => clips.filter((c) => matches(c, filter, status, query)),
-    [filter, status, query],
+    () => (clips.data ?? []).filter((c) => matches(c, filter, status, query)),
+    [clips.data, filter, status, query],
   );
-  const totalBytes = shown.reduce((sum, c) => sum + c.bytes, 0);
 
   return (
     <div className="flex min-h-0 flex-1">
       <div className="w-60 shrink-0 overflow-auto border-r border-line">
-        <RollTree rolls={rolls} value={filter} onChange={setFilter} />
+        <RollTree rolls={rolls.data ?? []} lookups={lookups} value={filter} onChange={setFilter} />
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
         <PageHeader
           title="Raw media"
-          subtitle={`${shown.length} clips · ${formatBytes(totalBytes)}`}
+          subtitle={`${shown.length} clips · ${formatBytes(shown.reduce((sum, c) => sum + c.bytes, 0))}`}
           actions={
             <>
               <Search value={query} onChange={setQuery} placeholder="Filter clips…" />
               <StatusFilter value={status} onChange={setStatus} />
-              <Button icon={<Sparkles size={14} />} onClick={notWired("Request proxies")}>
+              <Button icon={<Sparkles size={14} />} onClick={() => setRequesting(true)}>
                 Request proxies
               </Button>
             </>
           }
         />
         <div className="min-h-0 flex-1 overflow-auto px-6 pb-6">
-          {shown.length === 0 ? (
-            <EmptyState
-              icon={<Film size={28} />}
-              title="No clips"
-              body="Nothing matches these filters, or the roll hasn't been offloaded yet."
-            />
-          ) : (
-            <ClipTable clips={shown} selected={selected} onSelect={setSelected} />
-          )}
+          <QueryState
+            query={clips}
+            isEmpty={() => shown.length === 0}
+            empty={{
+              icon: <Film size={28} />,
+              title: "No clips",
+              body: "Nothing matches these filters, or no roll has been offloaded yet.",
+            }}
+          >
+            {() => (
+              <ClipTable
+                clips={shown}
+                lookups={lookups}
+                selected={selected}
+                onSelect={setSelected}
+              />
+            )}
+          </QueryState>
         </div>
       </div>
-      {selected && <ClipDetail clip={selected} onClose={() => setSelected(null)} />}
+      {selected && (
+        <ClipDetail clip={selected} lookups={lookups} onClose={() => setSelected(null)} />
+      )}
+      {requesting && <NewJobModal onClose={() => setRequesting(false)} />}
     </div>
   );
 }

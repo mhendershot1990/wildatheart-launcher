@@ -1,29 +1,51 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "./App";
-import { me } from "./mock/projects";
+import { installFakeBridge } from "./test/fakeBridge";
 
-const ROUTES: Array<[string, string]> = [
-  ["#/projects", "Projects"],
-  ["#/p/p-001/media", "Raw media"],
-  ["#/p/p-001/proxies", "Proxies"],
-  ["#/p/p-001/volumes", "Volumes"],
-  ["#/p/p-001/offloads", "Offloads"],
-  ["#/p/p-001/jobs", "Transcode jobs"],
-  ["#/settings", "Settings"],
+const ROUTES: Array<[string, string, string]> = [
+  ["#/projects", "Projects", "Northern Lights"],
+  ["#/p/p-001/media", "Raw media", "A001_C001_1201XQ"],
+  ["#/p/p-001/proxies", "Proxies", "ProRes Proxy 1080"],
+  ["#/p/p-001/volumes", "Volumes", "SHUTTLE_07"],
+  ["#/p/p-001/offloads", "Offloads", "Transfer failed: destination disconnected."],
+  ["#/p/p-001/jobs", "Transcode jobs", "RENDER-02"],
+  ["#/settings", "Settings", "Pipeline server"],
 ];
 
 afterEach(cleanup);
 
 describe("App", () => {
-  it("shows the login screen when signed out", () => {
+  it("shows the login screen when there is no stored session", async () => {
+    installFakeBridge(null);
     render(<App />);
-    expect(screen.getByRole("button", { name: "Sign in" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Sign in" })).toBeTruthy();
   });
 
-  it.each(ROUTES)("renders %s", (hash, heading) => {
+  it("signs in through the bridge", async () => {
+    const bridge = installFakeBridge(null);
+    window.location.hash = "#/projects";
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText("Username"), { target: { value: "dit.sam" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Projects" })).toBeTruthy();
+    expect(bridge.auth.login).toHaveBeenCalledWith("dit.sam", "secret");
+  });
+
+  it.each(ROUTES)("renders %s from the API", async (hash, heading, content) => {
+    installFakeBridge();
     window.location.hash = hash;
-    render(<App initialUser={me} />);
-    expect(screen.getByRole("heading", { level: 1, name: heading })).toBeTruthy();
+    render(<App />);
+    expect(await screen.findByRole("heading", { level: 1, name: heading })).toBeTruthy();
+    expect((await screen.findAllByText(content)).length).toBeGreaterThan(0);
+  });
+
+  it("sends Idempotency-Key on creating POSTs", async () => {
+    const bridge = installFakeBridge();
+    const { create } = await import("./api/client");
+    await create("/proxy-jobs", {}).catch(() => {});
+    const req = (bridge.api.request as ReturnType<typeof import("vitest").vi.fn>).mock.calls[0][0];
+    expect(req.idempotencyKey).toMatch(/[0-9a-f-]{36}/);
   });
 });
