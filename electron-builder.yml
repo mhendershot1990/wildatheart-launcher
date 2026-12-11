@@ -13,6 +13,16 @@ files:
 
 asar: true
 
+# wah-copyd (the copy helper) and the LGPL ffprobe it uses, from copy-manager's release build.
+# They land in Contents/Resources/bin; wah-copyd finds ffprobe next to itself. bin/ is not in
+# git: CI puts both there before packaging (see electron/copyd/WIRING.md).
+extraResources:
+  - from: bin
+    to: bin
+    filter:
+      - wah-copyd
+      - ffprobe
+
 mac:
   target:
     - target: dmg
