@@ -35,6 +35,7 @@ export class EngineHolder {
     if (this.service?.status().helper === "failed") return Promise.reject(new Error(FAILED));
     this.starting ??= this.boot().finally(() => {
       this.starting = null;
+      this.deps.onStatus(this.status());
     });
     return this.starting;
   }
@@ -74,8 +75,6 @@ export class EngineHolder {
     } catch (err) {
       this.error = message(err);
       throw err;
-    } finally {
-      this.deps.onStatus(this.status());
     }
   }
 
