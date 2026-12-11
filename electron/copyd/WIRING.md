@@ -25,19 +25,35 @@ const copyd = createElectronCopydService(session); // throws if the binary is mi
 void copyd.start(); // spawns wah-copyd, waits for `ready`, starts the spool sender
 
 const updater = createElectronUpdater({ ...session, nasMountPath: () => readSettings().nasMountPath });
-const quitHook = updater ? installUpdateOnQuit(updater) : null;
+const stopHelper = () => copyd.stop(); // pauses running jobs; they resume next start
+const quitHook = updater
+  ? installUpdateOnQuit(updater, {
+      // Ask while the helper still answers: no swap with unfinished jobs or unsent events.
+      canSwap: () =>
+        canSwapNow({
+          helperStatus: () => copyd.request("status") as Promise<HelperStatus>,
+          senderPending: () => copyd.sender.current.pending,
+        }),
+      stopHelper,
+      onDeferred: (reason) => log.info(`Update held until a later quit: ${reason}`),
+    })
+  : null;
+// The quit hook owns the quit sequence (guard → stop helper → swap). Without an updater (dev,
+// unpackaged), stop the helper directly. Don't register both.
+if (!quitHook) app.on("before-quit", () => void stopHelper());
 updater?.start(); // now + hourly
-
-app.on("before-quit", () => void copyd.stop()); // pauses running jobs; they resume next start
 ```
+
+(`canSwapNow` and `HelperStatus` come from `./updater/swapGuard`.)
 
 - Call `updater.checkNow()` when the SSE stream delivers `software.promoted`
   (`electron/events.ts`).
 - Call `copyd.sender.kick()` after login and after the copy-agent key is saved, so events spooled
   while logged out go out straight away.
-- Only offer "Restart to update" (`quitHook.relaunch()`) when
-  `(await copyd.request("status")).activeJobs.length === 0`; otherwise the swap happens on the
-  next normal quit.
+- "Restart to update" calls `await quitHook.relaunch()`. It runs the same guard and returns
+  `{ ok: false, reason }` instead of quitting when a copy is unfinished; show the reason.
+- When `updater.current.launcher.rollback` is true, show its `message` ("Rolling back to X…")
+  rather than "Update available": an admin promoted an older build on purpose.
 
 ## IPC channels to add (`ipc.ts`, `preload.ts`, `shared/bridge.ts`, `src/test/fakeBridge.ts`)
 

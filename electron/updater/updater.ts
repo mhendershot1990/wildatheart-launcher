@@ -13,6 +13,8 @@ export interface PackageStatus {
   state: PackageState;
   current: string | null;
   promoted: string | null;
+  /** The promoted build is older than the running one: an admin rolled back. */
+  rollback?: boolean;
   message?: string;
 }
 
@@ -51,6 +53,12 @@ function failure(err: unknown, current: string | null, promoted: string): Packag
   const state = err instanceof UpdateRefused ? "refused" : "error";
   const message = err instanceof Error ? err.message : String(err);
   return { state, current, promoted, message };
+}
+
+function stagedStatus(current: string, promoted: string): PackageStatus {
+  if (compareVersions(promoted, current) > 0) return { state: "staged", current, promoted };
+  const message = `Rolling back to ${promoted} (promoted by an admin); installs on next quit.`;
+  return { state: "staged", current, promoted, rollback: true, message };
 }
 
 export class Updater {
@@ -123,13 +131,13 @@ export class Updater {
       this.stagedLauncher = null;
       return { state: "current" as const, current, promoted };
     }
-    if (this.stagedLauncher?.version === promoted)
-      return { state: "staged" as const, current, promoted };
+    const staged = stagedStatus(current, promoted);
+    if (this.stagedLauncher?.version === promoted) return staged;
     try {
       this.stagedLauncher = await this.deps.launcher.stage(release, nas);
-      return { state: "staged" as const, current, promoted };
+      return staged;
     } catch (err) {
-      return failure(err, current, promoted);
+      return { ...failure(err, current, promoted), rollback: staged.rollback };
     }
   }
 

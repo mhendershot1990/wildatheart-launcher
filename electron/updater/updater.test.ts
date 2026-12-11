@@ -62,8 +62,16 @@ describe("Updater", () => {
 
   it("rolls back when an older build is promoted (dev-docs/07 rollback)", async () => {
     const { d, stage } = deps([release("launcher", "0.0.9")]);
-    await createUpdater(d).checkNow();
+    const status = await createUpdater(d).checkNow();
     expect(stage).toHaveBeenCalledOnce();
+    expect(status.launcher).toMatchObject({ state: "staged", rollback: true });
+    expect(status.launcher.message).toContain("Rolling back to 0.0.9");
+  });
+
+  it("doesn't flag an upgrade as a rollback", async () => {
+    const { d } = deps([release("launcher", "0.2.0")]);
+    const status = await createUpdater(d).checkNow();
+    expect(status.launcher.rollback).toBeUndefined();
   });
 
   it("reports a refusal without staging", async () => {
