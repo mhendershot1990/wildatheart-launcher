@@ -179,9 +179,24 @@ async function retry(ctx: Ctx, offloadUuid: string, jobId: string, destinationLa
     const result = await withRetry(() =>
       ctx.server.call("POST", `${base(offloadUuid)}/retry`, { body, idempotencyKey: key }),
     );
+    if (!result.ok && result.status === 409 && result.error.code === "not_retryable") {
+      // The retried run's log can reach the server first and settle the offload (dev-docs/03
+      // retry race); then there's nothing left to retry and the settled offload is the answer.
+      const settled = await settledOffload(ctx, offloadUuid);
+      if (settled) return { job, offload: settled };
+    }
     return { job, offload: unwrap<OffloadOut>(result, "Retrying the offload") };
   });
 }
+
+async function settledOffload(ctx: Ctx, offloadUuid: string): Promise<OffloadOut | null> {
+  const current = await ctx.server.call("GET", base(offloadUuid));
+  if (!current.ok) return null;
+  const offload = current.data as OffloadOut;
+  return SETTLED.has(offload.status) ? offload : null;
+}
+
+const SETTLED = new Set(["completed", "completed_with_warnings"]);
 
 /** Cancels the helper's jobs (unknown ones are skipped), then the offload on the server. */
 async function cancel(ctx: Ctx, offloadUuid: string, jobIds: string[] = []): Promise<void> {

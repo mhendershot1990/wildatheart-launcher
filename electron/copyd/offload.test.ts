@@ -256,6 +256,32 @@ describe("offload flow errors and actions", () => {
     });
   });
 
+  it("treats not_retryable as success when the retried run already settled the offload", async () => {
+    const server = planServer((call) => {
+      if (call.path.endsWith("/retry"))
+        return { status: 409, data: { error: { code: "not_retryable", message: "" } } };
+      if (call.method === "GET" && call.path === "/api/v1/offloads/off-1")
+        return { status: 200, data: { ...OFFLOAD, status: "completed" } };
+      return null;
+    });
+    const copyd = fakeCopyd(() => ({ jobId: "J", state: "completed" }));
+    const flow = createOffloadFlow({ copyd, server, planDir: dir, newKey: () => "k" });
+    const { offload } = await flow.retry("off-1", "J");
+    expect(offload.status).toBe("completed");
+  });
+
+  it("still fails not_retryable when the offload isn't settled", async () => {
+    const server = planServer((call) => {
+      if (call.path.endsWith("/retry"))
+        return { status: 409, data: { error: { code: "not_retryable", message: "" } } };
+      if (call.method === "GET") return { status: 200, data: { ...OFFLOAD, status: "canceled" } };
+      return null;
+    });
+    const copyd = fakeCopyd(() => ({ jobId: "J", state: "running" }));
+    const flow = createOffloadFlow({ copyd, server, planDir: dir, newKey: () => "k" });
+    await expect(flow.retry("off-1", "J")).rejects.toMatchObject({ code: "not_retryable" });
+  });
+
   it("cancel skips unknown jobs and tolerates an already-cancelled offload", async () => {
     const server = planServer((call) =>
       call.path.endsWith("/cancel")
