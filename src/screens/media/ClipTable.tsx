@@ -50,7 +50,7 @@ export function ClipTable({ clips, lookups, selected, onSelect }: Props) {
               </Td>
               <Td className="tabular-nums text-muted">{formatFps(c.fps)}</Td>
               <Td className="tabular-nums text-muted">{formatBytes(c.bytes)}</Td>
-              <Td className="tabular-nums">{c.copies}</Td>
+              <Td className="tabular-nums">{c.copies ?? "—"}</Td>
               <Td>
                 <StatusPill status={c.status} />
               </Td>

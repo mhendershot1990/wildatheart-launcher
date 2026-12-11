@@ -21,7 +21,9 @@ function pickClips(
   const ok = clips.filter(renderable);
   if (scope === "rolls")
     return ok.filter((c) => opts.rolls.includes(c.roll_uuid)).map((c) => c.uuid);
-  return ok.filter((c) => !c.proxies.some((p) => p.preset === opts.preset)).map((c) => c.uuid);
+  return ok
+    .filter((c) => !(c.proxies ?? []).some((p) => p.preset === opts.preset))
+    .map((c) => c.uuid);
 }
 
 function RollPicker({ value, onChange }: { value: Uuid[]; onChange: (v: Uuid[]) => void }) {

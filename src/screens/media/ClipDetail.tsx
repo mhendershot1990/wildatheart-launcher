@@ -20,10 +20,11 @@ function Meta({ label, value }: { label: string; value: ReactNode }) {
 
 function Proxies({ clip }: { clip: Clip }) {
   const presets = usePresets().data ?? [];
-  if (clip.proxies.length === 0) return <p className="text-xs text-faint">No proxies yet.</p>;
+  const proxies = clip.proxies ?? [];
+  if (proxies.length === 0) return <p className="text-xs text-faint">No proxies yet.</p>;
   return (
     <>
-      {clip.proxies.map((p) => (
+      {proxies.map((p) => (
         <div key={p.preset} className="flex items-center justify-between py-1 text-xs">
           <span>{presets.find((pr) => pr.uuid === p.preset)?.name ?? "Preset"}</span>
           <StatusPill status={p.state} />
@@ -81,7 +82,7 @@ export function ClipDetail({
           <Meta label="Frame rate" value={formatFps(clip.fps)} />
           <Meta label="Audio" value={clip.audio_channels !== null && `${clip.audio_channels} ch`} />
           <Meta label="Size" value={formatBytes(clip.bytes)} />
-          <Meta label="Verified copies" value={clip.copies} />
+          <Meta label="Verified copies" value={clip.copies ?? "—"} />
         </div>
         <div>
           <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-faint">
