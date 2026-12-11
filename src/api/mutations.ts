@@ -4,7 +4,7 @@ import type { LauncherSettings } from "../../shared/bridge";
 import { bridge, errorMessage } from "./client";
 import * as api from "./endpoints";
 import { keys } from "./keys";
-import type { OffloadRegister, ProjectCreate, ProxyJobCreate } from "./types";
+import type { ProjectCreate, ProxyJobCreate } from "./types";
 
 /** A mutation that toasts on success/failure and refreshes the given queries. */
 function useAction<A, R>(fn: (args: A) => Promise<R>, done: string, invalidate: QueryKey[] = []) {
@@ -23,42 +23,34 @@ function useAction<A, R>(fn: (args: A) => Promise<R>, done: string, invalidate: 
 export const useCreateProject = () =>
   useAction((body: ProjectCreate) => api.projects.create(body), "Project created", [keys.projects]);
 
+/**
+ * Cancels the offload's local copy jobs and then the offload on the server (copyd:cancel). With no
+ * local job (a discarded preview, or a job on another workstation) only the server is told.
+ */
 export const useCancelOffload = (project: string) =>
-  useAction((uuid: string) => api.offloads.cancel(uuid), "Offload canceled", [
-    keys.offloads(project),
-  ]);
-
-/** Restart in OffShoot first, then record the new attempt on the server (dev-docs/03 §Retry). */
-export const useRetryOffload = (project: string) =>
   useAction(
-    async ({ uuid, label, transferId }: { uuid: string; label: string; transferId: string }) => {
-      await bridge().offshoot.restartTransfer(transferId);
-      return api.offloads.retry(uuid, label);
+    async ({ uuid, jobIds }: { uuid: string; jobIds: string[] }) => {
+      if (jobIds.length > 0) return bridge().copyd.cancel(uuid, jobIds);
+      await api.offloads.cancel(uuid);
     },
-    "Retry started",
-    [keys.offloads(project), ["offload"]],
+    "Offload canceled",
+    [keys.offloads(project), ["offload"], keys.copydJobs],
   );
 
 /**
- * The offload flow from dev-docs/03: scan the card, register the manifest with the server, then
- * hand the source and destinations to OffShoot. Progress after that arrives via hook events.
+ * Retry (dev-docs/03 Resolving issues): wah-copyd re-runs the failed files, then the server opens
+ * the next destination attempt. One label retries that destination only.
  */
-export const useStartOffload = (project: string) =>
+export const useRetryOffload = (project: string) =>
   useAction(
-    async (req: Omit<OffloadRegister, "manifest">) => {
-      const manifest = await bridge().card.scan(req.source_root);
-      const offload = await api.offloads.register({ ...req, manifest });
-      await bridge().offshoot.startOffload({
-        offload_uuid: offload.uuid,
-        source_root: req.source_root,
-        source_label: req.roll_name,
-        destinations: offload.destinations.map((d) => d.absolute_destination_path),
-      });
-      return offload;
-    },
-    "Offload started",
-    [keys.offloads(project), keys.rolls(project)],
+    ({ uuid, jobId, label }: { uuid: string; jobId: string; label?: string }) =>
+      bridge().copyd.retry(uuid, jobId, label),
+    "Retry started",
+    [keys.offloads(project), ["offload"], keys.copydJobs],
   );
+
+export const useSetAgentKey = () =>
+  useAction((key: string) => bridge().copyd.setAgentKey(key), "Copy agent key saved", [["copyd"]]);
 
 export const useAcknowledgeIssue = () =>
   useAction((uuid: string) => api.issues.acknowledge(uuid), "Issue acknowledged", [["offload"]]);

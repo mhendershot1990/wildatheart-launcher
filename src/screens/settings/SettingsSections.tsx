@@ -1,14 +1,10 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { KeyRound } from "lucide-react";
-import { bridge, errorMessage } from "@/api/client";
-import { useBridgeAction, useChangePassword } from "@/api/mutations";
+import { useChangePassword } from "@/api/mutations";
 import { usePresets } from "@/api/queries";
 import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Field";
 import { Modal } from "@/components/ui/Modal";
 import { QueryState } from "@/components/ui/QueryState";
-import { Dot } from "@/components/ui/StatusPill";
 import { Table, Td, Th, Tr } from "@/components/ui/Table";
 import { useSession } from "@/state/session";
 import { ConnectionFields } from "../login/ConnectionFields";
@@ -94,79 +90,6 @@ export function PathSettings() {
         label="Shuttle folder template"
         hint="Tokens: {project_code} {day:02} {camera} {roll}"
       />
-    </Section>
-  );
-}
-
-function HookKeyModal({ onClose }: { onClose: () => void }) {
-  const run = useBridgeAction();
-  const [key, setKey] = useState("");
-  return (
-    <Modal
-      title="OffShoot hook key"
-      onClose={onClose}
-      footer={
-        <Button
-          variant="primary"
-          disabled={!key.startsWith("wah_")}
-          onClick={run(() => bridge().offshoot.setHookKey(key).then(onClose), "Hook key saved")}
-        >
-          Save to Keychain
-        </Button>
-      }
-    >
-      <Field
-        label="API key"
-        hint="An offshoot_hook key bound to this workstation, created in the server admin UI."
-      >
-        <Input
-          type="password"
-          className="font-mono"
-          value={key}
-          onChange={(e) => setKey(e.target.value)}
-          placeholder="wah_…"
-        />
-      </Field>
-    </Modal>
-  );
-}
-
-export function OffShootSettings() {
-  const run = useBridgeAction();
-  const [settingKey, setSettingKey] = useState(false);
-  const status = useQuery({
-    queryKey: ["offshoot-status"],
-    queryFn: () => bridge().offshoot.status(),
-    retry: false,
-  });
-  return (
-    <Section
-      title="OffShoot"
-      body="Event scripts report transfer progress to the server using this workstation's hook key."
-    >
-      <div className="flex items-center gap-2 text-xs">
-        {status.isError ? (
-          <>
-            <Dot tone="idle" /> {errorMessage(status.error)}
-          </>
-        ) : (
-          <>
-            <Dot tone={status.data?.installed ? "ok" : "warn"} />{" "}
-            {status.data?.installed
-              ? `OffShoot ${status.data.version ?? ""} detected`
-              : "Checking…"}
-          </>
-        )}
-      </div>
-      <div className="flex gap-2">
-        <Button icon={<KeyRound size={14} />} onClick={() => setSettingKey(true)}>
-          Set hook key…
-        </Button>
-        <Button onClick={run(() => bridge().offshoot.installHooks(), "Hook scripts installed")}>
-          Install hook scripts
-        </Button>
-      </div>
-      {settingKey && <HookKeyModal onClose={() => setSettingKey(false)} />}
     </Section>
   );
 }

@@ -2,12 +2,14 @@ import { useState, type ReactNode } from "react";
 import {
   ArrowUpFromLine,
   Eject,
+  FolderInput,
   HardDrive,
   MemoryStick,
   RefreshCw,
   Server,
   Usb,
 } from "lucide-react";
+import { bridge } from "@/api/client";
 import { useEjectVolume } from "@/api/mutations";
 import { useVolumes } from "@/api/queries";
 import { Button } from "@/components/ui/Button";
@@ -17,7 +19,9 @@ import { QueryState } from "@/components/ui/QueryState";
 import { formatBytes } from "@/lib/format";
 import { formatLabel } from "@/lib/status";
 import type { MountedVolume, VolumeKind } from "../../../shared/bridge";
+import { EngineBanner } from "./EngineBanner";
 import { OffloadWizard } from "./OffloadWizard";
+import { sourceFromFolder, sourceFromVolume, type OffloadSource } from "./registration";
 
 const ICONS: Record<VolumeKind, ReactNode> = {
   card: <MemoryStick size={20} />,
@@ -90,18 +94,28 @@ function VolumeCard({ v, onOffload }: { v: MountedVolume; onOffload: () => void 
 
 export function Volumes() {
   const volumes = useVolumes();
-  const [source, setSource] = useState<MountedVolume | null>(null);
+  const [source, setSource] = useState<OffloadSource | null>(null);
+  const chooseFolder = async () => {
+    const folder = await bridge().shell.chooseFolder();
+    if (folder) setSource(sourceFromFolder(folder));
+  };
   return (
     <div className="flex-1 overflow-auto">
       <PageHeader
         title="Volumes"
         subtitle="Everything mounted on this workstation. Insert a card to offload it."
         actions={
-          <Button icon={<RefreshCw size={14} />} onClick={() => void volumes.refetch()}>
-            Rescan
-          </Button>
+          <>
+            <Button icon={<FolderInput size={14} />} onClick={() => void chooseFolder()}>
+              Offload a folder…
+            </Button>
+            <Button icon={<RefreshCw size={14} />} onClick={() => void volumes.refetch()}>
+              Rescan
+            </Button>
+          </>
         }
       />
+      <EngineBanner />
       <QueryState query={volumes}>
         {(rows) => (
           <div className="flex flex-col gap-6 px-6 pb-6">
@@ -116,7 +130,11 @@ export function Volumes() {
                   </div>
                   <div className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-3">
                     {group.map((v) => (
-                      <VolumeCard key={v.mount_path} v={v} onOffload={() => setSource(v)} />
+                      <VolumeCard
+                        key={v.mount_path}
+                        v={v}
+                        onOffload={() => setSource(sourceFromVolume(v))}
+                      />
                     ))}
                   </div>
                 </section>

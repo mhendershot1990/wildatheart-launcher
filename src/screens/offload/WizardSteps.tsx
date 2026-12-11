@@ -1,18 +1,11 @@
-import { Check } from "lucide-react";
-import type { Camera, Project, ShootDay, Uuid } from "@/api/types";
+import { Check, FolderPlus } from "lucide-react";
+import { bridge } from "@/api/client";
+import type { Camera, Project, ShootDay } from "@/api/types";
+import { Button } from "@/components/ui/Button";
 import { Field, Input, Select } from "@/components/ui/Field";
 import { cx } from "@/lib/cx";
 import { formatBytes } from "@/lib/format";
-import { formatLabel } from "@/lib/status";
-import type { MountedVolume } from "../../../shared/bridge";
-
-export interface RollForm {
-  roll: string;
-  camera: Uuid | null;
-  day: Uuid | null;
-  /** Mount paths of the chosen destination volumes. */
-  destinations: string[];
-}
+import type { DestinationChoice, RollForm } from "./registration";
 
 export function StepBar({ steps, current }: { steps: string[]; current: number }) {
   return (
@@ -91,62 +84,78 @@ export function RollStep({ form, set, cameras, days, existing }: RollStepProps) 
   );
 }
 
-export function destinationPath(
-  project: Project,
-  form: RollForm,
-  labels: { day?: number; camera?: string },
-) {
-  return project.destination_template
-    .replace("{day:02}", String(labels.day ?? 0).padStart(2, "0"))
-    .replace("{camera}", labels.camera ?? "_")
-    .replace("{roll}", form.roll);
-}
-
 interface DestinationsProps {
   form: RollForm;
   set: (f: Partial<RollForm>) => void;
   project: Project;
-  targets: MountedVolume[];
-  preview: string;
+  choices: DestinationChoice[];
+  /** Why the NAS isn't offered, when it isn't. */
+  nasHint: string | null;
 }
 
-export function DestinationsStep({ form, set, project, targets, preview }: DestinationsProps) {
-  const toggle = (path: string) =>
+function ChoiceRow({
+  choice,
+  checked,
+  toggle,
+}: {
+  choice: DestinationChoice;
+  checked: boolean;
+  toggle: () => void;
+}) {
+  return (
+    <label className="flex items-start gap-3 rounded-md border border-line p-3">
+      <input type="checkbox" className="mt-0.5 accent-accent" checked={checked} onChange={toggle} />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2 text-[13px] font-medium">
+          {choice.label}
+          <span className="text-[11px] font-normal text-faint">
+            {choice.kind === "nas" ? "NAS" : "Shuttle"}
+            {choice.freeBytes !== undefined && ` · ${formatBytes(choice.freeBytes)} free`}
+          </span>
+        </div>
+        <div className="truncate font-mono text-[11px] text-muted">{choice.root}/…</div>
+      </div>
+    </label>
+  );
+}
+
+export function DestinationsStep({ form, set, project, choices, nasHint }: DestinationsProps) {
+  const toggle = (key: string) =>
     set({
-      destinations: form.destinations.includes(path)
-        ? form.destinations.filter((d) => d !== path)
-        : [...form.destinations, path],
+      destinations: form.destinations.includes(key)
+        ? form.destinations.filter((d) => d !== key)
+        : [...form.destinations, key],
     });
+  const addFolder = async () => {
+    const folder = await bridge().shell.chooseFolder();
+    if (folder && !form.folders.includes(folder)) {
+      set({ folders: [...form.folders, folder], destinations: [...form.destinations, folder] });
+    }
+  };
   return (
     <div className="flex flex-col gap-2">
-      {targets.length === 0 && (
+      {nasHint && <p className="text-[11px] text-warn">{nasHint}</p>}
+      {choices.length === 0 && (
         <p className="text-xs text-muted">No NAS or shuttle drives are mounted.</p>
       )}
-      {targets.map((v) => (
-        <label
-          key={v.mount_path}
-          className="flex items-start gap-3 rounded-md border border-line p-3"
-        >
-          <input
-            type="checkbox"
-            className="mt-0.5 accent-accent"
-            checked={form.destinations.includes(v.mount_path)}
-            onChange={() => toggle(v.mount_path)}
-          />
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 text-[13px] font-medium">
-              {v.name}{" "}
-              <span className="text-[11px] font-normal text-faint">
-                {formatBytes(v.free_bytes)} free
-              </span>
-            </div>
-            <div className="truncate font-mono text-[11px] text-muted">
-              {v.mount_path}/
-              {v.kind === "nas" ? `${project.root_path}/${preview}` : `${project.code}/${preview}`}
-            </div>
-          </div>
-        </label>
+      {choices.map((c) => (
+        <ChoiceRow
+          key={c.key}
+          choice={c}
+          checked={form.destinations.includes(c.key)}
+          toggle={() => toggle(c.key)}
+        />
       ))}
+      <div>
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={<FolderPlus size={13} />}
+          onClick={() => void addFolder()}
+        >
+          Add a folder…
+        </Button>
+      </div>
       <p
         className={cx(
           "text-[11px]",
@@ -158,37 +167,4 @@ export function DestinationsStep({ form, set, project, targets, preview }: Desti
       </p>
     </div>
   );
-}
-
-export function ReviewStep({ rows }: { rows: Array<[string, string]> }) {
-  return (
-    <div className="divide-y divide-line rounded-md border border-line">
-      {rows.map(([k, v]) => (
-        <div key={k} className="flex gap-4 px-3 py-2 text-xs">
-          <span className="w-32 shrink-0 text-faint">{k}</span>
-          <span className="font-mono">{v}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-export function reviewRows(
-  source: MountedVolume,
-  form: RollForm,
-  labels: { day?: number; camera?: string },
-  targets: MountedVolume[],
-): Array<[string, string]> {
-  return [
-    ["Source", `${source.mount_path} (${formatLabel(source.detected_format ?? "generic")})`],
-    ["Roll", `${form.roll} · Camera ${labels.camera ?? "—"} · Day ${labels.day ?? "—"}`],
-    [
-      "Destinations",
-      targets
-        .filter((t) => form.destinations.includes(t.mount_path))
-        .map((t) => t.name)
-        .join(", ") || "—",
-    ],
-    ["Next", "Scan card → register manifest with server → start in OffShoot"],
-  ];
 }

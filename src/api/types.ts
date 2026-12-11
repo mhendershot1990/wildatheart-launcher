@@ -42,11 +42,14 @@ export interface Project {
   name: string;
   client: string | null;
   status: "active" | "archived" | "deleted";
+  /** Which storage root (e.g. the NAS) the project lives on. */
+  storage_root_key: string;
   root_path: string;
   /** Rational, e.g. "25" or "24000/1001". */
   default_fps: string | null;
   required_copies: number;
   destination_template: string;
+  fields: Record<string, string>;
   archived_at: string | null;
   created_at: string;
   updated_at: string;
@@ -157,10 +160,12 @@ export interface ProxyPreset {
 }
 
 export type OffloadStatus =
+  | "registering"
   | "pending"
-  | "not_started"
   | "queued"
+  | "not_started"
   | "copying"
+  | "suspended"
   | "stalled"
   | "reconciling"
   | "completed"
@@ -168,60 +173,55 @@ export type OffloadStatus =
   | "failed"
   | "canceled";
 
-export interface OffloadSummary {
-  uuid: Uuid;
-  roll_uuid: Uuid;
-  source_root: string;
-  status: OffloadStatus;
-  /** ASSUMED: the starting user's display name. */
-  started_by: string;
-  started_at: string | null;
-  expected_file_count: number;
-  expected_bytes: number;
-}
-
-/** POST /offloads body (dev-docs/03 §2). ASSUMED field names until phase 3 lands. */
-export interface OffloadRegister {
-  project: Uuid;
-  roll_name: string;
-  camera_uuid: Uuid | null;
-  shoot_day_uuid: Uuid | null;
-  source_root: string;
-  volume_name: string;
-  destination_labels: string[];
-  reoffload: boolean;
-  /** From the card scan: files + clip grouping. */
-  manifest: unknown;
-}
-
-/** Registration response: where each destination should copy to on this workstation. */
-export interface OffloadRegistered {
-  uuid: Uuid;
-  destinations: Array<{ label: string; absolute_destination_path: string }>;
-}
-
+/** DestinationOut: one attempt at one destination. */
 export interface OffloadDestination {
   label: string;
+  destination_path: string;
   absolute_destination_path: string;
   attempt: number;
-  offshoot_transfer_id: string | null;
-  state: "Success" | "Failed" | "Warnings" | "Canceled" | "Stopped" | null;
-  bytes_copied: number | null;
+  state: "completed" | "failed" | "canceled" | null;
+  copy_destination_id: string | null;
 }
 
+/** OffloadOut (GET /offloads, GET /offloads/{uuid}). */
+export interface Offload {
+  uuid: Uuid;
+  project_uuid: Uuid;
+  roll_uuid: Uuid;
+  roll_name: string;
+  status: OffloadStatus;
+  source_root: string;
+  is_reoffload: boolean;
+  expected_file_count: number;
+  expected_bytes: number;
+  planned_file_count: number;
+  planned_bytes: number;
+  /** The wah-copyd job copying it (set once the helper's first event reaches the server). */
+  copy_job_id: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+  destinations: OffloadDestination[];
+}
+
+/** IssueOut (GET /issues?offload=…). */
 export interface OffloadIssue {
   uuid: Uuid;
   kind: string;
   severity: "error" | "warning";
   message: string;
-  destination_label: string | null;
-  file_path: string | null;
+  details_json: Record<string, unknown> | null;
+  detected_at: string;
   acknowledged_at: string | null;
+  resolved_at: string | null;
+  resolution: "retried" | "accepted" | "ignored" | "auto_cleared" | null;
+  resolution_note: string | null;
 }
 
-export interface OffloadDetail extends OffloadSummary {
-  destinations: OffloadDestination[];
-  issues: OffloadIssue[];
+/** MountOut (GET /workstation/mounts): where a storage root is mounted on this workstation. */
+export interface WorkstationMount {
+  storage_root_key: string;
+  mount_path: string;
 }
 
 export type ProxyJobStatus =

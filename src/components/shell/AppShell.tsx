@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import { Outlet } from "react-router";
 import { bridge } from "@/api/client";
+import { useCopydLive } from "@/api/copyd";
 import { useLiveEvents } from "@/api/live";
 import { useHealth } from "@/api/queries";
 import { EmptyState } from "@/components/ui/Panel";
@@ -22,6 +23,7 @@ function useUpdateRequired(): string | null {
 export function AppShell() {
   const { status, expire } = useSession();
   const live = useLiveEvents(status === "signed-in", expire);
+  useCopydLive();
   const minimum = useUpdateRequired();
   return (
     <div className="flex h-full flex-col">

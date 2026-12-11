@@ -3,7 +3,8 @@ import type { ApiRequest, LauncherSettings } from "../shared/bridge";
 import { currentSession, login, logout } from "./auth";
 import { startEvents, stopEvents } from "./events";
 import { apiRequest } from "./http";
-import { card, offshoot, resolve } from "./integrations";
+import { afterLogin, registerEngineIpc } from "./engine";
+import { resolve } from "./integrations";
 import { readSettings, updateSettings } from "./settings";
 import { ejectVolume, listVolumes } from "./volumes";
 
@@ -16,7 +17,11 @@ function registerCore(): void {
   handle("settings:get", () => readSettings());
   handle("settings:update", (patch: Partial<LauncherSettings>) => updateSettings(patch));
   handle("auth:current", () => currentSession());
-  handle("auth:login", (username: string, password: string) => login(username, password));
+  handle("auth:login", async (username: string, password: string) => {
+    const result = await login(username, password);
+    if (result.ok) afterLogin();
+    return result;
+  });
   handle("auth:logout", async () => {
     stopEvents();
     await logout();
@@ -41,14 +46,9 @@ function registerLocal(): void {
 }
 
 function registerIntegrations(): void {
-  handle("offshoot:status", offshoot.status);
-  handle("offshoot:install-hooks", offshoot.installHooks);
-  handle("offshoot:set-hook-key", offshoot.setHookKey);
-  handle("offshoot:start-offload", offshoot.startOffload);
-  handle("offshoot:restart-transfer", offshoot.restartTransfer);
   handle("resolve:open-clip", resolve.openClip);
   handle("resolve:relink-proxies", resolve.relinkProxies);
-  handle("card:scan", card.scan);
+  registerEngineIpc();
 }
 
 export function registerIpc(): void {

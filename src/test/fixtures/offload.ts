@@ -1,5 +1,6 @@
 import type { MountedVolume } from "../../../shared/bridge";
-import type { OffloadDetail, ProxyJob, RenderNode } from "@/api/types";
+import type { Offload, OffloadIssue, ProxyJob, RenderNode, WorkstationMount } from "@/api/types";
+import type { CommitOut, JobDetail, ScanResult } from "../../../shared/copyd";
 
 export const volumes: MountedVolume[] = [
   {
@@ -26,59 +27,142 @@ export const volumes: MountedVolume[] = [
   },
 ];
 
-export const offloads: OffloadDetail[] = [
+const T = "2026-12-06T21:10:00Z";
+
+export const offloads: Offload[] = [
   {
     uuid: "o-3",
+    project_uuid: "p-001",
     roll_uuid: "r-c001",
+    roll_name: "C001",
     source_root: "/Volumes/C001",
     status: "failed",
-    started_by: "Sam Rivera",
-    started_at: "2026-12-06T21:10:00Z",
+    is_reoffload: false,
     expected_file_count: 64,
     expected_bytes: 198e9,
+    planned_file_count: 64,
+    planned_bytes: 198e9,
+    copy_job_id: "job-3",
+    started_at: T,
+    completed_at: null,
+    created_at: T,
     destinations: [
       {
         label: "NAS",
+        destination_path: "Footage/D02/C/C001",
         absolute_destination_path: "/Volumes/WAH-RAID/Projects/WAH-2026-014/Footage/D02/C/C001",
         attempt: 1,
-        offshoot_transfer_id: "t-1",
-        state: "Success",
-        bytes_copied: 198e9,
+        state: "completed",
+        copy_destination_id: "d-1",
       },
       {
         label: "SHUTTLE_07",
-        absolute_destination_path: "/Volumes/SHUTTLE_07/WAH-2026-014/D02/C/C001",
+        destination_path: "Footage/D02/C/C001",
+        absolute_destination_path: "/Volumes/SHUTTLE_07/WAH-2026-014/Footage/D02/C/C001",
         attempt: 1,
-        offshoot_transfer_id: "t-2",
-        state: "Failed",
-        bytes_copied: 121e9,
-      },
-    ],
-    issues: [
-      {
-        uuid: "i-1",
-        kind: "transfer_failed",
-        severity: "error",
-        message: "Transfer failed: destination disconnected.",
-        destination_label: "SHUTTLE_07",
-        file_path: null,
-        acknowledged_at: null,
+        state: "failed",
+        copy_destination_id: "d-2",
       },
     ],
   },
   {
     uuid: "o-2",
+    project_uuid: "p-001",
     roll_uuid: "r-a002",
+    roll_name: "A002",
     source_root: "/Volumes/A002",
     status: "completed",
-    started_by: "Jo Park",
-    started_at: "2026-12-06T19:02:00Z",
+    is_reoffload: false,
     expected_file_count: 188,
     expected_bytes: 421e9,
+    planned_file_count: 188,
+    planned_bytes: 421e9,
+    copy_job_id: "job-2",
+    started_at: "2026-12-06T19:02:00Z",
+    completed_at: "2026-12-06T19:40:00Z",
+    created_at: "2026-12-06T19:02:00Z",
     destinations: [],
-    issues: [],
   },
 ];
+
+export const issues: Record<string, OffloadIssue[]> = {
+  "o-3": [
+    {
+      uuid: "i-1",
+      kind: "transfer_failed",
+      severity: "error",
+      message: "Transfer failed: destination disconnected.",
+      details_json: { destination: "SHUTTLE_07" },
+      detected_at: T,
+      acknowledged_at: null,
+      resolved_at: null,
+      resolution: null,
+      resolution_note: null,
+    },
+  ],
+};
+
+export const mounts: WorkstationMount[] = [
+  { storage_root_key: "nas", mount_path: "/Volumes/WAH-RAID" },
+];
+
+export function job(overrides: Partial<JobDetail> = {}): JobDetail {
+  return {
+    jobId: "job-9",
+    label: "A003",
+    state: "running",
+    mode: "offload",
+    sourcePath: "/Volumes/A003",
+    bytesTotal: 1000,
+    bytesDone: 0,
+    filesTotal: 10,
+    filesDone: 0,
+    hashAlgos: ["xxh64"],
+    verifyMode: "standard",
+    maxRetries: 3,
+    createdAt: T,
+    externalRef: "o-9",
+    destinations: [],
+    ...overrides,
+  };
+}
+
+export const scanResult: ScanResult = {
+  manifestPath: "/tmp/manifest.ndjson",
+  fileCount: 10,
+  totalBytes: 1000,
+  clipCount: 2,
+  isCameraCard: true,
+  kinds: { video: 2 },
+  vendor: "RED",
+  reelName: "A003",
+};
+
+export const commit: CommitOut = {
+  offload: {
+    uuid: "o-9",
+    project_uuid: "p-001",
+    roll_uuid: "r-a003",
+    roll_name: "A003",
+    status: "pending",
+    source_root: "/Volumes/A003",
+    copy_job_id: null,
+    destinations: [
+      {
+        label: "NAS",
+        destination_path: "Footage/D01/A/A003",
+        absolute_destination_path: "/Volumes/WAH-RAID/Projects/WAH-2026-014/Footage/D01/A/A003",
+        attempt: 1,
+        state: null,
+        copy_destination_id: null,
+      },
+    ],
+  },
+  card_format: "red",
+  clip_count: 2,
+  files_by_plan_state: { planned: 8, not_planned: 2 },
+  plan_pages: 1,
+};
 
 export const proxyJobs: ProxyJob[] = [
   {

@@ -4,10 +4,8 @@ import type {
   Clip,
   Health,
   Me,
-  OffloadDetail,
-  OffloadRegister,
-  OffloadRegistered,
-  OffloadSummary,
+  Offload,
+  OffloadIssue,
   Page,
   Project,
   ProjectCreate,
@@ -19,6 +17,7 @@ import type {
   Roll,
   SessionUser,
   ShootDay,
+  WorkstationMount,
 } from "./types";
 
 // One function per endpoint in dev-docs/04-api.md that the launcher uses. Paths are under /api/v1.
@@ -26,6 +25,8 @@ import type {
 export const system = {
   health: () => get<Health>("/health"),
   me: () => get<Me>("/me"),
+  /** This workstation's storage mounts (needs X-WAH-Workstation). */
+  mounts: () => get<WorkstationMount[]>("/workstation/mounts"),
   changePassword: (current_password: string, new_password: string) =>
     post<SessionUser>("/auth/change-password", { current_password, new_password }),
 };
@@ -44,16 +45,18 @@ export const projects = {
     get<Page<Clip>>(`/projects/${uuid}/clips`, { ...filters, limit: 500 }),
 };
 
+// Registration, retry and the copy itself go through the copy engine (window.launcher.copyd),
+// which calls POST /offloads, the manifest, plan and retry endpoints from the main process.
 export const offloads = {
-  list: (project: string) => get<Page<OffloadSummary>>("/offloads", { project, limit: 100 }),
-  get: (uuid: string) => get<OffloadDetail>(`/offloads/${uuid}`),
-  register: (body: OffloadRegister) => create<OffloadRegistered>("/offloads", body),
-  cancel: (uuid: string) => post<OffloadDetail>(`/offloads/${uuid}/cancel`),
-  retry: (uuid: string, destination_label: string) =>
-    create<OffloadDetail>(`/offloads/${uuid}/retry`, { destination_label }),
+  list: (project: string) => get<Page<Offload>>("/offloads", { project, limit: 100 }),
+  get: (uuid: string) => get<Offload>(`/offloads/${uuid}`),
+  /** Server-only cancel, for an offload with no local copy job (e.g. a discarded preview). */
+  cancel: (uuid: string) => post<Offload>(`/offloads/${uuid}/cancel`),
 };
 
 export const issues = {
+  forOffload: (offload: string) =>
+    get<Page<OffloadIssue>>("/issues", { offload, open: true, limit: 200 }),
   acknowledge: (uuid: string) => post(`/issues/${uuid}/acknowledge`),
   accept: (uuid: string, note: string) => post(`/issues/${uuid}/accept`, { note }),
 };

@@ -18,7 +18,7 @@ function settingsFile(): string {
   return path.join(app.getPath("userData"), "settings.json");
 }
 
-export function readSettings(): LauncherSettings {
+function readStored(): LauncherSettings {
   try {
     const stored = JSON.parse(fs.readFileSync(settingsFile(), "utf8")) as Partial<LauncherSettings>;
     return { ...DEFAULTS, ...stored };
@@ -27,10 +27,26 @@ export function readSettings(): LauncherSettings {
   }
 }
 
+/**
+ * Development overrides (`npm run dev:local`): WAH_SERVER_URL and WAH_WORKSTATION_ID win over the
+ * stored settings for this run only and are never written back. Ignored in the packaged app.
+ */
+function envOverrides(): Partial<LauncherSettings> {
+  if (app.isPackaged) return {};
+  const out: Partial<LauncherSettings> = {};
+  if (process.env.WAH_SERVER_URL) out.serverUrl = process.env.WAH_SERVER_URL.replace(/\/+$/, "");
+  if (process.env.WAH_WORKSTATION_ID) out.workstationId = process.env.WAH_WORKSTATION_ID;
+  return out;
+}
+
+export function readSettings(): LauncherSettings {
+  return { ...readStored(), ...envOverrides() };
+}
+
 export function updateSettings(patch: Partial<LauncherSettings>): LauncherSettings {
-  const next = { ...readSettings(), ...patch };
+  const next = { ...readStored(), ...patch };
   next.serverUrl = next.serverUrl.trim().replace(/\/+$/, "");
   fs.mkdirSync(path.dirname(settingsFile()), { recursive: true });
   fs.writeFileSync(settingsFile(), JSON.stringify(next, null, 2));
-  return next;
+  return readSettings();
 }

@@ -12,7 +12,9 @@ const TONES: Record<string, Tone> = {
   has_issues: "err",
   missing: "err",
   // offload
+  registering: "idle",
   pending: "idle",
+  suspended: "warn",
   not_started: "warn",
   queued: "idle",
   stalled: "warn",
@@ -29,12 +31,23 @@ const TONES: Record<string, Tone> = {
   // metadata
   extracted: "ok",
   unsupported: "idle",
-  // destinations
-  Success: "ok",
-  Failed: "err",
-  Warnings: "warn",
-  Canceled: "idle",
-  Stopped: "warn",
+  // wah-copyd jobs (local copy engine)
+  scheduled: "idle",
+  running: "info",
+  paused: "warn",
+  cancelled: "idle",
+  // copy engine helper / spool sender
+  ready: "ok",
+  starting: "info",
+  restarting: "warn",
+  stopping: "idle",
+  stopped: "idle",
+  unavailable: "err",
+  idle: "ok",
+  sending: "info",
+  offline: "warn",
+  unauthorized: "err",
+  held: "info",
   // issues
   error: "err",
   warning: "warn",

@@ -1,135 +1,185 @@
 import { useState } from "react";
-import { useLookups } from "@/api/lookups";
-import { useStartOffload } from "@/api/mutations";
-import { useCameras, useProject, useRolls, useShootDays, useVolumes } from "@/api/queries";
+import { useCopydStatus } from "@/api/copyd";
+import {
+  useCameras,
+  useProject,
+  useRolls,
+  useShootDays,
+  useVolumes,
+  useWorkstationMounts,
+} from "@/api/queries";
+import type { Project } from "@/api/types";
+import type { CopydStatus } from "../../../shared/copyd";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { useProjectId } from "@/state/project";
-import type { MountedVolume } from "../../../shared/bridge";
+import { CopyingStep, PlanPreview } from "./PlanPreview";
 import {
-  DestinationsStep,
-  destinationPath,
-  ReviewStep,
-  reviewRows,
-  RollStep,
-  StepBar,
+  buildRegistration,
+  defaultRollName,
+  destinationChoices,
+  formProblem,
+  type OffloadSource,
   type RollForm,
-} from "./WizardSteps";
+} from "./registration";
+import { useOffloadFlow, type FlowPhase, type FlowState } from "./useOffloadFlow";
+import { DestinationsStep, RollStep, StepBar } from "./WizardSteps";
 
-const STEPS = ["Roll", "Destinations", "Review"];
+const STEPS = ["Roll", "Destinations", "Plan", "Copy"];
+const BUSY: Partial<Record<FlowPhase, string>> = {
+  scanning: "Scanning…",
+  registering: "Registering…",
+  starting: "Starting…",
+};
 
-function Footer({
-  step,
-  setStep,
-  last,
-  onClose,
-  onStart,
-  busy,
-}: {
+function stepFor(phase: FlowPhase, formStep: number): number {
+  if (phase === "form") return formStep;
+  return phase === "copying" ? 3 : 2;
+}
+
+function useChoices(project: Project | undefined, source: OffloadSource, folders: string[]) {
+  const mounts = useWorkstationMounts();
+  const volumes = useVolumes().data ?? [];
+  if (!project) return { choices: [], nasHint: null };
+  const list = mounts.data ?? [];
+  const choices = destinationChoices({ project, source, mounts: list, volumes, folders });
+  const nasHint = choices.some((c) => c.kind === "nas")
+    ? null
+    : mounts.isError
+      ? "NAS unavailable: set this workstation's ID in Settings → Server."
+      : `NAS unavailable: no mount for storage root "${project.storage_root_key}" on this workstation (server admin → Workstations).`;
+  return { choices, nasHint };
+}
+
+interface FooterProps {
   step: number;
-  setStep: (n: number) => void;
-  last: boolean;
+  phase: FlowPhase;
+  problem: string | null;
+  onBack: () => void;
+  onNext: () => void;
   onClose: () => void;
-  onStart: () => void;
-  busy: boolean;
-}) {
+}
+
+function nextLabel(step: number, phase: FlowPhase): string {
+  if (BUSY[phase]) return BUSY[phase];
+  if (phase === "preview") return "Start copy";
+  return step === 1 ? "Scan and register" : "Continue";
+}
+
+function backLabel(step: number, phase: FlowPhase): string {
+  if (step === 0) return "Cancel";
+  return phase === "preview" ? "Discard" : "Back";
+}
+
+function Footer({ step, phase, problem, onBack, onNext, onClose }: FooterProps) {
+  if (phase === "copying") {
+    return (
+      <Button variant="primary" onClick={onClose}>
+        Done
+      </Button>
+    );
+  }
+  const busy = Boolean(BUSY[phase]);
+  const blocked = step === 1 && phase === "form" && problem !== null;
   return (
     <>
-      <Button variant="ghost" onClick={step === 0 ? onClose : () => setStep(step - 1)}>
-        {step === 0 ? "Cancel" : "Back"}
+      <Button variant="ghost" onClick={step === 0 ? onClose : onBack} disabled={busy}>
+        {backLabel(step, phase)}
       </Button>
-      {last ? (
-        <Button variant="primary" onClick={onStart} disabled={busy}>
-          {busy ? "Starting…" : "Start offload"}
-        </Button>
-      ) : (
-        <Button variant="primary" onClick={() => setStep(step + 1)}>
-          Continue
-        </Button>
-      )}
+      <Button variant="primary" onClick={onNext} disabled={busy || blocked}>
+        {nextLabel(step, phase)}
+      </Button>
     </>
   );
 }
 
-/** Everything the wizard reads: project, its cameras/days/rolls, and mounted destinations. */
 function useWizardData(projectId: string) {
-  const targets = (useVolumes().data ?? []).filter((v) => v.kind === "nas" || v.kind === "shuttle");
   return {
     project: useProject(projectId).data,
     cameras: useCameras(projectId).data ?? [],
     days: useShootDays(projectId).data ?? [],
     rolls: useRolls(projectId).data ?? [],
-    lookups: useLookups(projectId),
-    targets,
+    engine: useCopydStatus().data,
   };
 }
 
-function registration(
-  projectId: string,
-  source: MountedVolume,
-  form: RollForm,
-  targets: MountedVolume[],
-  existing: boolean,
-) {
-  return {
-    project: projectId,
-    roll_name: form.roll,
-    camera_uuid: form.camera,
-    shoot_day_uuid: form.day,
-    source_root: source.mount_path,
-    volume_name: source.name,
-    destination_labels: targets
-      .filter((t) => form.destinations.includes(t.mount_path))
-      .map((t) => t.name),
-    reoffload: existing,
-  };
+function Notices({ engine, error }: { engine?: CopydStatus; error?: string }) {
+  return (
+    <>
+      {engine && engine.helper !== "ready" && engine.error && (
+        <p className="mb-3 text-[11px] text-err">Copy engine: {engine.error}</p>
+      )}
+      {error && <p className="mb-3 text-xs text-err">{error}</p>}
+    </>
+  );
 }
 
-export function OffloadWizard({ source, onClose }: { source: MountedVolume; onClose: () => void }) {
+function FlowBody({ state }: { state: FlowState }) {
+  if (state.phase === "copying" && state.started) return <CopyingStep started={state.started} />;
+  if (state.scan && state.commit) return <PlanPreview scan={state.scan} commit={state.commit} />;
+  return (
+    <p className="text-xs text-muted">{BUSY[state.phase]} This can take a while for a full card.</p>
+  );
+}
+
+export function OffloadWizard({ source, onClose }: { source: OffloadSource; onClose: () => void }) {
   const projectId = useProjectId();
-  const { project, cameras, days, rolls, lookups, targets } = useWizardData(projectId);
-  const start = useStartOffload(projectId);
-  const [step, setStep] = useState(0);
+  const { project, cameras, days, rolls, engine } = useWizardData(projectId);
+  const flow = useOffloadFlow(projectId);
+  const [formStep, setFormStep] = useState(0);
   const [form, setForm] = useState<RollForm>({
-    roll: source.name,
+    roll: defaultRollName(source),
     camera: null,
     day: null,
     destinations: [],
+    folders: [],
   });
   const set = (f: Partial<RollForm>) => setForm((prev) => ({ ...prev, ...f }));
-  const labels = {
-    day: lookups.day(form.day)?.day_number,
-    camera: lookups.camera(form.camera)?.label,
+  const { choices, nasHint } = useChoices(project, source, form.folders);
+  const existing = rolls.some((r) => r.name === form.roll.trim());
+  const phase = flow.state.phase;
+  const step = stepFor(phase, formStep);
+  const problem = formProblem(form);
+  const onNext = () => {
+    if (phase === "preview") return void flow.start();
+    if (formStep === 0) return setFormStep(1);
+    if (project) void flow.prepare(buildRegistration(project, source, form, choices, existing));
   };
-  const existing = rolls.some((r) => r.name === form.roll);
-  const submit = () =>
-    start.mutate(registration(projectId, source, form, targets, existing), { onSuccess: onClose });
+  const onBack = () => {
+    if (phase === "preview") void flow.discard().then(onClose);
+    else setFormStep(formStep - 1);
+  };
   const footer = (
     <Footer
       step={step}
-      setStep={setStep}
-      last={step === STEPS.length - 1}
+      phase={phase}
+      problem={problem}
+      onBack={onBack}
+      onNext={onNext}
       onClose={onClose}
-      onStart={submit}
-      busy={start.isPending}
     />
   );
   return (
     <Modal title={`Offload ${source.name}`} onClose={onClose} width="max-w-2xl" footer={footer}>
       <StepBar steps={STEPS} current={step} />
+      <p className="mb-3 truncate font-mono text-[11px] text-faint">{source.path}</p>
+      <Notices engine={engine} error={flow.state.error} />
       {step === 0 && (
         <RollStep form={form} set={set} cameras={cameras} days={days} existing={existing} />
       )}
       {step === 1 && project && (
-        <DestinationsStep
-          form={form}
-          set={set}
-          project={project}
-          targets={targets}
-          preview={destinationPath(project, form, labels)}
-        />
+        <>
+          <DestinationsStep
+            form={form}
+            set={set}
+            project={project}
+            choices={choices}
+            nasHint={nasHint}
+          />
+          {problem && <p className="mt-2 text-[11px] text-faint">{problem}</p>}
+        </>
       )}
-      {step === 2 && <ReviewStep rows={reviewRows(source, form, labels, targets)} />}
+      {step >= 2 && <FlowBody state={flow.state} />}
     </Modal>
   );
 }

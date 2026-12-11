@@ -2,7 +2,7 @@
 
 `electron/copyd/` and `electron/updater/` are self-contained: they import nothing from the rest of
 `electron/`, `shared/` or `src/`. This note lists what the IPC layer has to add to use them.
-Nothing here is wired yet.
+Wired up in `electron/engine/` (handlers in `handlers.ts`, lifecycle in `index.ts`).
 
 ## Main process (`electron/main.ts` / `electron/ipc.ts`)
 

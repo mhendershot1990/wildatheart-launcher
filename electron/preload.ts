@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 import type { EventStreamState, LauncherBridge, ServerEvent } from "../shared/bridge";
+import type { CopydEvent, CopydStatus, UpdaterStatus } from "../shared/copyd";
 
 const invoke = (channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args);
 
@@ -38,18 +39,31 @@ const launcher: LauncherBridge = {
     reveal: (path) => invoke("shell:reveal", path),
     chooseFolder: (defaultPath) => invoke("shell:choose-folder", defaultPath),
   },
-  offshoot: {
-    status: () => invoke("offshoot:status"),
-    installHooks: () => invoke("offshoot:install-hooks"),
-    setHookKey: (key) => invoke("offshoot:set-hook-key", key),
-    startOffload: (req) => invoke("offshoot:start-offload", req),
-    restartTransfer: (id) => invoke("offshoot:restart-transfer", id),
+  copyd: {
+    status: () => invoke("copyd:status"),
+    scan: (mountPath) => invoke("copyd:scan", mountPath),
+    register: (reg, scan) => invoke("copyd:register", reg, scan),
+    start: (commit, options) => invoke("copyd:start", commit, options),
+    retry: (offloadUuid, jobId, label) => invoke("copyd:retry", offloadUuid, jobId, label),
+    cancel: (offloadUuid, jobIds) => invoke("copyd:cancel", offloadUuid, jobIds),
+    pause: (jobId) => invoke("copyd:pause", jobId),
+    resume: (jobId) => invoke("copyd:resume", jobId),
+    jobs: (limit) => invoke("copyd:jobs", limit),
+    setAgentKey: (key) => invoke("copyd:set-agent-key", key),
+    hasAgentKey: () => invoke("copyd:has-agent-key"),
+    onEvent: (cb) => subscribe<CopydEvent>("copyd:event", cb),
+    onStatus: (cb) => subscribe<CopydStatus>("copyd:status", cb),
+  },
+  updater: {
+    status: () => invoke("updater:status"),
+    check: () => invoke("updater:check"),
+    relaunch: () => invoke("updater:relaunch"),
+    onStatus: (cb) => subscribe<UpdaterStatus>("updater:status", cb),
   },
   resolve: {
     openClip: (path) => invoke("resolve:open-clip", path),
     relinkProxies: (projectUuid) => invoke("resolve:relink-proxies", projectUuid),
   },
-  card: { scan: (mountPath) => invoke("card:scan", mountPath) },
 };
 
 contextBridge.exposeInMainWorld("launcher", launcher);

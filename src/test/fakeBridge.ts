@@ -7,13 +7,24 @@ import type {
   SessionInfo,
 } from "../../shared/bridge";
 import { clips, proxyPresets, rolls } from "./fixtures/media";
-import { offloads, proxyJobs, renderNodes, volumes } from "./fixtures/offload";
+import type { CopydEvent, CopydStatus, JobDetail } from "../../shared/copyd";
+import {
+  commit,
+  issues,
+  job,
+  mounts,
+  offloads,
+  proxyJobs,
+  renderNodes,
+  scanResult,
+  volumes,
+} from "./fixtures/offload";
 import { cameras, health, projectDetail, projects, session, shootDays } from "./fixtures/projects";
 
 const page = <T>(items: T[]) => ({ items, next_cursor: null });
 
 // GET routes the screens use, answered from fixtures. Anything else returns 404.
-const ROUTES: Array<[RegExp, (m: RegExpMatchArray) => unknown]> = [
+const ROUTES: Array<[RegExp, (m: RegExpMatchArray, req: ApiRequest) => unknown]> = [
   [/^\/health$/, () => health],
   [
     /^\/me$/,
@@ -33,6 +44,8 @@ const ROUTES: Array<[RegExp, (m: RegExpMatchArray) => unknown]> = [
   [/^\/projects\/[^/]+\/clips$/, () => page(clips)],
   [/^\/offloads$/, () => page(offloads)],
   [/^\/offloads\/([^/]+)$/, (m) => offloads.find((o) => o.uuid === m[1])],
+  [/^\/issues$/, (_m, req) => page(issues[String(req.query?.offload)] ?? [])],
+  [/^\/workstation\/mounts$/, () => mounts],
   [/^\/proxy-presets$/, () => page(proxyPresets)],
   [/^\/proxy-jobs$/, () => page(proxyJobs)],
   [/^\/render-nodes$/, () => page(renderNodes)],
@@ -41,7 +54,7 @@ const ROUTES: Array<[RegExp, (m: RegExpMatchArray) => unknown]> = [
 function answer(req: ApiRequest): ApiResult {
   for (const [pattern, handler] of ROUTES) {
     const match = req.method === "GET" ? req.path.match(pattern) : null;
-    if (match) return { ok: true, status: 200, data: handler(match) };
+    if (match) return { ok: true, status: 200, data: handler(match, req) };
   }
   return {
     ok: false,
@@ -63,6 +76,51 @@ const settings: LauncherSettings = {
 
 const notImplemented = () => Promise.reject(new Error("not implemented yet"));
 
+export const engineReady: CopydStatus = {
+  helper: "ready",
+  version: "0.4.0",
+  protocol: "wah-copyd/1",
+  spool: "/tmp/spool",
+  sender: { state: "idle", pending: 0, sent: 0, rejected: 0 },
+  error: null,
+};
+
+/** Helper events pushed by tests through `emitCopyd`. */
+const copydListeners = new Set<(event: CopydEvent) => void>();
+
+export function emitCopyd(event: CopydEvent): void {
+  copydListeners.forEach((l) => l(event));
+}
+
+/** The local copy engine: answers from fixtures; tests override single methods with vi.fn. */
+export function fakeCopyd(jobs: JobDetail[] = []): LauncherBridge["copyd"] {
+  return {
+    status: vi.fn(async () => engineReady),
+    scan: vi.fn(async () => scanResult),
+    register: vi.fn(async () => commit),
+    start: vi.fn(async () => ({
+      offloadUuid: commit.offload.uuid,
+      planPath: "/tmp/plan.ndjson",
+      copyJob: job(),
+    })),
+    retry: vi.fn(async (uuid: string, jobId: string) => ({
+      job: job({ jobId, externalRef: uuid }),
+      offload: commit.offload,
+    })),
+    cancel: vi.fn(async () => {}),
+    pause: vi.fn(async () => ({})),
+    resume: vi.fn(async () => ({})),
+    jobs: vi.fn(async () => jobs),
+    setAgentKey: vi.fn(async () => {}),
+    hasAgentKey: vi.fn(async () => false),
+    onEvent: (cb) => {
+      copydListeners.add(cb);
+      return () => copydListeners.delete(cb);
+    },
+    onStatus: () => () => {},
+  };
+}
+
 export function installFakeBridge(signedIn: SessionInfo | null = session): LauncherBridge {
   const bridge: LauncherBridge = {
     platform: "darwin",
@@ -82,15 +140,14 @@ export function installFakeBridge(signedIn: SessionInfo | null = session): Launc
     },
     volumes: { list: async () => volumes, eject: async () => {} },
     shell: { reveal: async () => {}, chooseFolder: async () => null },
-    offshoot: {
-      status: notImplemented,
-      installHooks: notImplemented,
-      setHookKey: notImplemented,
-      startOffload: notImplemented,
-      restartTransfer: notImplemented,
+    copyd: fakeCopyd(),
+    updater: {
+      status: async () => null,
+      check: async () => null,
+      relaunch: async () => ({ ok: false, reason: "updates only run in the installed app" }),
+      onStatus: () => () => {},
     },
     resolve: { openClip: notImplemented, relinkProxies: notImplemented },
-    card: { scan: notImplemented },
   };
   window.launcher = bridge;
   return bridge;

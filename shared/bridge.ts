@@ -1,6 +1,20 @@
 // The contract between the Electron main process and the renderer (window.launcher).
 // Types only: imported by electron/preload.ts and src/ alike.
 
+import type {
+  CommitOut,
+  CopydEvent,
+  CopydStatus,
+  CopyOptions,
+  JobDetail,
+  OffloadRegistration,
+  RetriedOffload,
+  ScanResult,
+  StartedOffload,
+  SwapDecision,
+  UpdaterStatus,
+} from "./copyd";
+
 export type HttpMethod = "GET" | "POST" | "PATCH" | "DELETE";
 export type QueryValue = string | number | boolean | undefined;
 
@@ -80,13 +94,6 @@ export interface MountedVolume {
   detected_format?: CardFormat;
 }
 
-export interface OffloadStartRequest {
-  offload_uuid: string;
-  source_root: string;
-  source_label: string;
-  destinations: string[];
-}
-
 export interface Unsubscribe {
   (): void;
 }
@@ -120,20 +127,36 @@ export interface LauncherBridge {
     reveal(path: string): Promise<void>;
     chooseFolder(defaultPath?: string): Promise<string | null>;
   };
-  /** Not implemented yet: these reject with a "not implemented" error. */
-  offshoot: {
-    status(): Promise<{ installed: boolean; version?: string }>;
-    installHooks(): Promise<void>;
-    setHookKey(key: string): Promise<void>;
-    startOffload(req: OffloadStartRequest): Promise<void>;
-    restartTransfer(offshootTransferId: string): Promise<void>;
+  /** The wah-copyd copy engine (electron/engine, electron/copyd/WIRING.md). */
+  copyd: {
+    status(): Promise<CopydStatus>;
+    /** Walk a card or folder (file-system info only); the manifest stays in the main process. */
+    scan(mountPath: string): Promise<ScanResult>;
+    /** POST /offloads + manifest pages + commit: returns the plan preview. */
+    register(reg: OffloadRegistration, scan: ScanResult): Promise<CommitOut>;
+    /** Fetch the plan and start the copy job (externalRef = offload uuid). */
+    start(commit: CommitOut, options?: CopyOptions): Promise<StartedOffload>;
+    retry(offloadUuid: string, jobId: string, destinationLabel?: string): Promise<RetriedOffload>;
+    cancel(offloadUuid: string, jobIds?: string[]): Promise<void>;
+    pause(jobId: string): Promise<unknown>;
+    resume(jobId: string): Promise<unknown>;
+    jobs(limit?: number): Promise<JobDetail[]>;
+    /** Stores the workstation's copy_agent key; it never comes back to the renderer. */
+    setAgentKey(key: string): Promise<void>;
+    hasAgentKey(): Promise<boolean>;
+    onEvent(cb: (event: CopydEvent) => void): Unsubscribe;
+    onStatus(cb: (status: CopydStatus) => void): Unsubscribe;
   };
+  /** Self-update from the NAS. Inert (status null) outside the packaged app. */
+  updater: {
+    status(): Promise<UpdaterStatus | null>;
+    check(): Promise<UpdaterStatus | null>;
+    relaunch(): Promise<SwapDecision>;
+    onStatus(cb: (status: UpdaterStatus) => void): Unsubscribe;
+  };
+  /** Not implemented yet: these reject with a "not implemented" error. */
   resolve: {
     openClip(path: string): Promise<void>;
     relinkProxies(projectUuid: string): Promise<void>;
-  };
-  card: {
-    /** Walk a card and build the offload manifest (dev-docs/03 §1). */
-    scan(mountPath: string): Promise<unknown>;
   };
 }

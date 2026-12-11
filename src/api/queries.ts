@@ -38,6 +38,16 @@ export const useOffloads = (project: string) =>
 export const useOffload = (uuid: string) =>
   useQuery({ queryKey: keys.offload(uuid), queryFn: () => api.offloads.get(uuid) });
 
+export const useOffloadIssues = (uuid: string) =>
+  useQuery({
+    queryKey: keys.issues(uuid),
+    queryFn: () => api.issues.forOffload(uuid).then(items),
+  });
+
+/** Empty when this workstation has no id set (the server needs X-WAH-Workstation). */
+export const useWorkstationMounts = () =>
+  useQuery({ queryKey: keys.mounts, queryFn: api.system.mounts, retry: false });
+
 export const usePresets = () =>
   useQuery({ queryKey: keys.presets, queryFn: () => api.proxies.presets().then(items) });
 

@@ -4,21 +4,16 @@ import { bridge } from "@/api/client";
 import { PageHeader } from "@/components/ui/Panel";
 import { Tabs } from "@/components/ui/Tabs";
 import { Section, SettingToggle } from "./fields";
-import {
-  AccountSettings,
-  OffShootSettings,
-  PathSettings,
-  ResolveSettings,
-  ServerSettings,
-} from "./SettingsSections";
+import { AccountSettings, PathSettings, ResolveSettings, ServerSettings } from "./SettingsSections";
+import { CopyEngineSettings } from "./CopyEngineSettings";
 
-type Tab = "server" | "account" | "paths" | "offshoot" | "resolve" | "general";
+type Tab = "server" | "account" | "paths" | "copy" | "resolve" | "general";
 
 const TABS: ReadonlyArray<{ id: Tab; label: string }> = [
   { id: "server", label: "Server" },
   { id: "account", label: "Account" },
   { id: "paths", label: "Storage" },
-  { id: "offshoot", label: "OffShoot" },
+  { id: "copy", label: "Copy engine" },
   { id: "resolve", label: "Resolve" },
   { id: "general", label: "General" },
 ];
@@ -48,7 +43,7 @@ const PANES: Record<Tab, () => ReactNode> = {
   server: ServerSettings,
   account: AccountSettings,
   paths: PathSettings,
-  offshoot: OffShootSettings,
+  copy: CopyEngineSettings,
   resolve: ResolveSettings,
   general: GeneralSettings,
 };

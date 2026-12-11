@@ -179,7 +179,11 @@ describe("locateCopyd", () => {
   it("prefers WAH_COPYD_PATH, falls back when it isn't executable", () => {
     const env = { WAH_COPYD_PATH: "/tmp/wah-copyd" };
     const input = { ...base, isPackaged: false, env };
-    expect(copydCandidates(input)).toEqual(["/tmp/wah-copyd", "/dev/launcher/bin/wah-copyd"]);
+    expect(copydCandidates(input)).toEqual([
+      "/tmp/wah-copyd",
+      "/dev/launcher/bin/wah-copyd",
+      "/copy-manager/.build/release/wah-copyd",
+    ]);
     expect(locateCopyd({ ...input, isExecutable: (f) => f.startsWith("/tmp") })).toBe(
       "/tmp/wah-copyd",
     );
@@ -187,5 +191,13 @@ describe("locateCopyd", () => {
       "/dev/launcher/bin/wah-copyd",
     );
     expect(locateCopyd({ ...input, isExecutable: () => false })).toBeNull();
+  });
+
+  it("finds a release build in a sibling copy-manager checkout in development", () => {
+    const input = { ...base, appPath: "/src/wildatheart/launcher", isPackaged: false, env: {} };
+    const sibling = "/src/copy-manager/.build/release/wah-copyd";
+    expect(locateCopyd({ ...input, isExecutable: (f) => f === sibling })).toBe(sibling);
+    // Never in the packaged app.
+    expect(copydCandidates({ ...input, isPackaged: true })).not.toContain(sibling);
   });
 });

@@ -2,12 +2,12 @@
 
 Electron + React + Vite + Tailwind v4 workstation app for the Wild at Heart pipeline. Design docs: `../dev-docs/` (API `04`, data model `02`, write flow `03`, CI/CD `09`).
 
-**Current state:** screens read and write the real server API through `src/api/`. Endpoints the server hasn't built yet show "Not available on this server yet". OffShoot/Resolve/card-scan are stubs in `electron/integrations.ts` that reject with "not implemented". README has the wiring checklist and the API gaps.
+**Current state:** screens read and write the real server API through `src/api/`. Endpoints the server hasn't built yet show "Not available on this server yet". Offloads run through the bundled `wah-copyd` helper (`electron/copyd/`, wired up in `electron/engine/`, channels `copyd:*`); Resolve calls are stubs in `electron/integrations.ts` that reject with "not implemented". README has the wiring checklist and the API gaps.
 
 - Server calls go renderer → `window.launcher.api.request` → main process (`electron/http.ts`). Never `fetch` the server from the renderer (no CORS, and the token lives only in the main process).
 - Keep `src/api/types.ts` in step with `../server/src/wah_server/schemas/`. Fields the server doesn't provide yet are marked `ASSUMED`.
 - One function per endpoint in `src/api/endpoints.ts`; screens use hooks from `queries.ts` / `mutations.ts`, and render through `QueryState` for loading/error/empty.
-- New IPC: add it to `shared/bridge.ts`, `electron/preload.ts` and `electron/ipc.ts`, and to the fake in `src/test/fakeBridge.ts`.
+- New IPC: add it to `shared/bridge.ts`, `electron/preload.ts` and `electron/ipc.ts` (copy engine: `electron/engine/handlers.ts`), and to the fake in `src/test/fakeBridge.ts`. Copy-engine types the renderer sees live in `shared/copyd.ts`; `electron/copydTypesCheck.ts` fails the typecheck if they drift from `electron/copyd/`.
 - Tests use `src/test/fakeBridge.ts` + fixtures; there is no mock data in the app.
 
 ## Rules

@@ -1,8 +1,8 @@
 # Wild at Heart Launcher
 
-Electron app that runs on each workstation: pick a project, browse raw media and proxies, offload camera cards (via OffShoot), and queue headless Resolve proxy renders. It talks to `wah-server` (see `../dev-docs/`).
+Electron app that runs on each workstation: pick a project, browse raw media and proxies, offload camera cards (with the bundled `wah-copyd` copy engine), and queue headless Resolve proxy renders. It talks to `wah-server` (see `../dev-docs/`).
 
-> **Status:** the UI talks to the real server API. Login, sessions, projects, shoot days, cameras and rolls work against `wah-server` today. Screens for clips, offloads and proxy jobs call the endpoints from `dev-docs/04-api.md`; until the server ships them they show "Not available on this server yet". OffShoot, Resolve and card scanning are stubs (see [Wiring checklist](#wiring-checklist)).
+> **Status:** the UI talks to the real server API. Login, sessions, projects, shoot days, cameras and rolls work against `wah-server` today. Screens for clips, offloads and proxy jobs call the endpoints from `dev-docs/04-api.md`; until the server ships them they show "Not available on this server yet". Offloads run through `wah-copyd` (scan → register → plan preview → copy → retry/cancel). Resolve integration is a stub (see [Wiring checklist](#wiring-checklist)).
 
 ## How it fits together
 
@@ -14,7 +14,9 @@ renderer (React, sandboxed)          main process (Node)                  wah-se
                                                  ├ electron/credentials.ts  token in Keychain (safeStorage)
                                                  ├ electron/settings.ts     ~/Library/Application Support/…/settings.json
                                                  ├ electron/volumes.ts      /Volumes listing, eject
-                                                 └ electron/integrations.ts OffShoot / Resolve / card scan (stubs)
+                                                 ├ electron/engine/         wah-copyd + updater wiring (copyd:*, updater:*)
+                                                 │   └ electron/copyd/      helper process, offload flow, spool sender
+                                                 └ electron/integrations.ts Resolve (stubs)
 ```
 
 - **All server calls go through the main process.** The server has no CORS (the renderer is a `file://` page), and the session token never reaches the renderer. `net.fetch` uses the macOS trust store, so the Caddy CA installed at workstation setup works with no extra config.
@@ -33,11 +35,21 @@ npm run dev        # Vite + Electron with hot reload
 # Against a local server (from ../server):
 #   uv run wah-server migrate && uv run wah-server create-admin --username you
 #   uv run wah-server serve --port 8000
-# then set Server to http://127.0.0.1:8000 on the login screen.
+npm run dev:local  # same, with the server URL forced to http://127.0.0.1:8000 for this run
+#   WAH_WORKSTATION_ID=<uuid> npm run dev:local   also forces the workstation id (offloads need it)
 npm run lint       # eslint + prettier --check
 npm run typecheck
 npm test           # vitest: every screen renders from fixture API responses
 ```
+
+Offloads need the copy helper. In development the app uses `WAH_COPYD_PATH` if set, else
+`bin/wah-copyd`, else a release build in a sibling checkout:
+`../../copy-manager/.build/release/wah-copyd` (relative to this repo; build it with
+`swift build -c release` in copy-manager). Without one, Volumes shows "The copy engine isn't
+running" with the paths it tried; the app retries on the next offload.
+
+`WAH_SERVER_URL` / `WAH_WORKSTATION_ID` override the stored settings in an unpackaged app only and
+are never saved.
 
 ## Build a real app
 
@@ -100,12 +112,6 @@ What's left once the server phases land. Each item is one place in the code.
 
 | Feature | Where | Needs |
 |---|---|---|
-| Card scan → manifest + clip grouping | `electron/integrations.ts` `card.scan` | dev-docs/03 §1; grouping fixtures from Step 0 |
-| Start offload in OffShoot | `integrations.ts` `offshoot.startOffload` | `offshoot://` setSource / setDestination / start, check response log |
-| Retry a transfer | `integrations.ts` `offshoot.restartTransfer` | `offshoot://restartTransfer?id=` (renderer then calls `POST /offloads/{uuid}/retry`) |
-| Hook scripts + key | `offshoot.installHooks`, `offshoot.setHookKey` | Script template; Keychain item the scripts read |
-| Spool resend | main process timer | Resend `~/…/spool` every 60 s (dev-docs/03 §Hook spool) |
-| OffShoot detection | `offshoot.status` | Read OffShoot.app Info.plist |
 | Open clip / relink proxies in Resolve | `integrations.ts` `resolve.*` | Resolve scripting API |
 | Clip Awareness upload | after offload reaches `reconciling` | `POST /offloads/{uuid}/clip-metadata` |
 | Generated types | replace `src/api/types.ts` | `openapi-typescript` against `/api/v1/openapi.json` |
@@ -118,7 +124,5 @@ The launcher needs these from the server beyond what `dev-docs/04-api.md` promis
 |---|---|
 | `GET /render-nodes` (or workstations readable by non-admins): name, last seen, current job | Transcode jobs → Render nodes |
 | Clip list rows include `copies`, `bytes` and a per-preset `proxies` summary | Raw media, Proxies, New job ("clips without this proxy") |
-| Offload list rows include `started_by` display name | Offloads |
 | Proxy job list rows include item counts, `progress`, requester / node display names | Transcode jobs |
-| `POST /offloads` body field names (`roll_name`, `destination_labels`, `manifest`, …) | Offload wizard |
 | `PATCH` responses / `GET /me` include `display_name` (today it comes from the login response) | Title bar after restart |

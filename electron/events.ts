@@ -1,5 +1,6 @@
 import { net, type WebContents } from "electron";
 import type { EventStreamState, ServerEvent } from "../shared/bridge";
+import { onServerEvent } from "./engine";
 import { apiUrl, baseHeaders } from "./http";
 
 // Reads the server's SSE stream (GET /api/v1/events, dev-docs/04 §Live events) and forwards each
@@ -39,6 +40,7 @@ async function readStream(body: ReadableStream<Uint8Array>, target: WebContents)
       split = buffer.indexOf("\n\n");
       if (!event) continue;
       if (event.id) lastEventId = event.id;
+      onServerEvent(event.type);
       target.send("events:event", event);
     }
   }
