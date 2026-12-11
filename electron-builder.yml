@@ -13,6 +13,23 @@ files:
 
 asar: true
 
+# wah-copyd (the copy helper) and the LGPL ffprobe it uses, from the wah-copyd release pinned in
+# copyd-version.json. They land in Contents/Resources/bin; wah-copyd finds ffprobe next to itself.
+# Their licences, the FFmpeg source offer and release.json go to Contents/Resources/licenses/wah-copyd.
+# bin/ is not in git: `node scripts/fetch-copyd.mjs` fills it (see electron/copyd/WIRING.md).
+extraResources:
+  - from: bin
+    to: bin
+    filter:
+      - wah-copyd
+      - ffprobe
+  - from: bin/licenses
+    to: licenses
+
+# Fails the build when bin/wah-copyd or bin/ffprobe is missing, not executable or not universal.
+# WAH_ALLOW_MISSING_COPYD=1 allows a build without them (PR CI only).
+beforePack: ./scripts/copyd/beforePack.mjs
+
 mac:
   target:
     - target: dmg

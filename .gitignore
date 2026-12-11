@@ -10,3 +10,6 @@ release/
 *.key
 .claude/settings.local.json
 .DS_Store
+
+# wah-copyd + ffprobe, copied in before packaging (electron-builder extraResources)
+/bin/

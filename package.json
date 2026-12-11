@@ -14,6 +14,7 @@
   "scripts": {
     "dev": "vite",
     "build": "rm -rf dist dist-electron && tsc -b && vite build",
+    "fetch-copyd": "node scripts/fetch-copyd.mjs",
     "dist": "npm run build && electron-builder --mac --publish never",
     "dist:dir": "npm run build && electron-builder --mac --dir --publish never",
     "typecheck": "tsc -b",
@@ -53,5 +54,8 @@
     "electron-winstaller": false,
     "fsevents": false
   },
-  "author": "Wild at Heart"
+  "author": "Wild at Heart",
+  "overrides": {
+    "tar": "8.1.7"
+  }
 }
