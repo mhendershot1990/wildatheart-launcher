@@ -68,6 +68,19 @@ export const useCreateProxyJob = (project: string) =>
     keys.clips(project),
   ]);
 
+export const useCreateShootDay = (project: string) =>
+  useAction(
+    (body: { day_number: number; date?: string | null }) =>
+      api.projects.createShootDay(project, body),
+    "Shoot day added",
+    [keys.shootDays(project)],
+  );
+
+export const useCreateCamera = (project: string) =>
+  useAction((label: string) => api.projects.createCamera(project, { label }), "Camera added", [
+    keys.cameras(project),
+  ]);
+
 export const useCancelProxyJob = (project: string) =>
   useAction((uuid: string) => api.proxies.cancelJob(uuid), "Job canceled", [
     keys.proxyJobs(project),

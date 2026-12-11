@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { Field, Input, Select } from "@/components/ui/Field";
 import { cx } from "@/lib/cx";
 import { formatBytes } from "@/lib/format";
+import { AddCamera, AddShootDay } from "./QuickAdd";
 import type { DestinationChoice, RollForm } from "./registration";
 
 export function StepBar({ steps, current }: { steps: string[]; current: number }) {
@@ -38,9 +39,10 @@ interface RollStepProps {
   cameras: Camera[];
   days: ShootDay[];
   existing: boolean;
+  project: string;
 }
 
-export function RollStep({ form, set, cameras, days, existing }: RollStepProps) {
+export function RollStep({ form, set, cameras, days, existing, project }: RollStepProps) {
   return (
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-3 gap-4">
@@ -51,30 +53,40 @@ export function RollStep({ form, set, cameras, days, existing }: RollStepProps) 
             onChange={(e) => set({ roll: e.target.value })}
           />
         </Field>
-        <Field label="Camera">
-          <Select
-            value={form.camera ?? ""}
-            onChange={(e) => set({ camera: e.target.value || null })}
-          >
-            <option value="">Unassigned</option>
-            {cameras.map((c) => (
-              <option key={c.uuid} value={c.uuid}>
-                {c.label} {c.model ? `— ${c.model}` : ""}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Shoot day">
-          <Select value={form.day ?? ""} onChange={(e) => set({ day: e.target.value || null })}>
-            <option value="">Unassigned</option>
-            {days.map((d) => (
-              <option key={d.uuid} value={d.uuid}>
-                Day {d.day_number} {d.date ? `· ${d.date}` : ""}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        <div className="flex flex-col gap-1.5">
+          <Field label="Camera">
+            <Select
+              value={form.camera ?? ""}
+              onChange={(e) => set({ camera: e.target.value || null })}
+            >
+              <option value="">Unassigned</option>
+              {cameras.map((c) => (
+                <option key={c.uuid} value={c.uuid}>
+                  {c.label} {c.model ? `— ${c.model}` : ""}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <AddCamera project={project} onAdded={(camera) => set({ camera })} />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Field label="Shoot day">
+            <Select value={form.day ?? ""} onChange={(e) => set({ day: e.target.value || null })}>
+              <option value="">Unassigned</option>
+              {days.map((d) => (
+                <option key={d.uuid} value={d.uuid}>
+                  Day {d.day_number} {d.date ? `· ${d.date}` : ""}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <AddShootDay project={project} days={days} onAdded={(day) => set({ day })} />
+        </div>
       </div>
+      <p className="text-[11px] text-faint">
+        Destination paths usually use the camera and shoot day; the server says so when registering
+        if one is missing.
+      </p>
       {existing && (
         <p className="rounded-md bg-warn/10 px-2.5 py-1.5 text-[11px] text-warn">
           Roll {form.roll} already exists in this project. Continuing registers a re-offload.

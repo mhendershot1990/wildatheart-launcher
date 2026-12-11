@@ -165,7 +165,14 @@ export function OffloadWizard({ source, onClose }: { source: OffloadSource; onCl
       <p className="mb-3 truncate font-mono text-[11px] text-faint">{source.path}</p>
       <Notices engine={engine} error={flow.state.error} />
       {step === 0 && (
-        <RollStep form={form} set={set} cameras={cameras} days={days} existing={existing} />
+        <RollStep
+          form={form}
+          set={set}
+          cameras={cameras}
+          days={days}
+          existing={existing}
+          project={projectId}
+        />
       )}
       {step === 1 && project && (
         <>

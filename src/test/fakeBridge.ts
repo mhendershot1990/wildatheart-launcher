@@ -51,7 +51,18 @@ const ROUTES: Array<[RegExp, (m: RegExpMatchArray, req: ApiRequest) => unknown]>
   [/^\/render-nodes$/, () => page(renderNodes)],
 ];
 
+// Creating POSTs the tests use: echo the body back as the new record.
+const POSTS: Array<[RegExp, (req: ApiRequest) => unknown]> = [
+  [/^\/projects\/([^/]+)\/cameras$/, (req) => ({ uuid: "c-new", ...(req.body as object) })],
+  [/^\/projects\/([^/]+)\/shoot-days$/, (req) => ({ uuid: "sd-new", ...(req.body as object) })],
+];
+
 function answer(req: ApiRequest): ApiResult {
+  for (const [pattern, handler] of POSTS) {
+    if (req.method === "POST" && pattern.test(req.path)) {
+      return { ok: true, status: 201, data: handler(req) };
+    }
+  }
   for (const [pattern, handler] of ROUTES) {
     const match = req.method === "GET" ? req.path.match(pattern) : null;
     if (match) return { ok: true, status: 200, data: handler(match, req) };

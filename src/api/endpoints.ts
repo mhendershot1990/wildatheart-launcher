@@ -40,6 +40,10 @@ export const projects = {
     patch<Project>(`/projects/${uuid}`, body, version),
   shootDays: (uuid: string) => get<Page<ShootDay>>(`/projects/${uuid}/shoot-days`, { limit: 500 }),
   cameras: (uuid: string) => get<Page<Camera>>(`/projects/${uuid}/cameras`, { limit: 500 }),
+  createShootDay: (uuid: string, body: { day_number: number; date?: string | null }) =>
+    create<ShootDay>(`/projects/${uuid}/shoot-days`, body),
+  createCamera: (uuid: string, body: { label: string }) =>
+    create<Camera>(`/projects/${uuid}/cameras`, body),
   rolls: (uuid: string) => get<Page<Roll>>(`/projects/${uuid}/rolls`, { limit: 500 }),
   clips: (uuid: string, filters: Record<string, string | undefined> = {}) =>
     get<Page<Clip>>(`/projects/${uuid}/clips`, { ...filters, limit: 500 }),

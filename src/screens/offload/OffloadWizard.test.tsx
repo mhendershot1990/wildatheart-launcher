@@ -41,8 +41,12 @@ describe("offload wizard", () => {
 
     click("Start copy");
     expect(await screen.findByText(/0 \/ 10 files/)).toBeTruthy();
-    act(() => emitCopyd({ event: "progress", jobId: "job-9", bytesDone: 400, filesDone: 4 }));
-    expect(await screen.findByText(/4 \/ 10 files .* 40%/)).toBeTruthy();
+    // Progress events patch the job in place. Re-emit until a refetch started by the start
+    // itself has landed (a later event always wins, as with the real helper's stream).
+    await vi.waitFor(() => {
+      act(() => emitCopyd({ event: "progress", jobId: "job-9", bytesDone: 400, filesDone: 4 }));
+      expect(screen.getByText(/4 \/ 10 files .* 40%/)).toBeTruthy();
+    });
   });
 
   it("shows why registration failed and stays on the form", async () => {
@@ -83,6 +87,39 @@ describe("offload wizard", () => {
     render(<App />);
     expect(await screen.findByText(/copy engine isn't running/)).toBeTruthy();
     expect(screen.getByText("wah-copyd not found (looked in /x)")).toBeTruthy();
+  });
+});
+
+describe("offload wizard roll details", () => {
+  it("adds a camera and shoot day inline and registers the roll with them", async () => {
+    const bridge = open("#/p/p-001/volumes");
+    fireEvent.click(await screen.findByRole("button", { name: "Offload…" }));
+    fireEvent.change(await screen.findByLabelText("New camera label"), { target: { value: "Z" } });
+    click(/Camera$/);
+    click(/^Day \d+ \(today\)$/);
+    await vi.waitFor(() =>
+      expect(bridge.api.request).toHaveBeenCalledWith(
+        expect.objectContaining({
+          method: "POST",
+          path: "/projects/p-001/cameras",
+          body: { label: "Z" },
+        }),
+      ),
+    );
+    await vi.waitFor(() =>
+      expect(bridge.api.request).toHaveBeenCalledWith(
+        expect.objectContaining({ method: "POST", path: "/projects/p-001/shoot-days" }),
+      ),
+    );
+    click("Continue");
+    fireEvent.click(await screen.findByRole("checkbox", { name: /^NAS/ }));
+    click("Scan and register");
+    await vi.waitFor(() =>
+      expect(bridge.copyd.register).toHaveBeenCalledWith(
+        expect.objectContaining({ camera_uuid: "c-new", shoot_day_uuid: "sd-new" }),
+        expect.anything(),
+      ),
+    );
   });
 });
 
