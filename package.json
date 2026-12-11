@@ -52,5 +52,8 @@
     "electron-winstaller": false,
     "fsevents": false
   },
-  "author": "Wild at Heart"
+  "author": "Wild at Heart",
+  "overrides": {
+    "tar": "8.1.7"
+  }
 }
