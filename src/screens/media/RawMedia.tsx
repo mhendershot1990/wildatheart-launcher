@@ -16,6 +16,7 @@ import { ClipDetail } from "./ClipDetail";
 import { ClipTable } from "./ClipTable";
 import { useClipFilterOptions, useClipIds } from "./clipFilters";
 import { RollTree, type RollFilter } from "./RollTree";
+import { ClipsLoading } from "./ClipsLoading";
 
 const NO_CLIPS: Clip[] = [];
 
@@ -78,7 +79,9 @@ export function RawMedia() {
           }
         />
         <div className="flex flex-wrap items-center justify-between gap-2 px-6 pb-3">
-          <FilterControls filter={filter} active={list.active} onClear={list.clearAll} />
+          <FilterControls filter={filter} active={list.active} onClear={list.clearAll}>
+            <ClipsLoading />
+          </FilterControls>
           <SelectionSummary selection={selection} />
         </div>
         <div className="min-h-0 flex-1 overflow-auto px-6 pb-6">

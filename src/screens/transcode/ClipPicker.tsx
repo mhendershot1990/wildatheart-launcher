@@ -9,6 +9,7 @@ import type { ClickModifiers } from "@/lib/selection";
 import { useListFilter } from "@/lib/useListFilter";
 import { useSelection } from "@/lib/useSelection";
 import { useClipFilterOptions, useClipIds } from "../media/clipFilters";
+import { ClipsLoading } from "../media/ClipsLoading";
 
 interface RowProps {
   clip: Clip;
@@ -46,7 +47,9 @@ export function ClipPicker({ clips, lookups, selected, onChange }: Props) {
   const selection = useSelection({ visibleIds: useClipIds(filter.shown), selected, onChange });
   return (
     <div className="flex flex-col gap-2">
-      <FilterControls filter={filter} />
+      <FilterControls filter={filter}>
+        <ClipsLoading />
+      </FilterControls>
       <SelectionSummary selection={selection} />
       <div
         className="max-h-72 overflow-auto rounded-md border border-line focus:outline-none"

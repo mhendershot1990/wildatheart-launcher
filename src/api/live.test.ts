@@ -1,13 +1,9 @@
-import { QueryClient } from "@tanstack/react-query";
-import { describe, expect, it, vi } from "vitest";
-import { invalidateFor } from "./live";
+import { describe, expect, it } from "vitest";
+import { affectedKeys } from "./live";
 import { keys } from "./keys";
 
 function refetched(type: string, data: unknown = { project: "p-1" }): unknown[] {
-  const client = new QueryClient();
-  const spy = vi.spyOn(client, "invalidateQueries");
-  invalidateFor(client, { type, data });
-  return spy.mock.calls.map(([filters]) => filters?.queryKey);
+  return [...affectedKeys({ type, data })];
 }
 
 describe("live events", () => {
