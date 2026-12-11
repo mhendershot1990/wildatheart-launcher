@@ -61,9 +61,12 @@ jobs:
       - name: Pin npm
         run: npm install -g "npm@${NPM_VERSION}"
       - run: npm ci
-      - name: Build unsigned .app
+      # PRs have no token for the private copyd repo, so this build skips the copy helper.
+      # WAH_ALLOW_MISSING_COPYD=1 relaxes the beforePack guard for that; release.yml never sets it.
+      - name: Build unsigned .app (without wah-copyd)
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          WAH_ALLOW_MISSING_COPYD: "1"
         run: npm run dist:dir
       - name: Check the app bundle
         run: |

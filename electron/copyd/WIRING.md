@@ -87,12 +87,18 @@ volume_uuid?, destinations: [{label, kind: "nas"|"shuttle", volume_path?}], reof
 
 ## Packaging
 
-- `electron-builder.yml` has `extraResources: bin/{wah-copyd,ffprobe}` → `Contents/Resources/bin`.
-  `bin/` is git-ignored. If it's missing, electron-builder only **warns** and ships an app with no
-  helper, so the release workflow must, before `npm run dist`:
-  1. build or download `wah-copyd` (`swift build -c release --product wah-copyd` in copy-manager,
-     universal) and `ffprobe` (`copy-manager/scripts/ffprobe/build-ffprobe.sh`) into `bin/`;
-  2. fail the job if `bin/wah-copyd` or `bin/ffprobe` is missing or not executable.
+- `electron-builder.yml` has `extraResources: bin/{wah-copyd,ffprobe}` → `Contents/Resources/bin`
+  and `bin/licenses` → `Contents/Resources/licenses` (licences, FFmpeg source offer, `release.json`
+  under `licenses/wah-copyd/`). `bin/` is git-ignored and filled by `node scripts/fetch-copyd.mjs`
+  from the copyd release pinned (version + sha256) in `copyd-version.json`; `--from <zip>` uses a
+  local `wah-copyd-<version>.zip` instead. It verifies the sha256 against the pin and the release's
+  `.zip.sha256`, and that both binaries are executable and universal.
+- `release.yml` runs it with the `COPYD_READ_TOKEN` secret (read-only access to the copyd repo)
+  before `npm run dist`, and checks the built app contains both binaries afterwards.
+- electron-builder's `beforePack` hook (`scripts/copyd/beforePack.mjs`) fails any package build
+  whose `bin/` lacks either binary or has a non-executable / non-universal one, so a missing helper
+  no longer slips through as a warning. `WAH_ALLOW_MISSING_COPYD=1` (set only by `ci.yml`'s PR
+  package job, which has no token) allows a build with the binaries *absent*.
 - Both are Mach-O files inside the bundle, so electron-builder signs them with the app's identity
   and hardened runtime (entitlements are inherited); `codesign --verify --deep --strict` on the
   update path covers them.
