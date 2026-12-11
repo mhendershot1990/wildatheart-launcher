@@ -7,20 +7,28 @@ import { keys } from "./keys";
 // Server-sent events carry ids and summaries only; we refetch what the screen shows
 // (dev-docs/04 §Live events).
 
-type Payload = { project?: string };
+type Payload = { project?: string; offload?: string; uuid?: string };
+type Keys = ReadonlyArray<readonly unknown[]>;
 
-// Event type prefix → the queries to refetch. Keys are prefixes, so ["offloads"] covers every project.
-const AFFECTS: Record<string, (data: Payload) => ReadonlyArray<readonly unknown[]>> = {
+const forProject = (data: Payload, key: (project: string) => readonly unknown[]): Keys =>
+  data.project ? [key(data.project)] : [];
+
+// Event type prefix → the queries to refetch. Keys are prefixes, so ["offloads"] covers every
+// project and keys.projects covers each project's detail, rolls and clips.
+const AFFECTS: Record<string, (data: Payload) => Keys> = {
   offload: () => [["offloads"], ["offload"], keys.projects],
   issue: () => [["offloads"], ["offload"], keys.projects],
-  roll: () => [keys.projects],
-  clip: () => [keys.projects],
+  roll: () => [["offloads"], keys.projects],
+  clip: (data) => forProject(data, keys.clips),
   project: () => [keys.projects],
-  proxy_job: (data) => [["proxy-jobs"], ...(data.project ? [keys.clips(data.project)] : [])],
+  // A rendered proxy is an asset; the job's progress drives the proxy job list.
+  asset: (data) => [["proxy-jobs"], ...forProject(data, keys.clips)],
+  resolve_job: (data) => [["proxy-jobs"], ...forProject(data, keys.clips)],
   system: () => [keys.health],
 };
 
-function invalidateFor(client: QueryClient, event: ServerEvent): void {
+/** Refetch what a server event changed (exported for tests). */
+export function invalidateFor(client: QueryClient, event: ServerEvent): void {
   const affects = AFFECTS[event.type.split(".")[0]];
   if (!affects) return;
   for (const queryKey of affects((event.data ?? {}) as Payload)) {
