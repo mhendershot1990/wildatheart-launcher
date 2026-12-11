@@ -1,0 +1,103 @@
+# Wiring wah-copyd and the updater into the launcher
+
+`electron/copyd/` and `electron/updater/` are self-contained: they import nothing from the rest of
+`electron/`, `shared/` or `src/`. This note lists what the IPC layer has to add to use them.
+Nothing here is wired yet.
+
+## Main process (`electron/main.ts` / `electron/ipc.ts`)
+
+The launcher's settings and credentials modules (`electron/settings.ts`, `electron/credentials.ts`
+from the in-progress app wiring) are passed in as getters:
+
+```ts
+import { createElectronCopydService, type SessionAccess } from "./copyd/electron";
+import { createElectronUpdater, installUpdateOnQuit } from "./updater/electron";
+import { hasAgentKey, saveAgentKey, clearAgentKey } from "./copyd/agentKey";
+
+const session: SessionAccess = {
+  serverUrl: () => readSettings().serverUrl,
+  workstationId: () => readSettings().workstationId,
+  sessionToken: () => readToken(),
+};
+
+// after app.whenReady():
+const copyd = createElectronCopydService(session); // throws if the binary is missing
+void copyd.start(); // spawns wah-copyd, waits for `ready`, starts the spool sender
+
+const updater = createElectronUpdater({ ...session, nasMountPath: () => readSettings().nasMountPath });
+const quitHook = updater ? installUpdateOnQuit(updater) : null;
+updater?.start(); // now + hourly
+
+app.on("before-quit", () => void copyd.stop()); // pauses running jobs; they resume next start
+```
+
+- Call `updater.checkNow()` when the SSE stream delivers `software.promoted`
+  (`electron/events.ts`).
+- Call `copyd.sender.kick()` after login and after the copy-agent key is saved, so events spooled
+  while logged out go out straight away.
+- Only offer "Restart to update" (`quitHook.relaunch()`) when
+  `(await copyd.request("status")).activeJobs.length === 0`; otherwise the swap happens on the
+  next normal quit.
+
+## IPC channels to add (`ipc.ts`, `preload.ts`, `shared/bridge.ts`, `src/test/fakeBridge.ts`)
+
+These replace the `offshoot:*` and `card:scan` stubs in `electron/integrations.ts`.
+
+| Channel | Handler | Notes |
+|---|---|---|
+| `copyd:status` | `copyd.status()` | `{helper, version, protocol, spool, sender}` |
+| `copyd:scan` | `copyd.offloads.scan(mountPath)` | returns `ScanResult` (summary only) |
+| `copyd:offload` | `copyd.offloads.offloadCard(reg, options)` | scan → register → plan → startJob; or call `register` + `start` separately to show the plan preview in between |
+| `copyd:register` | `copyd.offloads.register(reg, scan)` | returns the server's `CommitOut` |
+| `copyd:start` | `copyd.offloads.start(commit, options)` | `{offloadUuid, copyJob, indexJob?, indexError?}` |
+| `copyd:retry` | `copyd.offloads.retry(offloadUuid, jobId, destinationLabel?)` | replaces `offshoot:restart-transfer` |
+| `copyd:cancel` | `copyd.offloads.cancel(offloadUuid, jobIds)` | |
+| `copyd:pause` / `copyd:resume` | `copyd.request("pause"/"resume", {jobId})` | |
+| `copyd:jobs` | `copyd.request("jobs", {limit})` | |
+| `copyd:set-agent-key` | `saveAgentKey(key)` then `copyd.sender.kick()` | replaces `offshoot:set-hook-key`; key never returns to the renderer |
+| `copyd:has-agent-key` | `hasAgentKey()` | |
+| events `copyd:event` | `copyd.onEvent(e => win.webContents.send("copyd:event", e))` | `progress`, `fileFinished`, `jobState`, `jobCompleted`, `volumeRemoved`, `metadataReady`, `memoryPressure`, `internalError` |
+| events `copyd:status` | `copyd.onStatus(s => win.webContents.send("copyd:status", s))` | |
+| `updater:status` / `updater:check` / `updater:relaunch` | `updater.current` / `updater.checkNow()` / `quitHook.relaunch()` | plus push on `onStatus` |
+
+Types for the bridge: copy `ScanResult`, `JobDetail`, `OffloadRegistration`, `CommitOut` from
+`electron/copyd/types.ts`, `CopydStatus` from `service.ts`, `UpdaterStatus` from
+`updater/updater.ts`. Remove `OffloadStartRequest` and the `offshoot` bridge group.
+
+`OffloadRegistration` is the `POST /offloads` body minus `file_count`/`bytes` (filled in from the
+scan): `project, roll_name, camera_uuid?, shoot_day_uuid?, source_root, volume_name?,
+volume_uuid?, destinations: [{label, kind: "nas"|"shuttle", volume_path?}], reoffload?`.
+`CopyOptions` (`hashAlgos`, `verifyMode`) come from the project settings.
+
+## Packaging
+
+- `electron-builder.yml` has `extraResources: bin/{wah-copyd,ffprobe}` → `Contents/Resources/bin`.
+  `bin/` is git-ignored. If it's missing, electron-builder only **warns** and ships an app with no
+  helper, so the release workflow must, before `npm run dist`:
+  1. build or download `wah-copyd` (`swift build -c release --product wah-copyd` in copy-manager,
+     universal) and `ffprobe` (`copy-manager/scripts/ffprobe/build-ffprobe.sh`) into `bin/`;
+  2. fail the job if `bin/wah-copyd` or `bin/ffprobe` is missing or not executable.
+- Both are Mach-O files inside the bundle, so electron-builder signs them with the app's identity
+  and hardened runtime (entitlements are inherited); `codesign --verify --deep --strict` on the
+  update path covers them.
+- Development: set `WAH_COPYD_PATH=/path/to/copy-manager/.build/release/wah-copyd` (it finds
+  `.build/ffprobe/ffprobe` itself), or drop a build in `<repo>/bin/`.
+
+## Behaviour worth knowing
+
+- **Spool sender:** oldest first, 5 s timeout, delete after 2xx (incl. `duplicate`). 401/403 pause
+  it (state `unauthorized`), network/5xx back off 5 s → 5 min. 400/404/409/413/422 move the file
+  to `<spool>/rejected/` with a `.reason.txt` so one bad file can't block the queue (the doc says
+  "stays"; this keeps it but out of the way). `job.completed` / `metadata.ready` upload their file
+  in pages *before* the spool file is deleted, so a crash mid-upload simply redoes it.
+- **Retry** holds the sender while it runs wah-copyd `retry` + `POST /retry`, so a fast retry
+  can't upload its log under the old attempt.
+- **Updater** replaces any version that differs from the promoted one (older too: promoting the
+  previous build is the documented rollback). It refuses on: path outside the NAS share, size or
+  sha256 mismatch, `codesign --verify --deep --strict` failure, bundle id ≠
+  `film.wildatheart.launcher`, `CFBundleShortVersionString` ≠ server version, signing team ≠ the
+  running app's team, unsigned running app, or no write access to the app's folder. Only a
+  packaged app updates (`createElectronUpdater` returns null in dev). The plugin is checked by
+  sha256 + manifest id/version (it isn't code-signed) and installed with renames into
+  `/Library/Application Support/Blackmagic Design/DaVinci Resolve/Workflow Integration Plugins`
+  (needs that folder to be writable by the user).

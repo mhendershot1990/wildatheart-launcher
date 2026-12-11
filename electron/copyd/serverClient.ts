@@ -1,9 +1,19 @@
 import { randomUUID } from "node:crypto";
-import type { ApiResult } from "../../shared/bridge";
 
 // A tiny server client for the copy flow. Unlike electron/http.ts it can reach /hooks/* (outside
 // /api/v1), takes a per-call timeout and a per-call credential. fetch, URL and headers are
 // injected so the flow is testable without Electron.
+
+/** Same shape as the renderer bridge's ApiResult (server error body: errors.py). */
+export interface ApiErrorBody {
+  code: string;
+  message: string;
+  details?: Record<string, unknown>;
+  request_id?: string | null;
+}
+
+export type ApiResult =
+  { ok: true; status: number; data: unknown } | { ok: false; status: number; error: ApiErrorBody };
 
 export interface ApiCall {
   body?: unknown;
