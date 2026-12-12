@@ -80,7 +80,8 @@ describe("clip lists with more than one page", () => {
       ["500", 500],
       ["1000", 500],
     ]);
-  });
+    // Rendering 1200 rows twice takes over 5 s on the CI runner (it timed out on main too).
+  }, 30_000);
 });
 
 function wrapper({ children }: { children: ReactNode }) {
