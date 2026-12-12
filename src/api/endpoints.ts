@@ -1,7 +1,17 @@
 import { create, get, patch, post } from "./client";
 import { PAGE_LIMIT } from "./paging";
 import type {
+  JobRecipe,
+  RenderPreset,
+  ResolveJob,
+  ResolveJobDetail,
+  ResolveJobSend,
+  ResolveProject,
+  Workstation,
+} from "./resolveTypes";
+import type {
   Camera,
+  ClipDetail,
   Clip,
   Health,
   Me,
@@ -15,10 +25,6 @@ import type {
   ProjectCreate,
   ProjectDetail,
   ProjectUpdate,
-  ProxyJob,
-  ProxyJobCreate,
-  ProxyPreset,
-  RenderNode,
   Roll,
   SessionUser,
   ShootDay,
@@ -59,6 +65,12 @@ export const projects = {
   /** The copy plan a manifest would get with these values, and what it still needs. Read-only. */
   previewPlan: (uuid: string, body: PlanPreviewRequest) =>
     post<PlanPreview>(`/projects/${uuid}/copy-rules/preview`, body),
+  resolveProjects: (uuid: string) => get<ResolveProject[]>(`/projects/${uuid}/resolve-projects`),
+};
+
+export const clips = {
+  /** With files and rendered proxies (paths for this workstation). */
+  get: (uuid: string) => get<ClipDetail>(`/clips/${uuid}`),
 };
 
 // Registration, retry and the copy itself go through the copy engine (window.launcher.copyd),
@@ -80,12 +92,21 @@ export const issues = {
   accept: (uuid: string, note: string) => post(`/issues/${uuid}/accept`, { note }),
 };
 
-export const proxies = {
-  presets: (cursor?: string) =>
-    get<Page<ProxyPreset>>("/proxy-presets", { limit: PAGE_LIMIT, cursor }),
-  jobs: (project: string) => get<Page<ProxyJob>>("/proxy-jobs", { project, limit: 100 }),
-  createJob: (body: ProxyJobCreate) => create<ProxyJob>("/proxy-jobs", body),
-  cancelJob: (uuid: string) => post<ProxyJob>(`/proxy-jobs/${uuid}/cancel`),
-  renderNodes: (cursor?: string) =>
-    get<Page<RenderNode>>("/render-nodes", { limit: PAGE_LIMIT, cursor }),
+// Resolve jobs (dev-docs/10, 04 §Resolve jobs). Jobs are sent here and claimed by a Resolve
+// worker (headless wah-resolve-worker on a render node, later the Resolve plugin).
+export const resolve = {
+  presets: () => get<RenderPreset[]>("/render-presets"),
+  recipes: () => get<JobRecipe[]>("/job-recipes"),
+  /** Newest first. `workstation`: jobs targeted at or claimed by it. */
+  jobs: (filter: { project?: string; workstation?: string }, limit = 100) =>
+    get<Page<ResolveJob>>("/resolve-jobs", { ...filter, limit }),
+  job: (uuid: string) => get<ResolveJobDetail>(`/resolve-jobs/${uuid}`),
+  /** One job per shoot day the clips belong to. */
+  send: (body: ResolveJobSend) => create<{ jobs: ResolveJob[] }>("/resolve-jobs", body),
+  cancel: (uuid: string) => post<ResolveJob>(`/resolve-jobs/${uuid}/cancel`),
+};
+
+export const admin = {
+  /** Admins only (403 otherwise): the only place the server says which machines are render nodes. */
+  workstations: () => get<Workstation[]>("/admin/workstations"),
 };

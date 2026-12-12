@@ -1,4 +1,4 @@
-import type { CardFormat, Clip, ClipStatus, ProxyPreset, Roll, RollStatus } from "@/api/types";
+import type { CardFormat, Clip, ClipStatus, Roll, RollStatus } from "@/api/types";
 
 function roll(name: string, day: number, format: CardFormat, status: RollStatus): Roll {
   return {
@@ -28,29 +28,6 @@ export const rolls: Roll[] = [
   roll("B002", 3, "sony_xocn", "registered"),
 ];
 
-export const proxyPresets: ProxyPreset[] = [
-  {
-    uuid: "pp-1",
-    name: "ProRes Proxy 1080",
-    resolve_render_preset: "WAH_ProRes_Proxy_1080",
-    codec: "Apple ProRes Proxy",
-    width: 1920,
-    height: 1080,
-    output_template: "Proxies/{preset}/D{day:02}/{roll}/{clip}",
-    is_default: true,
-  },
-  {
-    uuid: "pp-2",
-    name: "H.264 Review 720",
-    resolve_render_preset: "WAH_H264_720_LUT",
-    codec: "H.264",
-    width: 1280,
-    height: 720,
-    output_template: "Proxies/{preset}/D{day:02}/{roll}/{clip}",
-    is_default: false,
-  },
-];
-
 const STATUS: Record<RollStatus, ClipStatus> = {
   secured: "secured",
   has_issues: "failed",
@@ -77,18 +54,6 @@ function clip(r: Roll, i: number): Clip {
     audio_channels: 4,
     copies: status === "secured" ? 2 : 1,
     bytes: 20e9 + i * 1e9,
-    proxies:
-      status === "secured"
-        ? [
-            {
-              preset: "pp-1",
-              state: "completed",
-              path: `Proxies/${r.name}_C00${i}.mov`,
-              size_bytes: 4e8,
-              linked_in_resolve: true,
-            },
-          ]
-        : [],
   };
 }
 

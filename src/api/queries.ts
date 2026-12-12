@@ -81,6 +81,10 @@ export const useClips = (uuid: string) => {
 export const useClipsLoading = (uuid: string): number | null =>
   useQuery<number | null>({ queryKey: keys.clipsLoading(uuid), queryFn: skipToken }).data ?? null;
 
+/** One clip with its rendered proxies (the list rows don't carry them). */
+export const useClip = (uuid: string) =>
+  useQuery({ queryKey: keys.clip(uuid), queryFn: () => api.clips.get(uuid) });
+
 export const useOffloads = (project: string) =>
   useQuery({
     queryKey: keys.offloads(project),
@@ -113,19 +117,6 @@ export const useOffloadIssues = (uuid: string) =>
 /** Empty when this workstation has no id set (the server needs X-WAH-Workstation). */
 export const useWorkstationMounts = () =>
   useQuery({ queryKey: keys.mounts, queryFn: api.system.mounts, retry: false });
-
-export const usePresets = () =>
-  useQuery({ queryKey: keys.presets, queryFn: () => fetchAll(api.proxies.presets) });
-
-/** The newest 100 jobs: the queue screen shows recent work, not the project's whole history. */
-export const useProxyJobs = (project: string) =>
-  useQuery({
-    queryKey: keys.proxyJobs(project),
-    queryFn: () => api.proxies.jobs(project).then((page) => page.items),
-  });
-
-export const useRenderNodes = () =>
-  useQuery({ queryKey: keys.renderNodes, queryFn: () => fetchAll(api.proxies.renderNodes) });
 
 /** Local to this workstation (main process reads /Volumes); not a server call. */
 export const useVolumes = () =>

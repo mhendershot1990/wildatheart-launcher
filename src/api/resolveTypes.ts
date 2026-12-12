@@ -1,0 +1,141 @@
+// Resolve jobs, render presets, job recipes and render nodes, as wah-server sends them
+// (server/src/wah_server/schemas/resolve_jobs.py, resolve_config.py, resolve_projects.py,
+// admin.py). dev-docs/10-resolve-jobs.md has the design.
+
+import type { Uuid } from "./types";
+
+export type ResolveJobStatus =
+  "queued" | "claimed" | "running" | "completed" | "completed_with_errors" | "failed" | "canceled";
+
+export type JobTargetKind = "workstation" | "any_render_node" | "session";
+export type AudioSources = "all" | "primary";
+export type StepType = "open_project" | "import" | "sync_audio" | "build_timeline" | "render";
+
+/** One recipe step copied into the job when it was sent, with its own status. */
+export interface JobStep {
+  index: number;
+  type: StepType;
+  status: "pending" | "running" | "completed" | "failed" | "skipped";
+  options: Record<string, unknown>;
+  message: string | null;
+}
+
+/** JobOut (GET /resolve-jobs, POST /resolve-jobs → {jobs}). One job per shoot day. */
+export interface ResolveJob {
+  uuid: Uuid;
+  project_uuid: Uuid;
+  project_code: string;
+  shoot_day_uuid: Uuid;
+  day_number: number;
+  session: string;
+  day_date: string | null;
+  recipe_key: string;
+  resolve_project_key: string;
+  target: JobTargetKind;
+  target_workstation_uuid: Uuid | null;
+  target_user_uuid: Uuid | null;
+  status: ResolveJobStatus;
+  current_step: number | null;
+  steps: JobStep[];
+  audio_sources: AudioSources | null;
+  primary_recorder: string | null;
+  priority: number;
+  attempts: number;
+  max_attempts: number;
+  lease_expires_at: string | null;
+  claimed_by_workstation_uuid: Uuid | null;
+  worker_kind: "headless" | "headed" | null;
+  resolve_version: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  error: string | null;
+  created_at: string;
+  /** Items by status (video and matched audio), e.g. {queued: 3, completed: 2}. */
+  item_counts: Partial<Record<JobItemStatus, number>>;
+}
+
+export type JobItemStatus = "queued" | "running" | "completed" | "failed" | "skipped";
+
+/** JobItemOut: one clip in a job (GET /resolve-jobs/{uuid}). */
+export interface ResolveJobItem {
+  uuid: Uuid;
+  clip_uuid: Uuid;
+  clip_name: string;
+  role: "video" | "audio";
+  roll: string;
+  camera: string | null;
+  recorder: string | null;
+  status: JobItemStatus;
+  progress: number | null;
+  /** e.g. no_timecode, no_audio_match. */
+  flags: string[];
+  error: string | null;
+}
+
+/** JobDetail, trimmed to what the launcher shows. */
+export interface ResolveJobDetail extends ResolveJob {
+  items: ResolveJobItem[];
+}
+
+/** JobSend (POST /resolve-jobs). Clips and/or whole rolls; the server splits by shoot day. */
+export interface ResolveJobSend {
+  project: Uuid;
+  recipe: string;
+  clips: Uuid[];
+  rolls: Uuid[];
+  target: { kind: JobTargetKind; workstation?: Uuid; user?: Uuid };
+  resolve_project?: string | null;
+  audio_sources?: AudioSources | null;
+  primary_recorder?: string | null;
+  /** -10 … 10. */
+  priority: number;
+}
+
+/** PresetOut (GET /render-presets). */
+export interface RenderPreset {
+  uuid: Uuid;
+  key: string;
+  label: string;
+  resolve_preset_name: string;
+  asset_type_key: string;
+  path_profile: string;
+  link_as_proxy: boolean;
+  preset_file_name: string | null;
+  preset_file_sha256: string | null;
+  archived_at: string | null;
+  version: number;
+}
+
+/** RecipeOut (GET /job-recipes). Steps as the recipe stores them ({type, …options}). */
+export interface JobRecipe {
+  uuid: Uuid;
+  key: string;
+  label: string;
+  description: string | null;
+  steps: Array<{ type: StepType } & Record<string, unknown>>;
+  archived_at: string | null;
+  version: number;
+}
+
+/** ResolveProjectOut (GET /projects/{uuid}/resolve-projects, main first). */
+export interface ResolveProject {
+  uuid: Uuid;
+  project_uuid: Uuid;
+  key: string;
+  label: string;
+  kind: "local" | "cloud";
+  is_main: boolean;
+  project_name: string;
+  archived_at: string | null;
+}
+
+/** WorkstationOut (GET /admin/workstations, admins only): render nodes have is_render_node. */
+export interface Workstation {
+  uuid: Uuid;
+  hostname: string;
+  display_name: string;
+  is_render_node: boolean;
+  /** Any request this workstation made (launcher or worker), at most once a minute. */
+  last_seen_at: string | null;
+  version: number;
+}

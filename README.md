@@ -1,8 +1,8 @@
 # Wild at Heart Launcher
 
-Electron app that runs on each workstation: pick a project, browse raw media and proxies, offload camera cards (with the bundled `wah-copyd` copy engine), and queue headless Resolve proxy renders. It talks to `wah-server` (see `../dev-docs/`).
+Electron app that runs on each workstation: pick a project, browse raw media and proxies, offload camera cards (with the bundled `wah-copyd` copy engine), and send clips to DaVinci Resolve Studio as Resolve jobs (import, sync, timelines, proxy renders), which a Resolve worker runs. The launcher never encodes media. It talks to `wah-server` (see `../dev-docs/`).
 
-> **Status:** the UI talks to the real server API. Login, sessions, projects, shoot days, cameras and rolls work against `wah-server` today. Screens for clips, offloads and proxy jobs call the endpoints from `dev-docs/04-api.md`; until the server ships them they show "Not available on this server yet". Offloads run through `wah-copyd` (scan → register → plan preview → copy → retry/cancel). Resolve integration is a stub (see [Wiring checklist](#wiring-checklist)).
+> **Status:** the UI talks to the real server API. Login, sessions, projects, shoot days, cameras and rolls work against `wah-server` today. Screens for clips, offloads and Resolve jobs call the endpoints from `dev-docs/04-api.md` (`/resolve-jobs`, `/render-presets`, `/job-recipes`); an endpoint a server doesn't have yet shows "Not available on this server yet". Offloads run through `wah-copyd` (scan → register → plan preview → copy → retry/cancel). Resolve on this Mac is checked by `electron/resolveStatus.ts` (installed + version, running, External scripting, the headless worker); the title bar's Resolve dot opens the checks in Settings → Resolve.
 
 ## How it fits together
 
@@ -16,13 +16,13 @@ renderer (React, sandboxed)          main process (Node)                  wah-se
                                                  ├ electron/volumes.ts      /Volumes listing, eject
                                                  ├ electron/engine/         wah-copyd + updater wiring (copyd:*, updater:*)
                                                  │   └ electron/copyd/      helper process, offload flow, spool sender
-                                                 └ electron/integrations.ts Resolve (stubs)
+                                                 └ electron/resolveStatus.ts Resolve on this Mac (resolve:status, read-only)
 ```
 
 - **All server calls go through the main process.** The server has no CORS (the renderer is a `file://` page), and the session token never reaches the renderer. `net.fetch` uses the macOS trust store, so the Caddy CA installed at workstation setup works with no extra config.
 - Every request carries `Authorization`, `X-WAH-Workstation` and `X-Request-ID`; creating POSTs add `Idempotency-Key`; PATCH sends `If-Match` (dev-docs/04).
 - Errors keep the server's shape (`ApiError` with `code`, `message`, `details`, `request_id`). A 401 anywhere signs the user out; a 404 on a list shows "not available on this server yet".
-- Data loading is [TanStack Query](https://tanstack.com/query). Live events (`offload.updated`, `proxy_job.updated`, …) invalidate the matching queries in `src/api/live.ts`.
+- Data loading is [TanStack Query](https://tanstack.com/query). Live events (`offload.updated`, `resolve_job.*`, `asset.updated`, …) invalidate the matching queries in `src/api/live.ts`.
 - `GET /health` gates the app: `min_client_version` newer than the app shows "Update required".
 
 ## Develop
@@ -116,7 +116,8 @@ What's left once the server phases land. Each item is one place in the code.
 
 | Feature | Where | Needs |
 |---|---|---|
-| Open clip / relink proxies in Resolve | `integrations.ts` `resolve.*` | Resolve scripting API |
+| Open a clip in the editor's Resolve (button disabled, says why) | the Resolve plugin | the plugin's job runner |
+| `session` jobs ("My open Resolve" target, disabled) | `src/screens/transcode/sendGate.ts` | the plugin's job runner |
 | Clip Awareness upload | after offload reaches `reconciling` | `POST /offloads/{uuid}/clip-metadata` |
 | Generated types | replace `src/api/types.ts` | `openapi-typescript` against `/api/v1/openapi.json` |
 
@@ -126,7 +127,8 @@ The launcher needs these from the server beyond what `dev-docs/04-api.md` promis
 
 | Needed | Used by |
 |---|---|
-| `GET /render-nodes` (or workstations readable by non-admins): name, last seen, current job | Transcode jobs → Render nodes |
-| Clip list rows include `copies`, `bytes` and a per-preset `proxies` summary | Raw media, Proxies, New job ("clips without this proxy") |
-| Proxy job list rows include item counts, `progress`, requester / node display names | Transcode jobs |
+| Render nodes readable by non-admins (today only `GET /admin/workstations`) | Transcode jobs → Render nodes, Settings → Resolve "Render node" (unknown for non-admins) |
+| A per-worker "last seen" (`last_seen_at` is any request from that workstation, the launcher included) | Settings → Resolve "Headless worker" (uses the worker process on this Mac and the last job it claimed) |
+| `JobOut` says who sent the job | Cancel (shown to producers/admins only, who may cancel any job) |
+| Clip list rows include `copies`, `bytes` and which presets have proxies (`has_proxy`) | Raw media, Proxies (shows each clip's latest job item from the newest 20 jobs instead) |
 | `PATCH` responses / `GET /me` include `display_name` (today it comes from the login response) | Title bar after restart |

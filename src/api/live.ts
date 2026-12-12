@@ -21,9 +21,10 @@ const AFFECTS: Record<string, (data: Payload) => Keys> = {
   roll: () => [["offloads"], keys.projects],
   clip: (data) => forProject(data, keys.clips),
   project: () => [keys.projects],
-  // A rendered proxy is an asset; the job's progress drives the proxy job list.
-  asset: (data) => [["proxy-jobs"], ...forProject(data, keys.clips)],
-  resolve_job: (data) => [["proxy-jobs"], ...forProject(data, keys.clips)],
+  // A rendered proxy is a project asset: it shows in an open clip's detail (GET /clips/{uuid}).
+  asset: () => [["clip"]],
+  // Job lists, the Proxies screen's job items and this workstation's jobs all sit under here.
+  resolve_job: () => [["resolve-jobs"]],
   system: () => [keys.health],
 };
 

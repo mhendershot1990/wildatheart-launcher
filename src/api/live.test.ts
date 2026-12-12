@@ -7,14 +7,23 @@ function refetched(type: string, data: unknown = { project: "p-1" }): unknown[] 
 }
 
 describe("live events", () => {
-  it("refetches proxy jobs and the project's clips on resolve_job and asset events", () => {
+  it("refetches Resolve jobs on resolve_job events and clip details on asset events", () => {
     for (const type of ["resolve_job.queued", "resolve_job.progress", "resolve_job.completed"]) {
-      expect(refetched(type)).toEqual([["proxy-jobs"], keys.clips("p-1")]);
+      expect(refetched(type)).toEqual([["resolve-jobs"]]);
     }
-    expect(refetched("asset.updated", { project: "p-1", status: "written" })).toEqual([
-      ["proxy-jobs"],
-      keys.clips("p-1"),
-    ]);
+    expect(refetched("asset.updated", { project: "p-1", status: "written" })).toEqual([["clip"]]);
+  });
+
+  it("covers every Resolve job query with the resolve_job prefix", () => {
+    const [prefix] = refetched("resolve_job.progress") as unknown[][];
+    for (const key of [
+      keys.resolveJobs("p-1"),
+      keys.resolveJobItems("p-1"),
+      keys.stationJobs("w"),
+    ]) {
+      expect(key.slice(0, prefix.length)).toEqual(prefix);
+    }
+    expect(keys.clip("c-1").slice(0, 1)).toEqual((refetched("asset.updated") as unknown[][])[0]);
   });
 
   it("refetches offloads and projects on offload, roll and issue events", () => {

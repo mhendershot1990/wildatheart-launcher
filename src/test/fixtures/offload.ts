@@ -1,12 +1,5 @@
 import type { MountedVolume } from "../../../shared/bridge";
-import type {
-  Offload,
-  OffloadIssue,
-  PlanLine,
-  ProxyJob,
-  RenderNode,
-  WorkstationMount,
-} from "@/api/types";
+import type { Offload, OffloadIssue, PlanLine, WorkstationMount } from "@/api/types";
 import type { CommitOut, JobDetail, ScanSummary } from "../../../shared/copyd";
 
 export const volumes: MountedVolume[] = [
@@ -202,48 +195,6 @@ export const commit: CommitOut = {
   files_by_plan_state: { planned: 8, not_planned: 2 },
   plan_pages: 1,
 };
-
-export const proxyJobs: ProxyJob[] = [
-  {
-    uuid: "j-7",
-    preset_uuid: "pp-1",
-    status: "rendering",
-    priority: 10,
-    requested_by: "Mara Ellis",
-    claimed_by: "RENDER-02",
-    created_at: "2026-12-07T18:55:00Z",
-    items: { total: 48, completed: 31, failed: 0, skipped: 0 },
-    progress: 0.66,
-    error: null,
-  },
-  {
-    uuid: "j-6",
-    preset_uuid: "pp-2",
-    status: "queued",
-    priority: 5,
-    requested_by: "Lee Chen",
-    claimed_by: null,
-    created_at: "2026-12-07T18:58:00Z",
-    items: { total: 120, completed: 0, failed: 0, skipped: 0 },
-    progress: 0,
-    error: null,
-  },
-];
-
-export const renderNodes: RenderNode[] = [
-  {
-    uuid: "w-1",
-    display_name: "RENDER-01",
-    last_seen_at: "2026-12-07T19:00:00Z",
-    current_job: null,
-  },
-  {
-    uuid: "w-2",
-    display_name: "RENDER-02",
-    last_seen_at: "2026-12-07T19:00:00Z",
-    current_job: "j-7",
-  },
-];
 
 /** GET /offloads/o-9/plan: the committed plan behind `commit` (8 to copy, 2 skipped). */
 export const planLines: PlanLine[] = [

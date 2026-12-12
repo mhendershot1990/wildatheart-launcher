@@ -8,13 +8,11 @@ import { clips } from "@/test/fixtures/media";
 
 afterEach(cleanup);
 
-// The server's clip list rows have no `bytes`, `copies` or `proxies` (only GET /clips/{uuid}
-// has files and proxies). A real offload of 188 clips blanked the window on these screens.
+// The server's clip list rows have no `bytes` or `copies` (only GET /clips/{uuid} has files). A real offload of 188 clips blanked the window on these screens.
 const serverRows = clips.map((clip) => {
   const row = { ...clip };
   delete row.bytes;
   delete row.copies;
-  delete row.proxies;
   return row;
 });
 
