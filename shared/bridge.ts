@@ -48,7 +48,6 @@ export interface LauncherSettings {
   /** Workstation uuid from the server admin UI; sent as X-WAH-Workstation. */
   workstationId: string;
   nasMountPath: string;
-  shuttleTemplate: string;
   resolveAppPath: string;
   showInMenuBar: boolean;
   notifications: boolean;

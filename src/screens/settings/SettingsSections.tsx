@@ -74,18 +74,13 @@ export function PathSettings() {
   return (
     <Section
       title="Storage paths"
-      body="How this machine reaches the NAS and where shuttle copies go."
+      body="How this machine reaches the NAS. Shuttle drives mirror the project folder under <drive>/<project code>, using the same paths as the NAS."
     >
       <SettingInput
         name="nasMountPath"
         label="NAS mount"
         hint="Project root paths are resolved under this mount."
         folder
-      />
-      <SettingInput
-        name="shuttleTemplate"
-        label="Shuttle folder template"
-        hint="Tokens: {project_code} {day:02} {camera} {roll}"
       />
     </Section>
   );
