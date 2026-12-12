@@ -63,10 +63,7 @@ const launcher: LauncherBridge = {
     relaunch: () => invoke("updater:relaunch"),
     onStatus: (cb) => subscribe<UpdaterStatus>("updater:status", cb),
   },
-  resolve: {
-    openClip: (path) => invoke("resolve:open-clip", path),
-    relinkProxies: (projectUuid) => invoke("resolve:relink-proxies", projectUuid),
-  },
+  resolve: { status: () => invoke("resolve:status") },
 };
 
 contextBridge.exposeInMainWorld("launcher", launcher);

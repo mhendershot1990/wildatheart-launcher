@@ -1,10 +1,12 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useSearchParams } from "react-router";
 import { bridge } from "@/api/client";
 import { PageHeader } from "@/components/ui/Panel";
 import { Tabs } from "@/components/ui/Tabs";
 import { Section, SettingToggle } from "./fields";
-import { AccountSettings, PathSettings, ResolveSettings, ServerSettings } from "./SettingsSections";
+import { AccountSettings, PathSettings, ServerSettings } from "./SettingsSections";
+import { ResolveSettings } from "./ResolveSettings";
 import { CopyEngineSettings } from "./CopyEngineSettings";
 
 type Tab = "server" | "account" | "paths" | "copy" | "resolve" | "general";
@@ -49,7 +51,10 @@ const PANES: Record<Tab, () => ReactNode> = {
 };
 
 export function Settings() {
-  const [tab, setTab] = useState<Tab>("server");
+  // The tab lives in the URL, so the title bar's Resolve dot can open Settings → Resolve.
+  const [params, setParams] = useSearchParams();
+  const tab = TABS.find((t) => t.id === params.get("tab"))?.id ?? "server";
+  const setTab = (next: Tab) => setParams({ tab: next }, { replace: true });
   const Pane = PANES[tab];
   return (
     <div className="flex min-h-0 flex-1 flex-col">

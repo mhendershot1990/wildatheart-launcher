@@ -1,20 +1,17 @@
 import { useState } from "react";
 import { useChangePassword } from "@/api/mutations";
-import { usePresets } from "@/api/queries";
 import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Field";
 import { Modal } from "@/components/ui/Modal";
-import { QueryState } from "@/components/ui/QueryState";
-import { Table, Td, Th, Tr } from "@/components/ui/Table";
 import { useSession } from "@/state/session";
 import { ConnectionFields } from "../login/ConnectionFields";
-import { Section, SettingInput, SettingToggle } from "./fields";
+import { Section, SettingInput } from "./fields";
 
 export function ServerSettings() {
   return (
     <Section
       title="Pipeline server"
-      body="Where this workstation sends offloads, issues and proxy requests. Changes apply immediately."
+      body="Where this workstation sends offloads, issues and Resolve jobs. Changes apply immediately."
     >
       <ConnectionFields />
     </Section>
@@ -91,58 +88,5 @@ export function PathSettings() {
         hint="Tokens: {project_code} {day:02} {camera} {roll}"
       />
     </Section>
-  );
-}
-
-function PresetTable() {
-  const presets = usePresets();
-  return (
-    <QueryState query={presets}>
-      {(rows) => (
-        <div className="rounded-md border border-line">
-          <Table>
-            <thead>
-              <tr>
-                <Th>Name</Th>
-                <Th>Codec</Th>
-                <Th>Size</Th>
-                <Th>Resolve preset</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((p) => (
-                <Tr key={p.uuid}>
-                  <Td>
-                    {p.name}
-                    {p.is_default && (
-                      <span className="ml-1.5 text-[10px] text-accent">default</span>
-                    )}
-                  </Td>
-                  <Td className="text-muted">{p.codec}</Td>
-                  <Td className="tabular-nums text-muted">
-                    {p.width}×{p.height}
-                  </Td>
-                  <Td className="font-mono text-[11px] text-muted">{p.resolve_render_preset}</Td>
-                </Tr>
-              ))}
-            </tbody>
-          </Table>
-        </div>
-      )}
-    </QueryState>
-  );
-}
-
-export function ResolveSettings() {
-  return (
-    <>
-      <Section title="DaVinci Resolve" body="Used for headless proxy renders on this machine.">
-        <SettingInput name="resolveAppPath" label="Resolve Studio" />
-        <SettingToggle name="useAsRenderNode" label="Use this workstation as a render node" />
-      </Section>
-      <Section title="Proxy presets" body="Managed by admins on the server. Read-only here.">
-        <PresetTable />
-      </Section>
-    </>
   );
 }

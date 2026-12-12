@@ -6,8 +6,8 @@ import { apiRequest } from "./http";
 import { clearAgentKey } from "./copyd/agentKey";
 import { clearSession } from "./credentials";
 import { afterLogin, onServerChanged, registerEngineIpc } from "./engine";
-import { resolve } from "./integrations";
 import { onServerUrlChange } from "./serverUrl";
+import { resolveStatus } from "./resolveStatus";
 import { readSettings, updateSettings } from "./settings";
 import { ejectVolume, listVolumes } from "./volumes";
 
@@ -60,8 +60,7 @@ function registerLocal(): void {
 }
 
 function registerIntegrations(): void {
-  handle("resolve:open-clip", resolve.openClip);
-  handle("resolve:relink-proxies", resolve.relinkProxies);
+  handle("resolve:status", () => resolveStatus());
   registerEngineIpc();
 }
 

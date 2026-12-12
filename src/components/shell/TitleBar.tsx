@@ -1,6 +1,7 @@
 import { LogOut } from "lucide-react";
 import type { EventStreamState } from "../../../shared/bridge";
 import { useHealth, useSettings } from "@/api/queries";
+import { ResolveIndicator } from "@/components/resolve/ResolveIndicator";
 import { Dot } from "@/components/ui/StatusPill";
 import type { Tone } from "@/lib/status";
 import { useSession } from "@/state/session";
@@ -42,6 +43,7 @@ export function TitleBar({ live }: { live: EventStreamState }) {
         <ProjectSwitcher />
       </div>
       <div className="no-drag ml-auto flex items-center gap-4 text-xs text-muted">
+        <ResolveIndicator />
         <ServerStatus live={live} />
         {info && (
           <span className="flex items-center gap-2">
