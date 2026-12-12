@@ -59,10 +59,19 @@ export interface OffloadDestinationRequest {
   volume_path?: string;
 }
 
+/** `rules`: sorted by the project's copy rules; `as_is`: the source's own folder structure. */
+export type OffloadLayout = "rules" | "as_is";
+
 /** POST /offloads body minus file_count/bytes, which come from the scan. */
 export interface OffloadRegistration {
   project: string;
-  roll_name: string;
+  /** Required for `rules`; `as_is` without one gets a name the server derives. */
+  roll_name?: string;
+  layout?: OffloadLayout;
+  /** as_is only: a folder under the project root (default: the root itself). */
+  as_is_folder?: string;
+  /** Card-relative files or folders to register but not copy (max 10,000). */
+  exclude?: string[];
   camera_uuid?: string;
   shoot_day_uuid?: string;
   source_root: string;
@@ -97,7 +106,21 @@ export interface RegisteredOffload {
   source_root: string;
   copy_job_id: string | null;
   destinations: RegisteredDestination[];
+  layout?: OffloadLayout;
+  as_is_folder?: string | null;
+  exclude?: string[];
+  camera_uuid?: string | null;
+  shoot_day_uuid?: string | null;
   [key: string]: unknown;
+}
+
+/** One file line of a scan's manifest, as the wizard lists it. */
+export interface ManifestFile {
+  path: string;
+  size: number;
+  kind?: string;
+  /** wah-copyd's clip hint (RED clips, image sequences); the server groups clips itself. */
+  clip?: string;
 }
 
 /** POST /offloads/{uuid}/manifest/commit: the plan preview shown before starting. */

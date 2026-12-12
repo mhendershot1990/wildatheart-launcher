@@ -1,28 +1,30 @@
 import { useState } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PlanLine } from "@/api/types";
-import { planLines } from "@/test/fixtures/offload";
+import { manifestFiles } from "@/test/fixtures/preview";
+import type { ManifestFile } from "../../../shared/copyd";
 import { PlanList } from "./PlanList";
-import { planItems } from "./planItems";
+import { excludePaths, planItems } from "./planItems";
 
 afterEach(cleanup);
 
-function Harness({ lines, spy }: { lines: PlanLine[]; spy: (s: Set<string>) => void }) {
+function Harness({ files, spy }: { files: ManifestFile[]; spy: (s: Set<string>) => void }) {
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
   const change = (next: Set<string>) => {
     spy(next);
     setExcluded(next);
   };
-  return <PlanList items={planItems(lines)} excluded={excluded} onExcludedChange={change} />;
+  return <PlanList items={planItems(files)} excluded={excluded} onExcludedChange={change} />;
 }
 
-const R3D = (i: number) => `A003/A003_C00${i}_1201XQ.RDC/A003_C00${i}_1201XQ_001.R3D`;
+const clip = (i: number) => `A003/A003_C00${i}_1201XQ.RDC/A003_C00${i}_1201XQ`;
+const unclipped = manifestFiles.map((f) => ({ path: f.path, size: f.size, kind: f.kind }));
+const R3D = (i: number) => `${clip(i)}_001.R3D`;
 
 describe("PlanList", () => {
-  it("selects by file when the plan doesn't group clips, reporting exclusions", () => {
+  it("selects by file without clips, with shift-click ranges, all/none and filters", () => {
     const spy = vi.fn();
-    render(<Harness lines={planLines} spy={spy} />);
+    render(<Harness files={unclipped} spy={spy} />);
     expect(screen.getByText("10 to copy")).toBeTruthy();
     fireEvent.click(screen.getByText(R3D(1)));
     expect([...spy.mock.lastCall![0]]).toEqual([R3D(1)]);
@@ -34,29 +36,37 @@ describe("PlanList", () => {
     fireEvent.click(screen.getByRole("button", { name: "None" }));
     expect(screen.getByText("3 to copy")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
-    fireEvent.change(screen.getByRole("combobox", { name: "All actions" }), {
-      target: { value: "skip" },
+    fireEvent.change(screen.getByRole("combobox", { name: "All folders" }), {
+      target: { value: "(top level)" },
     });
-    expect(screen.getByText("Showing 2 of 10")).toBeTruthy();
+    expect(screen.getByText("Showing 1 of 10")).toBeTruthy();
   });
 
-  it("groups files into one row per clip when the plan names clips", () => {
+  it("groups a clip's files into one row", () => {
     const spy = vi.fn();
-    const lines = planLines.map((l) => ({
-      ...l,
-      clip: l.action === "copy" ? l.path.split("/")[1].replace(".RDC", "") : null,
-    }));
-    render(<Harness lines={lines} spy={spy} />);
+    render(<Harness files={manifestFiles} spy={spy} />);
     expect(screen.getByText("6 to copy")).toBeTruthy();
-    fireEvent.click(screen.getByText("A003_C002_1201XQ"));
-    expect([...spy.mock.lastCall![0]]).toEqual(["A003_C002_1201XQ"]);
+    fireEvent.click(screen.getByText(clip(2)));
+    expect([...spy.mock.lastCall![0]]).toEqual([clip(2)]);
     fireEvent.change(screen.getByPlaceholderText(/^Filter/), { target: { value: "*_001.rmd" } });
     expect(screen.getByText("Showing 4 of 6")).toBeTruthy();
   });
 
   it("is read-only without onExcludedChange", () => {
-    render(<PlanList items={planItems(planLines)} excluded={new Set()} />);
+    render(<PlanList items={planItems(manifestFiles)} excluded={new Set()} />);
     expect(screen.queryByRole("checkbox")).toBeNull();
-    expect(screen.getByText("Showing 10 of 10")).toBeTruthy();
+    expect(screen.getByText("Showing 6 of 6")).toBeTruthy();
+  });
+});
+
+describe("excludePaths", () => {
+  const items = planItems(manifestFiles);
+  it("sends a fully deselected folder as the folder, else the files", () => {
+    expect(excludePaths(items, new Set([clip(1)]))).toEqual(["A003/A003_C001_1201XQ.RDC"]);
+    const all = new Set(items.filter((i) => i.clip).map((i) => i.key));
+    expect(excludePaths(items, all)).toEqual(["A003"]);
+    expect(excludePaths(items, new Set(["System/index.db"]))).toEqual(["System"]);
+    expect(excludePaths(items, new Set(["._DS_Store"]))).toEqual(["._DS_Store"]);
+    expect(excludePaths(items, new Set())).toEqual([]);
   });
 });

@@ -6,14 +6,19 @@ import {
   buildRegistration,
   defaultRollName,
   destinationChoices,
-  formProblem,
+  destinationProblem,
+  folderProblem,
+  planValues,
+  rollProblem,
   sourceFromFolder,
-  type RollForm,
+  type WizardForm,
 } from "./registration";
 
 const project = projects[0];
 const source = { name: "A003", path: "/Volumes/A003", format: "red" };
-const form = (f: Partial<RollForm> = {}): RollForm => ({
+const form = (f: Partial<WizardForm> = {}): WizardForm => ({
+  layout: "rules",
+  asIsFolder: "",
   roll: "A003",
   camera: null,
   day: null,
@@ -63,17 +68,19 @@ describe("destinationChoices", () => {
 });
 
 describe("buildRegistration", () => {
-  it("builds the POST /offloads body from the chosen destinations", () => {
-    const choices = destinationChoices({ project, source, mounts, volumes, folders: [] });
-    const reg = buildRegistration(
-      project,
-      source,
-      form({ roll: " A003 ", camera: "c-a", destinations: ["nas", "/Volumes/SHUTTLE_07"] }),
-      choices,
-      false,
+  const choices = destinationChoices({ project, source, mounts, volumes, folders: [] });
+  const build = (f: Partial<WizardForm>, exclude: string[] = []) =>
+    buildRegistration({ project, source, form: form(f), choices, reoffload: false, exclude });
+
+  it("builds a camera card's POST /offloads body from the chosen destinations", () => {
+    const reg = build(
+      { roll: " A003 ", camera: "c-a", destinations: ["nas", "/Volumes/SHUTTLE_07"] },
+      ["A003/clip1"],
     );
     expect(reg).toEqual({
       project: project.uuid,
+      layout: "rules",
+      exclude: ["A003/clip1"],
       roll_name: "A003",
       camera_uuid: "c-a",
       source_root: "/Volumes/A003",
@@ -85,13 +92,45 @@ describe("buildRegistration", () => {
       reoffload: false,
     });
   });
+
+  it("leaves the roll, camera and day to the server for as-is", () => {
+    const reg = build({
+      layout: "as_is",
+      asIsFolder: "/Graded//Day 1/",
+      camera: "c-a",
+      destinations: ["nas"],
+    });
+    expect(reg).toMatchObject({ layout: "as_is", as_is_folder: "Graded/Day 1" });
+    expect(reg).not.toHaveProperty("roll_name");
+    expect(reg).not.toHaveProperty("camera_uuid");
+    expect(reg).not.toHaveProperty("reoffload");
+    expect(build({ layout: "as_is" })).not.toHaveProperty("as_is_folder");
+  });
+
+  it("previews with the same values, leaving out an invalid roll name", () => {
+    expect(planValues(form({ roll: "-bad", day: "sd-1" }), [])).toEqual({
+      layout: "rules",
+      roll_name: undefined,
+      camera_uuid: null,
+      shoot_day_uuid: "sd-1",
+      exclude: [],
+    });
+    expect(planValues(form({ layout: "as_is" }), ["x"])).toEqual({
+      layout: "as_is",
+      as_is_folder: null,
+      exclude: ["x"],
+    });
+  });
 });
 
 describe("form checks", () => {
-  it("needs a valid roll name and a destination", () => {
-    expect(formProblem(form({ roll: "-bad" }))).toMatch(/Roll names/);
-    expect(formProblem(form())).toBe("Choose at least one destination.");
-    expect(formProblem(form({ destinations: ["nas"] }))).toBeNull();
+  it("needs a valid roll name (camera card only), a usable folder and a destination", () => {
+    expect(rollProblem(form({ roll: "-bad" }))).toMatch(/Roll names/);
+    expect(rollProblem(form({ roll: "-bad", layout: "as_is" }))).toBeNull();
+    expect(folderProblem("a/../b")).toMatch(/'\.\.'/);
+    expect(folderProblem("Graded/Day 1")).toBeNull();
+    expect(destinationProblem(form())).toBe("Choose at least one destination.");
+    expect(destinationProblem(form({ destinations: ["nas"] }))).toBeNull();
   });
 
   it("guesses a server-valid roll name from a folder", () => {

@@ -7,7 +7,9 @@ import type {
   CopydStatus,
   CopyOptions,
   JobDetail,
+  ManifestFile,
   OffloadRegistration,
+  RegisteredOffload,
   RetriedOffload,
   ScanSummary,
   StartedOffload,
@@ -132,11 +134,24 @@ export interface LauncherBridge {
     status(): Promise<CopydStatus>;
     /** Walk a card or folder (file-system info only); the manifest stays in the main process. */
     scan(mountPath: string): Promise<ScanSummary>;
+    /** The scan's files (card-relative path, size, kind, clip hint), for the wizard's list. */
+    manifest(scanId: string): Promise<ManifestFile[]>;
     /**
-     * POST /offloads + manifest pages + commit for a kept scan: returns the plan preview.
-     * `source_root` and the counts come from the scan, not from `reg`.
+     * POST /offloads + manifest pages without the commit, so a big card can be previewed with
+     * `{offload}` and changed with PATCH. Once per scan (a second call returns the same offload).
+     */
+    stage(reg: OffloadRegistration, scanId: string): Promise<RegisteredOffload>;
+    /**
+     * Commits the scan's offload (staging it first if needed; a staged one is PATCHed to `reg`):
+     * returns the plan summary. `source_root` and the counts come from the scan, not from `reg`.
+     * A refused commit keeps the offload staged, so the next call only PATCHes.
      */
     register(reg: OffloadRegistration, scanId: string): Promise<CommitOut>;
+    /**
+     * Cancel the scan's staged offload (if any) and forget the scan; with `keepScan` the scan
+     * stays, so it can be staged again (e.g. with other destinations).
+     */
+    discard(scanId: string, keepScan?: boolean): Promise<void>;
     /** Fetch the plan and start copying a registered offload (only the copy settings in options). */
     start(offloadUuid: string, options?: CopyOptions): Promise<StartedOffload>;
     retry(offloadUuid: string, jobId: string, destinationLabel?: string): Promise<RetriedOffload>;

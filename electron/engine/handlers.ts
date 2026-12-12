@@ -1,8 +1,9 @@
 import type { OffloadRegistration, SwapDecision, UpdaterStatus } from "../../shared/copyd";
+import { readManifestFiles } from "../copyd/ndjson";
 import type { CopydService } from "../copyd/service";
 import type { CommitOut, JobDetail, OffloadOut } from "../copyd/types";
 import type { EngineHolder } from "./holder";
-import { OffloadSessions } from "./sessions";
+import { OffloadSessions, type KeptScan } from "./sessions";
 
 // The `copyd:*` and `updater:*` IPC handlers (copyd/WIRING.md), as a plain table so they can be
 // tested without Electron. electron/engine/index.ts registers them with ipcMain.
@@ -58,6 +59,16 @@ async function commitFor(deps: HandlerDeps, sessions: OffloadSessions, uuid: str
   return commit;
 }
 
+/**
+ * Commits the scan's offload: a staged one is first changed to match `reg` (PATCH); otherwise
+ * it is staged now, and kept staged if the commit is refused, so trying again only PATCHes.
+ */
+async function commitScan(svc: CopydService, kept: KeptScan, reg: OffloadRegistration) {
+  if (kept.staged) return svc.offloads.commitStaged(kept.staged, reg, kept.scan);
+  kept.staged = await svc.offloads.stage(reg, kept.scan);
+  return svc.offloads.commit(kept.staged, kept.scan);
+}
+
 /** Rejects job ids that aren't this offload's jobs in this workstation's helper. */
 async function checkJobs(svc: CopydService, offloadUuid: string, jobIds: unknown[]) {
   for (const jobId of jobIds) {
@@ -76,11 +87,28 @@ function offloadHandlers(deps: HandlerDeps, sessions: OffloadSessions): Record<s
       const source = requireString(mountPath, "A source folder");
       return sessions.keepScan(source, await (await svc()).offloads.scan(source));
     },
+    "copyd:manifest": async (scanId: string) =>
+      readManifestFiles(sessions.scan(scanId).scan.manifestPath),
+    "copyd:stage": async (reg: OffloadRegistration, scanId: string) => {
+      const kept = sessions.scan(scanId);
+      if (kept.staged) return kept.staged.offload;
+      const body = { ...reg, source_root: kept.source };
+      kept.staged = await (await svc()).offloads.stage(body, kept.scan);
+      return kept.staged.offload;
+    },
     "copyd:register": async (reg: OffloadRegistration, scanId: string) => {
-      const { scan, source } = sessions.takeScan(scanId);
-      const commit = await (await svc()).offloads.register({ ...reg, source_root: source }, scan);
+      const kept = sessions.scan(scanId);
+      const commit = await commitScan(await svc(), kept, { ...reg, source_root: kept.source });
+      sessions.dropScan(scanId);
       sessions.keepCommit(commit);
       return commit;
+    },
+    "copyd:discard": async (scanId: string, keepScan?: boolean) => {
+      const kept = keepScan === true ? sessions.scan(scanId) : sessions.dropScan(scanId);
+      const staged = kept?.staged;
+      if (!kept || !staged) return;
+      kept.staged = undefined;
+      await (await svc()).offloads.cancel(staged.offload.uuid);
     },
     "copyd:start": async (offloadUuid: string, options?: unknown) => {
       const uuid = requireString(offloadUuid, "The offload");

@@ -1,4 +1,4 @@
-import type { Project, Uuid, WorkstationMount } from "@/api/types";
+import type { OffloadLayout, Project, Uuid, WorkstationMount } from "@/api/types";
 import type { MountedVolume } from "../../../shared/bridge";
 import type { OffloadRegistration } from "../../../shared/copyd";
 
@@ -23,7 +23,12 @@ export interface DestinationChoice {
   freeBytes?: number;
 }
 
-export interface RollForm {
+/** Everything the wizard asks for. Values a layout doesn't use are kept but never sent. */
+export interface WizardForm {
+  layout: OffloadLayout;
+  /** as_is: folder under the project root, "" for the root itself. */
+  asIsFolder: string;
+  /** rules: the roll name (as_is: the server derives one). */
   roll: string;
   camera: Uuid | null;
   day: Uuid | null;
@@ -105,17 +110,57 @@ export function destinationChoices(input: ChoiceInput): DestinationChoice[] {
   return choices;
 }
 
-export function buildRegistration(
-  project: Project,
-  source: OffloadSource,
-  form: RollForm,
-  choices: DestinationChoice[],
-  reoffload: boolean,
-): OffloadRegistration {
+/** "a//b/" → "a/b"; null for the project root itself. */
+export function normalFolder(folder: string): string | null {
+  const parts = folder
+    .split("/")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  return parts.length > 0 ? parts.join("/") : null;
+}
+
+/** Why the as-is folder isn't usable (server: RelativePath), or null. */
+export function folderProblem(folder: string): string | null {
+  const parts = folder
+    .split("/")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.some((p) => p === ".." || p === ".")) return "The folder can't use '.' or '..'.";
+  if (parts.join("/").length > 500) return "That folder name is too long.";
+  return null;
+}
+
+export const MAX_EXCLUDED = 10_000;
+
+interface RegistrationInput {
+  project: Project;
+  source: OffloadSource;
+  form: WizardForm;
+  choices: DestinationChoice[];
+  reoffload: boolean;
+  exclude: string[];
+}
+
+/** The values that decide the plan: what the preview and the registration both send. */
+export function planValues(form: WizardForm, exclude: string[]) {
+  if (form.layout === "as_is") {
+    return { layout: form.layout, as_is_folder: normalFolder(form.asIsFolder), exclude };
+  }
+  const roll = form.roll.trim();
+  return {
+    layout: form.layout,
+    roll_name: ROLL_NAME.test(roll) ? roll : undefined,
+    camera_uuid: form.camera,
+    shoot_day_uuid: form.day,
+    exclude,
+  };
+}
+
+export function buildRegistration(input: RegistrationInput): OffloadRegistration {
+  const { project, source, form, choices } = input;
   const chosen = choices.filter((c) => form.destinations.includes(c.key));
   const reg: OffloadRegistration = {
     project: project.uuid,
-    roll_name: form.roll.trim(),
     source_root: source.path,
     volume_name: source.name,
     destinations: chosen.map((c) =>
@@ -123,18 +168,29 @@ export function buildRegistration(
         ? { label: c.label, kind: "nas" }
         : { label: c.label, kind: "shuttle", volume_path: c.volumePath },
     ),
-    reoffload,
+    layout: form.layout,
+    exclude: input.exclude,
   };
+  if (form.layout === "as_is") {
+    const folder = normalFolder(form.asIsFolder);
+    if (folder) reg.as_is_folder = folder;
+    return reg;
+  }
+  reg.roll_name = form.roll.trim();
+  reg.reoffload = input.reoffload;
   if (form.camera) reg.camera_uuid = form.camera;
   if (form.day) reg.shoot_day_uuid = form.day;
   return reg;
 }
 
-/** Why the form can't be registered yet, or null when it can. */
-export function formProblem(form: RollForm): string | null {
-  if (!ROLL_NAME.test(form.roll.trim())) {
-    return "Roll names use letters, digits, '_', '.' and '-' (up to 64, starting with a letter or digit).";
-  }
+/** Why the roll name can't be used (rules), or null. */
+export function rollProblem(form: WizardForm): string | null {
+  if (form.layout === "as_is" || ROLL_NAME.test(form.roll.trim())) return null;
+  return "Roll names use letters, digits, '_', '.' and '-' (up to 64, starting with a letter or digit).";
+}
+
+/** Why the destinations can't be used yet, or null. */
+export function destinationProblem(form: WizardForm): string | null {
   if (form.destinations.length === 0) return "Choose at least one destination.";
   if (form.destinations.length > 8) return "At most 8 destinations.";
   return null;

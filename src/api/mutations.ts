@@ -81,6 +81,15 @@ export const useCreateCamera = (project: string) =>
     keys.cameras(project),
   ]);
 
+/** PATCH /projects/{uuid} `fields` (producers and admins), then re-check any plan preview. */
+export const useSetProjectFields = (project: string) =>
+  useAction(
+    ({ fields, version }: { fields: Record<string, string>; version: number }) =>
+      api.projects.update(project, { fields }, version),
+    "Project updated",
+    [keys.project(project), keys.planPreview],
+  );
+
 export const useCancelProxyJob = (project: string) =>
   useAction((uuid: string) => api.proxies.cancelJob(uuid), "Job canceled", [
     keys.proxyJobs(project),

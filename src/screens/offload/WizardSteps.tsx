@@ -1,12 +1,10 @@
 import { Check, FolderPlus } from "lucide-react";
 import { bridge } from "@/api/client";
-import type { Camera, Project, ShootDay } from "@/api/types";
+import type { Project } from "@/api/types";
 import { Button } from "@/components/ui/Button";
-import { Field, Input, Select } from "@/components/ui/Field";
 import { cx } from "@/lib/cx";
 import { formatBytes } from "@/lib/format";
-import { AddCamera, AddShootDay } from "./QuickAdd";
-import type { DestinationChoice, RollForm } from "./registration";
+import type { DestinationChoice, WizardForm } from "./registration";
 
 export function StepBar({ steps, current }: { steps: string[]; current: number }) {
   return (
@@ -33,79 +31,15 @@ export function StepBar({ steps, current }: { steps: string[]; current: number }
   );
 }
 
-interface RollStepProps {
-  form: RollForm;
-  set: (f: Partial<RollForm>) => void;
-  cameras: Camera[];
-  days: ShootDay[];
-  /** The roll is already in the project: "secured" when it has a completed offload. */
-  existing: "exists" | "secured" | null;
-  project: string;
-}
-
-export function RollStep({ form, set, cameras, days, existing, project }: RollStepProps) {
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-3 gap-4">
-        <Field label="Roll name" hint="Usually the card label">
-          <Input
-            className="font-mono"
-            value={form.roll}
-            onChange={(e) => set({ roll: e.target.value })}
-          />
-        </Field>
-        <div className="flex flex-col gap-1.5">
-          <Field label="Camera">
-            <Select
-              value={form.camera ?? ""}
-              onChange={(e) => set({ camera: e.target.value || null })}
-            >
-              <option value="">Unassigned</option>
-              {cameras.map((c) => (
-                <option key={c.uuid} value={c.uuid}>
-                  {c.label} {c.model ? `— ${c.model}` : ""}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <AddCamera project={project} onAdded={(camera) => set({ camera })} />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Field label="Shoot day">
-            <Select value={form.day ?? ""} onChange={(e) => set({ day: e.target.value || null })}>
-              <option value="">Unassigned</option>
-              {days.map((d) => (
-                <option key={d.uuid} value={d.uuid}>
-                  Day {d.day_number} {d.date ? `· ${d.date}` : ""}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <AddShootDay project={project} days={days} onAdded={(day) => set({ day })} />
-        </div>
-      </div>
-      <p className="text-[11px] text-faint">
-        Destination paths usually use the camera and shoot day; the server says so when registering
-        if one is missing.
-      </p>
-      {existing && (
-        <p className="rounded-md bg-warn/10 px-2.5 py-1.5 text-[11px] text-warn">
-          {existing === "secured"
-            ? `Roll ${form.roll} is already secured. Continuing registers a re-offload.`
-            : `Roll ${form.roll} already exists in this project; this adds another offload to it.`}
-        </p>
-      )}
-    </div>
-  );
-}
-
 interface DestinationsProps {
-  form: RollForm;
-  set: (f: Partial<RollForm>) => void;
+  form: WizardForm;
+  set: (f: Partial<WizardForm>) => void;
   project: Project;
   choices: DestinationChoice[];
   /** Why the NAS isn't offered, when it isn't. */
   nasHint: string | null;
+  /** Big sources: the file list is registered when leaving this step, before the plan. */
+  registersNext: boolean;
 }
 
 function ChoiceRow({
@@ -134,7 +68,8 @@ function ChoiceRow({
   );
 }
 
-export function DestinationsStep({ form, set, project, choices, nasHint }: DestinationsProps) {
+export function DestinationsStep(props: DestinationsProps) {
+  const { form, set, project, choices, nasHint } = props;
   const toggle = (key: string) =>
     set({
       destinations: form.destinations.includes(key)
@@ -180,6 +115,12 @@ export function DestinationsStep({ form, set, project, choices, nasHint }: Desti
         This project needs {project.required_copies} verified copies before the card is safe to
         format. The server returns the final destination paths when the offload is registered.
       </p>
+      {props.registersNext && (
+        <p className="text-[11px] text-faint">
+          This source has too many files to preview directly, so its file list is registered with
+          the server first (nothing is copied yet); then you review the plan.
+        </p>
+      )}
     </div>
   );
 }

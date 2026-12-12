@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { ScanSummary } from "../../shared/copyd";
+import type { StagedOffload } from "../copyd/register";
 import type { CommitOut, ScanResult } from "../copyd/types";
 
 // What the main process remembers between the wizard's steps, so the renderer only ever hands
@@ -8,10 +9,12 @@ import type { CommitOut, ScanResult } from "../copyd/types";
 
 const MAX_SCANS = 20;
 
-interface KeptScan {
+export interface KeptScan {
   scan: ScanResult;
   /** The folder that was scanned: becomes the offload's source_root. */
   source: string;
+  /** The registering offload made from this scan, once there is one (until it's committed). */
+  staged?: StagedOffload;
 }
 
 export class OffloadSessions {
@@ -30,11 +33,18 @@ export class OffloadSessions {
     return summary as ScanSummary;
   }
 
-  /** The kept scan (single use: registering consumes it). */
-  takeScan(scanId: unknown): KeptScan {
+  /** The kept scan; it stays kept until its offload is committed or discarded. */
+  scan(scanId: unknown): KeptScan {
     const kept = typeof scanId === "string" ? this.scans.get(scanId) : undefined;
     if (!kept) throw new Error("That scan is no longer available: scan the card again.");
-    this.scans.delete(scanId as string);
+    return kept;
+  }
+
+  /** Removes a scan (committed or discarded); returns it if it was kept. */
+  dropScan(scanId: unknown): KeptScan | undefined {
+    if (typeof scanId !== "string") return undefined;
+    const kept = this.scans.get(scanId);
+    this.scans.delete(scanId);
     return kept;
   }
 

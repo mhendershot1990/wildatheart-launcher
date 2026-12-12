@@ -14,6 +14,8 @@ export type CopydTypesInSync = [
   Assert<Same<Shared.JobDetail["state"], Main.JobDetail["state"]>>,
   Assert<Same<Omit<Shared.JobDetail, "plan">, Omit<Main.JobDetail, "plan">>>,
   Assert<Same<Shared.OffloadRegistration, Main.OffloadRegistration>>,
+  Assert<Same<Shared.ManifestFile, Main.ManifestFile>>,
+  Assert<Same<Shared.RegisteredOffload, Main.OffloadOut>>,
   Assert<Same<Shared.CommitOut["files_by_plan_state"], Main.CommitOut["files_by_plan_state"]>>,
   Assert<Same<Shared.RegisteredDestination, Main.OffloadDestinationOut>>,
   Assert<Same<Shared.SenderStatus, CopydStatus["sender"]>>,
