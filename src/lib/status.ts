@@ -23,11 +23,12 @@ const TONES: Record<string, Tone> = {
   completed_with_warnings: "warn",
   failed: "err",
   canceled: "idle",
-  // proxy jobs / proxies
+  // Resolve jobs and their items; rendered outputs (project assets)
   claimed: "info",
-  rendering: "accent",
   completed_with_errors: "warn",
-  none: "idle",
+  skipped: "idle",
+  reserved: "accent",
+  written: "ok",
   // metadata
   extracted: "ok",
   unsupported: "idle",

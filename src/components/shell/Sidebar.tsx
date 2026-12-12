@@ -10,7 +10,9 @@ import {
   Upload,
 } from "lucide-react";
 import { cx } from "@/lib/cx";
-import { useOffloads, useProxyJobs } from "@/api/queries";
+import { useOffloads } from "@/api/queries";
+import { useResolveJobs } from "@/api/resolveQueries";
+import { ACTIVE_JOB } from "@/screens/transcode/jobText";
 import { useProjectId } from "@/state/project";
 
 function Item({
@@ -58,15 +60,14 @@ function Count({ n, tone = "bg-raised text-muted" }: { n: number; tone?: string 
 }
 
 const FINAL_OFFLOAD = ["completed", "canceled"];
-const ACTIVE_JOB = ["queued", "claimed", "rendering"];
 
 function ProjectNav({ projectId }: { projectId: string }) {
   const offloads = useOffloads(projectId);
-  const jobs = useProxyJobs(projectId);
+  const jobs = useResolveJobs(projectId);
   const base = `/p/${projectId}`;
   const activeOffloads =
     offloads.data?.filter((o) => !FINAL_OFFLOAD.includes(o.status)).length ?? 0;
-  const activeJobs = jobs.data?.filter((j) => ACTIVE_JOB.includes(j.status)).length ?? 0;
+  const activeJobs = jobs.data?.filter((j) => ACTIVE_JOB.has(j.status)).length ?? 0;
   return (
     <>
       <Group label="Browse">

@@ -1,7 +1,7 @@
 // Response shapes from wah-server. Auth, system, projects, shoot days, cameras and rolls match
-// server/src/wah_server/schemas; clips, offloads and proxies follow dev-docs/02 + 04 (not built
-// yet) and are marked ASSUMED where the launcher needs something the docs don't promise (see
-// README "API gaps"). Related records are referenced by uuid, as the server does.
+// server/src/wah_server/schemas; Resolve jobs are in ./resolveTypes. Fields marked ASSUMED are
+// ones the launcher needs that the server doesn't send yet (see README "API gaps"). Related
+// records are referenced by uuid, as the server does.
 // Replace with openapi-typescript output once the server's schema settles.
 
 import type { CardFormat, SessionUser } from "../../shared/bridge";
@@ -119,16 +119,6 @@ export interface Roll {
 
 export type ClipStatus = "registered" | "copying" | "partial" | "secured" | "failed" | "missing";
 export type MetadataStatus = "pending" | "extracted" | "failed" | "unsupported";
-export type ProxyState = "queued" | "rendering" | "completed" | "failed";
-
-export interface ClipProxy {
-  preset: Uuid;
-  state: ProxyState;
-  path: string | null;
-  size_bytes: number | null;
-  linked_in_resolve: boolean;
-}
-
 export interface Clip {
   uuid: Uuid;
   clip_name: string;
@@ -148,19 +138,28 @@ export interface Clip {
    * doesn't send these yet, so they're optional and screens show "—". */
   copies?: number;
   bytes?: number;
-  /** ASSUMED: proxy summary per preset on list rows. Not on the server's list rows yet. */
-  proxies?: ClipProxy[];
 }
 
-export interface ProxyPreset {
-  uuid: Uuid;
-  name: string;
-  resolve_render_preset: string;
-  codec: string;
-  width: number;
-  height: number;
-  output_template: string;
-  is_default: boolean;
+/** ClipProxyOut: the clip's rendered output for one render preset (GET /clips/{uuid}). */
+export interface ClipProxy {
+  render_preset: Uuid;
+  render_preset_key: string;
+  render_preset_label: string;
+  asset_uuid: Uuid;
+  /** The project asset's status: reserved while rendering, written once done. */
+  status: "reserved" | "written" | "failed" | "deleted";
+  storage_root: string;
+  relative_path: string;
+  root_relative_path: string;
+  /** On this workstation; null if it doesn't mount the root. */
+  absolute_path: string | null;
+  size_bytes: number | null;
+  linked_in_resolve_at: string | null;
+}
+
+/** ClipDetail (GET /clips/{uuid}); files are left out until a screen needs them. */
+export interface ClipDetail extends Clip {
+  proxies: ClipProxy[];
 }
 
 export type OffloadStatus =
@@ -313,44 +312,4 @@ export interface OffloadIssue {
 export interface WorkstationMount {
   storage_root_key: string;
   mount_path: string;
-}
-
-export type ProxyJobStatus =
-  | "queued"
-  | "claimed"
-  | "rendering"
-  | "completed"
-  | "completed_with_errors"
-  | "failed"
-  | "canceled";
-
-export interface ProxyJob {
-  uuid: Uuid;
-  preset_uuid: Uuid;
-  status: ProxyJobStatus;
-  priority: number;
-  /** ASSUMED: display names rather than uuids, for the queue table. */
-  requested_by: string;
-  claimed_by: string | null;
-  created_at: string;
-  /** ASSUMED: item counts and overall progress (0–1) on list rows. */
-  items: { total: number; completed: number; failed: number; skipped: number };
-  progress: number;
-  error: string | null;
-}
-
-export interface ProxyJobCreate {
-  project: Uuid;
-  preset: Uuid;
-  clips: Uuid[];
-  priority: number;
-  rerender: boolean;
-}
-
-/** ASSUMED endpoint: GET /render-nodes (workstations with is_render_node, readable by viewers). */
-export interface RenderNode {
-  uuid: Uuid;
-  display_name: string;
-  last_seen_at: string | null;
-  current_job: Uuid | null;
 }

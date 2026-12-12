@@ -1,39 +1,35 @@
 import { memo } from "react";
-import { Link2 } from "lucide-react";
-import type { Clip, ProxyPreset } from "@/api/types";
+import type { ResolveJobItem } from "@/api/resolveTypes";
+import type { Clip } from "@/api/types";
 import { HeaderCheckbox, RowCheckbox } from "@/components/list/Checkboxes";
 import { Dot, StatusPill } from "@/components/ui/StatusPill";
 import { Table, Td, Th, Tr } from "@/components/ui/Table";
-import { formatBytes } from "@/lib/format";
 import type { ClickModifiers } from "@/lib/selection";
 import { labelFor, toneFor } from "@/lib/status";
 import type { Selection } from "@/lib/useSelection";
 
-function ProxyCell({ clip, presetId }: { clip: Clip; presetId: string }) {
-  const p = (clip.proxies ?? []).find((x) => x.preset === presetId);
-  if (!p) return <span className="text-faint">—</span>;
+export type LatestItems = ReadonlyMap<string, ResolveJobItem>;
+
+function JobCell({ item }: { item: ResolveJobItem | undefined }) {
+  if (!item) return <span className="text-faint">—</span>;
+  const notes = [...item.flags.map((f) => f.replaceAll("_", " ")), item.error].filter(Boolean);
   return (
     <span className="flex items-center gap-2">
-      <StatusPill status={p.state} />
-      {p.linked_in_resolve && (
-        <span title="Linked in Resolve">
-          <Link2 size={12} className="text-ok" />
-        </span>
-      )}
-      {p.size_bytes && <span className="text-[11px] text-faint">{formatBytes(p.size_bytes)}</span>}
+      <StatusPill status={item.status} />
+      {notes.length > 0 && <span className="text-[11px] text-faint">{notes.join(" · ")}</span>}
     </span>
   );
 }
 
 interface RowProps {
   clip: Clip;
-  presets: ProxyPreset[];
+  item: ResolveJobItem | undefined;
   checked: boolean;
   onClick: (id: string, mods: ClickModifiers) => void;
 }
 
 // Memoised: a click re-renders only the rows whose `checked` changed.
-const ProxyRow = memo(function ProxyRow({ clip: c, presets, checked, onClick }: RowProps) {
+const ProxyRow = memo(function ProxyRow({ clip: c, item, checked, onClick }: RowProps) {
   return (
     <Tr selected={checked} onClick={(e) => onClick(c.uuid, e)}>
       <Td>
@@ -46,22 +42,21 @@ const ProxyRow = memo(function ProxyRow({ clip: c, presets, checked, onClick }: 
           {labelFor(c.status)}
         </span>
       </Td>
-      {presets.map((p) => (
-        <Td key={p.uuid}>
-          <ProxyCell clip={c} presetId={p.uuid} />
-        </Td>
-      ))}
+      <Td>
+        <JobCell item={item} />
+      </Td>
     </Tr>
   );
 });
 
 interface Props {
   clips: Clip[];
-  presets: ProxyPreset[];
+  items: LatestItems;
   selection: Selection;
 }
 
-export function ProxyMatrix({ clips, presets, selection }: Props) {
+/** Clips with their latest Resolve job item (status, flags such as no_timecode, error). */
+export function ProxyMatrix({ clips, items, selection }: Props) {
   return (
     <div
       className="rounded-lg border border-line bg-panel focus:outline-none"
@@ -76,9 +71,7 @@ export function ProxyMatrix({ clips, presets, selection }: Props) {
             </Th>
             <Th>Clip</Th>
             <Th>Source</Th>
-            {presets.map((p) => (
-              <Th key={p.uuid}>{p.name}</Th>
-            ))}
+            <Th>Latest Resolve job</Th>
           </tr>
         </thead>
         <tbody>
@@ -86,7 +79,7 @@ export function ProxyMatrix({ clips, presets, selection }: Props) {
             <ProxyRow
               key={c.uuid}
               clip={c}
-              presets={presets}
+              item={items.get(c.uuid)}
               checked={selection.selected.has(c.uuid)}
               onClick={selection.click}
             />

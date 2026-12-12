@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Film, Sparkles } from "lucide-react";
+import { Film, Send } from "lucide-react";
 import { useLookups } from "@/api/lookups";
 import { useClips, useRolls } from "@/api/queries";
 import type { Clip } from "@/api/types";
@@ -12,6 +12,7 @@ import { useListFilter } from "@/lib/useListFilter";
 import { useSelection } from "@/lib/useSelection";
 import { useProjectId } from "@/state/project";
 import { NewJobModal } from "../transcode/NewJobModal";
+import { useSendBlocked } from "../transcode/sendGate";
 import { ClipDetail } from "./ClipDetail";
 import { ClipTable } from "./ClipTable";
 import { useClipFilterOptions, useClipIds } from "./clipFilters";
@@ -57,6 +58,7 @@ export function RawMedia() {
   const { clips, lookups, filter, selection } = list;
   const [open, setOpen] = useState<Clip | null>(null);
   const [requesting, setRequesting] = useState(false);
+  const blocked = useSendBlocked();
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -73,8 +75,13 @@ export function RawMedia() {
           title="Raw media"
           subtitle={clipsSubtitle(filter.shown)}
           actions={
-            <Button icon={<Sparkles size={14} />} onClick={() => setRequesting(true)}>
-              {selection.count ? `Request proxies for ${selection.count}` : "Request proxies"}
+            <Button
+              icon={<Send size={14} />}
+              onClick={() => setRequesting(true)}
+              disabled={blocked !== null}
+              title={blocked ?? undefined}
+            >
+              {selection.count ? `Send ${selection.count} to Resolve` : "Send to Resolve"}
             </Button>
           }
         />

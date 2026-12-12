@@ -1,9 +1,7 @@
 import type { ReactNode } from "react";
-import { ExternalLink, X } from "lucide-react";
+import { ExternalLink, Link2, X } from "lucide-react";
 import type { Lookups } from "@/api/lookups";
-import { useBridgeAction } from "@/api/mutations";
-import { usePresets } from "@/api/queries";
-import { bridge } from "@/api/client";
+import { useClip } from "@/api/queries";
 import type { Clip } from "@/api/types";
 import { Button } from "@/components/ui/Button";
 import { StatusPill } from "@/components/ui/StatusPill";
@@ -18,21 +16,37 @@ function Meta({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
+/** Rendered outputs per render preset, from GET /clips/{uuid}. */
 function Proxies({ clip }: { clip: Clip }) {
-  const presets = usePresets().data ?? [];
-  const proxies = clip.proxies ?? [];
+  const detail = useClip(clip.uuid);
+  if (detail.isPending) return <p className="text-xs text-faint">Loading…</p>;
+  if (detail.isError) return <p className="text-xs text-err">Couldn't load this clip's proxies.</p>;
+  const proxies = detail.data.proxies;
   if (proxies.length === 0) return <p className="text-xs text-faint">No proxies yet.</p>;
   return (
     <>
       {proxies.map((p) => (
-        <div key={p.preset} className="flex items-center justify-between py-1 text-xs">
-          <span>{presets.find((pr) => pr.uuid === p.preset)?.name ?? "Preset"}</span>
-          <StatusPill status={p.state} />
+        <div key={p.asset_uuid} className="flex items-center justify-between gap-2 py-1 text-xs">
+          <span className="truncate" title={p.absolute_path ?? p.root_relative_path}>
+            {p.render_preset_label}
+          </span>
+          <span className="flex items-center gap-1.5">
+            {p.linked_in_resolve_at && (
+              <span title="Linked as proxy in Resolve">
+                <Link2 size={12} className="text-ok" />
+              </span>
+            )}
+            <StatusPill status={p.status} />
+          </span>
         </div>
       ))}
     </>
   );
 }
+
+// No launcher code opens a clip in an editor's Resolve: that is the Resolve plugin's job.
+const OPEN_IN_RESOLVE_LATER =
+  "Opening a clip in Resolve comes with the Resolve plugin (not built yet).";
 
 export function ClipDetail({
   clip,
@@ -43,7 +57,6 @@ export function ClipDetail({
   lookups: Lookups;
   onClose: () => void;
 }) {
-  const run = useBridgeAction();
   const where = [
     lookups.roll(clip.roll_uuid)?.name,
     lookups.camera(clip.camera_uuid)?.label,
@@ -90,12 +103,12 @@ export function ClipDetail({
           </div>
           <Proxies clip={clip} />
         </div>
-        <Button
-          icon={<ExternalLink size={14} />}
-          onClick={run(() => bridge().resolve.openClip(clip.uuid))}
-        >
-          Open in Resolve
-        </Button>
+        <div>
+          <Button icon={<ExternalLink size={14} />} disabled title={OPEN_IN_RESOLVE_LATER}>
+            Open in Resolve
+          </Button>
+          <p className="mt-1 text-[11px] text-faint">{OPEN_IN_RESOLVE_LATER}</p>
+        </div>
       </div>
     </aside>
   );

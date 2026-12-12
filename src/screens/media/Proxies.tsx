@@ -1,105 +1,66 @@
-import { useMemo, useState } from "react";
-import { Clapperboard, Link2, Sparkles } from "lucide-react";
-import { bridge } from "@/api/client";
+import { Clapperboard, Send } from "lucide-react";
+import { useState } from "react";
 import { useLookups } from "@/api/lookups";
-import { useBridgeAction } from "@/api/mutations";
-import { useClips, usePresets } from "@/api/queries";
-import type { Clip, ProxyPreset } from "@/api/types";
+import { useClips } from "@/api/queries";
+import { ITEM_JOBS, useLatestJobItems } from "@/api/resolveQueries";
+import type { Clip } from "@/api/types";
 import { FilterControls, SelectionSummary } from "@/components/list/ListToolbar";
 import { Button } from "@/components/ui/Button";
-import { Select } from "@/components/ui/Field";
 import { PageHeader, Stat } from "@/components/ui/Panel";
 import { QueryState } from "@/components/ui/QueryState";
 import { useListFilter } from "@/lib/useListFilter";
 import { useSelection } from "@/lib/useSelection";
 import { useProjectId } from "@/state/project";
 import { NewJobModal } from "../transcode/NewJobModal";
+import { useSendBlocked } from "../transcode/sendGate";
 import { useClipFilterOptions, useClipIds } from "./clipFilters";
-import { ProxyMatrix } from "./ProxyMatrix";
 import { ClipsLoading } from "./ClipsLoading";
+import { ProxyMatrix, type LatestItems } from "./ProxyMatrix";
 
 const NO_CLIPS: Clip[] = [];
-const NO_PRESETS: ProxyPreset[] = [];
+const NO_ITEMS: LatestItems = new Map();
 
-function ProxyStats({ clips }: { clips: Clip[] }) {
-  const all = clips.flatMap((c) => c.proxies ?? []);
-  const count = (state: string) => all.filter((p) => p.state === state).length;
+function ItemStats({ items }: { items: LatestItems }) {
+  const all = [...items.values()];
+  const count = (status: string) => all.filter((i) => i.status === status).length;
   return (
     <div className="grid grid-cols-4 gap-3 px-6 pb-4">
       <Stat label="Completed" value={count("completed")} tone="text-ok" />
-      <Stat label="Rendering" value={count("rendering")} tone="text-accent" />
+      <Stat label="Running" value={count("running")} tone="text-accent" />
       <Stat label="Queued" value={count("queued")} />
       <Stat label="Failed" value={count("failed")} tone="text-err" />
     </div>
   );
 }
 
-function PresetFilter({
-  presets,
-  value,
-  onChange,
-}: {
-  presets: ProxyPreset[];
-  value: string;
-  onChange: (v: string) => void;
-}) {
-  return (
-    <Select
-      aria-label="Preset columns"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      className="h-7 w-48 text-xs"
-    >
-      <option value="all">All presets</option>
-      {presets.map((p) => (
-        <option key={p.uuid} value={p.uuid}>
-          {p.name}
-        </option>
-      ))}
-    </Select>
-  );
-}
-
 export function Proxies() {
   const projectId = useProjectId();
   const clips = useClips(projectId);
-  const presets = usePresets().data ?? NO_PRESETS;
-  const run = useBridgeAction();
+  const items = useLatestJobItems(projectId).data ?? NO_ITEMS;
+  const blocked = useSendBlocked();
   const lookups = useLookups(projectId);
   const filter = useListFilter(clips.data ?? NO_CLIPS, useClipFilterOptions(lookups, true));
   const selection = useSelection({ visibleIds: useClipIds(filter.shown) });
-  const [preset, setPreset] = useState("all");
   const [creating, setCreating] = useState(false);
-  const shownPresets = useMemo(
-    () => presets.filter((p) => preset === "all" || p.uuid === preset),
-    [presets, preset],
-  );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <PageHeader
         title="Proxies"
-        subtitle="Proxy renders per clip and preset, and whether Resolve has them linked."
+        subtitle={`Each clip's latest Resolve job (from the newest ${ITEM_JOBS} jobs). Presets that link as proxies are linked in Resolve by the job; a clip's rendered files are in its panel under Raw media.`}
         actions={
-          <>
-            <PresetFilter presets={presets} value={preset} onChange={setPreset} />
-            <Button
-              icon={<Link2 size={14} />}
-              onClick={run(() => bridge().resolve.relinkProxies(projectId))}
-            >
-              Relink in Resolve
-            </Button>
-            <Button
-              variant="primary"
-              icon={<Sparkles size={14} />}
-              onClick={() => setCreating(true)}
-            >
-              {selection.count ? `Render ${selection.count} clips` : "Request proxies"}
-            </Button>
-          </>
+          <Button
+            variant="primary"
+            icon={<Send size={14} />}
+            onClick={() => setCreating(true)}
+            disabled={blocked !== null}
+            title={blocked ?? undefined}
+          >
+            {selection.count ? `Send ${selection.count} clips to Resolve` : "Send to Resolve"}
+          </Button>
         }
       />
-      <ProxyStats clips={clips.data ?? NO_CLIPS} />
+      <ItemStats items={items} />
       <div className="flex flex-wrap items-center justify-between gap-2 px-6 pb-3">
         <FilterControls filter={filter}>
           <ClipsLoading />
@@ -116,7 +77,7 @@ export function Proxies() {
             body: "Nothing matches these filters, or no roll has been offloaded yet.",
           }}
         >
-          {() => <ProxyMatrix clips={filter.shown} presets={shownPresets} selection={selection} />}
+          {() => <ProxyMatrix clips={filter.shown} items={items} selection={selection} />}
         </QueryState>
       </div>
       {creating && (

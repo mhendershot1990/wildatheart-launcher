@@ -31,7 +31,7 @@ describe("clip list selection", () => {
     fireEvent.click(screen.getByText("A001_C002_1201XQ"), { metaKey: true });
     text("3 selected");
     expect((box("A001_C002_1201XQ") as HTMLInputElement).checked).toBe(false);
-    expect(screen.getByRole("button", { name: "Request proxies for 3" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Send 3 to Resolve" })).toBeTruthy();
   });
 
   it("header checkbox selects every shown row, then none", async () => {

@@ -10,7 +10,6 @@ const DEFAULTS: LauncherSettings = {
   nasMountPath: "/Volumes/WAH-RAID",
   shuttleTemplate: "{project_code}/D{day:02}/{camera}/{roll}",
   resolveAppPath: "/Applications/DaVinci Resolve/DaVinci Resolve.app",
-  useAsRenderNode: false,
   showInMenuBar: true,
   notifications: true,
 };

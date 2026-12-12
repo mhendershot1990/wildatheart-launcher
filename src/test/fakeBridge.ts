@@ -6,7 +6,7 @@ import type {
   LauncherSettings,
   SessionInfo,
 } from "../../shared/bridge";
-import { clips, proxyPresets, rolls } from "./fixtures/media";
+import { clips, rolls } from "./fixtures/media";
 import type { CopydEvent, CopydStatus, JobDetail } from "../../shared/copyd";
 import {
   commit,
@@ -15,13 +15,21 @@ import {
   mounts,
   offloads,
   planLines,
-  proxyJobs,
-  renderNodes,
   scanSummary,
   volumes,
 } from "./fixtures/offload";
 import { manifestFiles, previewFor } from "./fixtures/preview";
 import { cameras, health, projectDetail, projects, session, shootDays } from "./fixtures/projects";
+import {
+  clipDetail,
+  jobDetails,
+  presets,
+  recipes,
+  resolveJobs,
+  resolveProjects,
+  resolveReady,
+  workstations,
+} from "./fixtures/resolve";
 
 const page = <T>(items: T[]) => ({ items, next_cursor: null });
 
@@ -49,9 +57,13 @@ const ROUTES: Array<[RegExp, (m: RegExpMatchArray, req: ApiRequest) => unknown]>
   [/^\/offloads\/[^/]+\/plan$/, () => ({ page: 1, pages: 1, lines: planLines })],
   [/^\/issues$/, (_m, req) => page(issues[String(req.query?.offload)] ?? [])],
   [/^\/workstation\/mounts$/, () => mounts],
-  [/^\/proxy-presets$/, () => page(proxyPresets)],
-  [/^\/proxy-jobs$/, () => page(proxyJobs)],
-  [/^\/render-nodes$/, () => page(renderNodes)],
+  [/^\/clips\/([^/]+)$/, (m) => clipDetail(m[1])],
+  [/^\/projects\/[^/]+\/resolve-projects$/, () => resolveProjects],
+  [/^\/render-presets$/, () => presets],
+  [/^\/job-recipes$/, () => recipes],
+  [/^\/resolve-jobs$/, () => page(resolveJobs)],
+  [/^\/resolve-jobs\/([^/]+)$/, (m) => jobDetails[m[1]]],
+  [/^\/admin\/workstations$/, () => workstations],
 ];
 
 // Creating POSTs the tests use: echo the body back as the new record.
@@ -60,6 +72,7 @@ const POSTS: Array<[RegExp, (req: ApiRequest) => unknown]> = [
   [/^\/offloads\/([^/]+)\/cancel$/, () => ({})],
   [/^\/projects\/([^/]+)\/cameras$/, (req) => ({ uuid: "c-new", ...(req.body as object) })],
   [/^\/projects\/([^/]+)\/shoot-days$/, (req) => ({ uuid: "sd-new", ...(req.body as object) })],
+  [/^\/resolve-jobs$/, () => ({ jobs: [resolveJobs[1]] })],
 ];
 
 // PATCHes the tests use: the project with the new values.
@@ -94,12 +107,9 @@ const settings: LauncherSettings = {
   nasMountPath: "/Volumes/WAH-RAID",
   shuttleTemplate: "{project_code}/D{day:02}/{camera}/{roll}",
   resolveAppPath: "/Applications/DaVinci Resolve/DaVinci Resolve.app",
-  useAsRenderNode: false,
   showInMenuBar: true,
   notifications: true,
 };
-
-const notImplemented = () => Promise.reject(new Error("not implemented yet"));
 
 export const engineReady: CopydStatus = {
   helper: "ready",
@@ -175,7 +185,7 @@ export function installFakeBridge(signedIn: SessionInfo | null = session): Launc
       relaunch: async () => ({ ok: false, reason: "updates only run in the installed app" }),
       onStatus: () => () => {},
     },
-    resolve: { openClip: notImplemented, relinkProxies: notImplemented },
+    resolve: { status: vi.fn(async () => resolveReady) },
   };
   window.launcher = bridge;
   return bridge;

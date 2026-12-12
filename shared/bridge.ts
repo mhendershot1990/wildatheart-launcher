@@ -50,7 +50,6 @@ export interface LauncherSettings {
   nasMountPath: string;
   shuttleTemplate: string;
   resolveAppPath: string;
-  useAsRenderNode: boolean;
   showInMenuBar: boolean;
   notifications: boolean;
 }
@@ -94,6 +93,26 @@ export interface MountedVolume {
   capacity_bytes: number;
   free_bytes: number;
   detected_format?: CardFormat;
+}
+
+export type ScriptingState = "on" | "off" | "unknown";
+
+/** What this Mac can tell about Resolve without talking to it (resolve:status). */
+export interface ResolveLocalStatus {
+  checkedAt: string;
+  /** The resolveAppPath setting. */
+  appPath: string;
+  installed: boolean;
+  /** CFBundleShortVersionString / CFBundleVersion from the bundle's Info.plist. */
+  version: string | null;
+  build: string | null;
+  running: boolean;
+  /** Started with -nogui (how the headless worker runs it). */
+  headless: boolean;
+  /** Preferences → System → General → External scripting, from Resolve's config.dat. */
+  scripting: { state: ScriptingState; mode: number | null; file: string | null };
+  /** A wah-resolve-worker process is running on this Mac. */
+  workerRunning: boolean;
 }
 
 export interface Unsubscribe {
@@ -172,9 +191,8 @@ export interface LauncherBridge {
     relaunch(): Promise<SwapDecision>;
     onStatus(cb: (status: UpdaterStatus) => void): Unsubscribe;
   };
-  /** Not implemented yet: these reject with a "not implemented" error. */
+  /** DaVinci Resolve on this Mac (electron/resolveStatus.ts): read-only checks. */
   resolve: {
-    openClip(path: string): Promise<void>;
-    relinkProxies(projectUuid: string): Promise<void>;
+    status(): Promise<ResolveLocalStatus>;
   };
 }

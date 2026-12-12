@@ -4,7 +4,8 @@ import type { LauncherSettings } from "../../shared/bridge";
 import { bridge, errorMessage } from "./client";
 import * as api from "./endpoints";
 import { keys } from "./keys";
-import type { ProjectCreate, ProxyJobCreate } from "./types";
+import type { ResolveJobSend } from "./resolveTypes";
+import type { ProjectCreate } from "./types";
 
 /** A mutation that toasts on success/failure and refreshes the given queries. */
 function useAction<A, R>(fn: (args: A) => Promise<R>, done: string, invalidate: QueryKey[] = []) {
@@ -62,10 +63,10 @@ export const useAcceptIssue = () =>
     [["offload"]],
   );
 
-export const useCreateProxyJob = (project: string) =>
-  useAction((body: ProxyJobCreate) => api.proxies.createJob(body), "Proxy job queued", [
-    keys.proxyJobs(project),
-    keys.clips(project),
+/** POST /resolve-jobs: the server queues one job per shoot day. */
+export const useSendResolveJob = () =>
+  useAction((body: ResolveJobSend) => api.resolve.send(body), "Sent to Resolve", [
+    ["resolve-jobs"],
   ]);
 
 export const useCreateShootDay = (project: string) =>
@@ -90,10 +91,8 @@ export const useSetProjectFields = (project: string) =>
     [keys.project(project), keys.planPreview],
   );
 
-export const useCancelProxyJob = (project: string) =>
-  useAction((uuid: string) => api.proxies.cancelJob(uuid), "Job canceled", [
-    keys.proxyJobs(project),
-  ]);
+export const useCancelResolveJob = () =>
+  useAction((uuid: string) => api.resolve.cancel(uuid), "Job canceled", [["resolve-jobs"]]);
 
 export const useEjectVolume = () =>
   useAction((mountPath: string) => bridge().volumes.eject(mountPath), "Ejected", [keys.volumes]);
@@ -110,7 +109,11 @@ export function useUpdateSettings() {
   const toast = useToast();
   return useMutation({
     mutationFn: (patch: Partial<LauncherSettings>) => bridge().settings.update(patch),
-    onSuccess: (settings) => client.setQueryData(keys.settings, settings),
+    onSuccess: (settings) => {
+      client.setQueryData(keys.settings, settings);
+      // The Resolve checks read resolveAppPath and the workstation id.
+      void client.invalidateQueries({ queryKey: keys.resolveStatus });
+    },
     onError: (err) => toast(errorMessage(err), "error"),
   });
 }
