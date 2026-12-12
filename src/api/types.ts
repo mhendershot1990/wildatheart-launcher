@@ -74,6 +74,9 @@ export interface ProjectCreate {
   destination_template?: string;
 }
 
+/** ProjectUpdate: `fields` sets project field values (null clears one). Producers and admins. */
+export type ProjectUpdate = Partial<ProjectCreate> & { fields?: Record<string, string | null> };
+
 /** ShootDayOut */
 export interface ShootDay {
   uuid: Uuid;
@@ -190,7 +193,14 @@ export interface Offload {
   project_uuid: Uuid;
   roll_uuid: Uuid;
   roll_name: string;
+  camera_uuid: Uuid | null;
+  shoot_day_uuid: Uuid | null;
   status: OffloadStatus;
+  layout: OffloadLayout;
+  /** as_is only: the folder under the project root the source's tree lands in. */
+  as_is_folder: string | null;
+  /** Card-relative files or folders registered but not copied. */
+  exclude: string[];
   source_root: string;
   is_reoffload: boolean;
   expected_file_count: number;
@@ -206,6 +216,65 @@ export interface Offload {
 }
 
 export type PlanAction = "copy" | "skip" | "in_place";
+
+/** `rules`: sorted by the project's copy rules; `as_is`: the source's own folder structure. */
+export type OffloadLayout = "rules" | "as_is";
+
+/** PlanPreviewRequest (POST /projects/{uuid}/copy-rules/preview): `offload` or `lines`. */
+export interface PlanPreviewRequest {
+  offload?: Uuid;
+  lines?: Array<{ path: string; size: number; mtime?: string }>;
+  layout?: OffloadLayout;
+  as_is_folder?: string | null;
+  roll_name?: string;
+  camera_uuid?: Uuid | null;
+  shoot_day_uuid?: Uuid | null;
+  exclude?: string[];
+}
+
+export interface VariableOption {
+  value: string;
+  label: string;
+}
+
+/** A value the copy plan needs and doesn't have (plan_requirements.py). */
+export interface MissingVariable {
+  name: string;
+  label: string;
+  source: "roll" | "camera" | "shoot_day" | "project_field" | "other";
+  profiles: string[];
+  /** The project field's key, for source project_field. */
+  field: string | null;
+  /** null: free text, or the record has to be edited. */
+  options: VariableOption[] | null;
+}
+
+/** One target folder of the plan, per action and asset type. */
+export interface PlanFolder {
+  action: PlanAction;
+  asset_type: string;
+  profile: string | null;
+  /** "": the project root itself; null: not copied, or a value it needs is missing. */
+  target_folder: string | null;
+  file_count: number;
+  bytes: number;
+}
+
+export interface PlanPreview {
+  layout: OffloadLayout;
+  roll_name: string | null;
+  card_format: CardFormat | string;
+  clip_count: number;
+  file_count: number;
+  bytes: number;
+  files_by_plan_state: Partial<Record<"planned" | "not_planned" | "in_place", number>>;
+  folders: PlanFolder[];
+  missing_variables: MissingVariable[];
+  /** Planned targets another roll's files already use (max 20). */
+  conflicts: string[];
+  /** Nothing missing and no conflicts: the commit would succeed. */
+  ready: boolean;
+}
 
 /** PlanLine: one card file in the committed plan (GET /offloads/{uuid}/plan). */
 export interface PlanLine {

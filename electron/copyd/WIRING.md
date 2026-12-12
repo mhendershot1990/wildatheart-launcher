@@ -64,7 +64,10 @@ These replace the `offshoot:*` and `card:scan` stubs in `electron/integrations.t
 | `copyd:status` | `copyd.status()` | `{helper, version, protocol, spool, sender}` |
 | `copyd:scan` | `copyd.offloads.scan(mountPath)` | returns the summary under a `scanId`; the scan (manifest path, counts) stays in main |
 | `copyd:offload` | `copyd.offloads.offloadCard(reg, options)` | scan → register → plan → startJob; or call `register` + `start` separately to show the plan preview in between |
-| `copyd:register` | `copyd.offloads.register(reg, keptScan)` | takes `(reg, scanId)`; `source_root` is the scanned folder; returns the server's `CommitOut` (kept in main) |
+| `copyd:manifest` | `readManifestFiles(keptScan.manifestPath)` | takes `scanId`; the scan's files (`path`, `size`, `kind`, `clip` hint) for the wizard's list and inline plan preview |
+| `copyd:stage` | `copyd.offloads.stage(reg, keptScan)` | takes `(reg, scanId)`; POST /offloads + manifest pages, no commit, once per scan: a big source is previewed by offload uuid |
+| `copyd:register` | `offloads.stage` + `offloads.commit`, or `offloads.commitStaged` | takes `(reg, scanId)`; a staged offload is PATCHed to `reg` first; a refused commit keeps it staged (refusals become actionable messages, `copyd/register.ts`); returns the server's `CommitOut` (kept in main) |
+| `copyd:discard` | `copyd.offloads.cancel(stagedUuid)` | takes `(scanId, keepScan?)`; the wizard closed (or went back past destinations): cancels the scan's staged offload |
 | `copyd:start` | `copyd.offloads.start(keptCommit, options)` | takes `(offloadUuid, options)`; the kept commit, else `GET /offloads/{uuid}` if `pending`; only `hashAlgos`/`verifyMode`/`ejectSourceWhenDone` from options |
 | `copyd:retry` | `copyd.offloads.retry(offloadUuid, jobId, destinationLabel?)` | replaces `offshoot:restart-transfer`; the job must be this offload's (`externalRef`) in this helper |
 | `copyd:cancel` | `copyd.offloads.cancel(offloadUuid, jobIds)` | same job check |

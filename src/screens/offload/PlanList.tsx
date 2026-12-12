@@ -2,8 +2,8 @@ import { memo, useCallback, useMemo } from "react";
 import { HeaderCheckbox, RowCheckbox } from "@/components/list/Checkboxes";
 import { FilterControls, SelectionSummary } from "@/components/list/ListToolbar";
 import { Table, Td, Th, Tr } from "@/components/ui/Table";
+import { formatBytes } from "@/lib/format";
 import type { ClickModifiers } from "@/lib/selection";
-import { labelFor } from "@/lib/status";
 import { useListFilter, type Facet } from "@/lib/useListFilter";
 import { useSelection, type Selection } from "@/lib/useSelection";
 import type { PlanItem } from "./planItems";
@@ -11,8 +11,8 @@ import type { PlanItem } from "./planItems";
 const FILTERS = {
   text: (i: PlanItem) => i.search,
   facets: [
-    { key: "action", allLabel: "All actions", value: (i) => i.action, display: labelFor },
-    { key: "type", allLabel: "All types", value: (i) => i.assetType },
+    { key: "folder", allLabel: "All folders", value: (i) => i.folder },
+    { key: "kind", allLabel: "All kinds", value: (i) => i.kind },
   ] satisfies Array<Facet<PlanItem>>,
 };
 
@@ -34,8 +34,8 @@ const PlanRow = memo(function PlanRow({ item, checked, onClick }: RowProps) {
       )}
       <Td className="font-mono break-all">{item.key}</Td>
       {item.clip !== null && <Td className="tabular-nums text-muted">{item.paths.length}</Td>}
-      <Td className="text-muted">{labelFor(item.action)}</Td>
-      <Td className="text-muted">{item.assetType}</Td>
+      <Td className="tabular-nums text-muted">{formatBytes(item.bytes)}</Td>
+      <Td className="text-muted">{item.kind}</Td>
     </Tr>
   );
 });
@@ -58,8 +58,8 @@ function PlanTable({ items, selection }: { items: PlanItem[]; selection?: Select
             )}
             <Th>{grouped ? "Clip / file" : "File"}</Th>
             {grouped && <Th>Files</Th>}
-            <Th>Action</Th>
-            <Th>Type</Th>
+            <Th>Size</Th>
+            <Th>Kind</Th>
           </tr>
         </thead>
         <tbody>
@@ -85,7 +85,7 @@ export interface PlanListProps {
   onExcludedChange?: (next: Set<string>) => void;
 }
 
-/** Filterable plan rows; every row is selected (copied) unless it's in `excluded`. */
+/** Filterable file rows; every row is selected (copied) unless it's in `excluded`. */
 export function PlanList({ items, excluded, onExcludedChange }: PlanListProps) {
   const filter = useListFilter(items, FILTERS);
   const allKeys = useMemo(() => items.map((i) => i.key), [items]);

@@ -20,6 +20,7 @@ import {
   scanSummary,
   volumes,
 } from "./fixtures/offload";
+import { manifestFiles, previewFor } from "./fixtures/preview";
 import { cameras, health, projectDetail, projects, session, shootDays } from "./fixtures/projects";
 
 const page = <T>(items: T[]) => ({ items, next_cursor: null });
@@ -55,11 +56,22 @@ const ROUTES: Array<[RegExp, (m: RegExpMatchArray, req: ApiRequest) => unknown]>
 
 // Creating POSTs the tests use: echo the body back as the new record.
 const POSTS: Array<[RegExp, (req: ApiRequest) => unknown]> = [
+  [/^\/projects\/[^/]+\/copy-rules\/preview$/, (req) => previewFor(req.body as never)],
+  [/^\/offloads\/([^/]+)\/cancel$/, () => ({})],
   [/^\/projects\/([^/]+)\/cameras$/, (req) => ({ uuid: "c-new", ...(req.body as object) })],
   [/^\/projects\/([^/]+)\/shoot-days$/, (req) => ({ uuid: "sd-new", ...(req.body as object) })],
 ];
 
+// PATCHes the tests use: the project with the new values.
+const PATCHES: Array<[RegExp, (m: RegExpMatchArray, req: ApiRequest) => unknown]> = [
+  [/^\/projects\/([^/]+)$/, (m, req) => ({ ...projectDetail(m[1]), ...(req.body as object) })],
+];
+
 function answer(req: ApiRequest): ApiResult {
+  for (const [pattern, handler] of PATCHES) {
+    const match = req.method === "PATCH" ? req.path.match(pattern) : null;
+    if (match) return { ok: true, status: 200, data: handler(match, req) };
+  }
   for (const [pattern, handler] of POSTS) {
     if (req.method === "POST" && pattern.test(req.path)) {
       return { ok: true, status: 201, data: handler(req) };
@@ -110,7 +122,10 @@ export function fakeCopyd(jobs: JobDetail[] = []): LauncherBridge["copyd"] {
   return {
     status: vi.fn(async () => engineReady),
     scan: vi.fn(async () => ({ ...scanSummary, scanId: "scan-1" })),
+    manifest: vi.fn(async () => manifestFiles),
+    stage: vi.fn(async () => ({ ...commit.offload, status: "registering", uuid: "o-staged" })),
     register: vi.fn(async () => commit),
+    discard: vi.fn(async () => {}),
     start: vi.fn(async () => ({
       offloadUuid: commit.offload.uuid,
       planPath: "/tmp/plan.ndjson",

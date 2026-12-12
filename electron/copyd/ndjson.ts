@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import readline from "node:readline";
-import type { JsonObject } from "./types";
+import type { JsonObject, ManifestFile } from "./types";
 
 // Streaming NDJSON helpers: wah-copyd's manifest, transfer log and metadata files can hold
 // 250k lines, so they're read line by line and uploaded in pages, never loaded whole.
@@ -91,4 +91,17 @@ export async function* manifestPages(
     }
   }
   if (page.length > 0) yield page;
+}
+
+/** Every file line of a scan's manifest, for the wizard's file list (header and summary skipped). */
+export async function readManifestFiles(file: string): Promise<ManifestFile[]> {
+  const files: ManifestFile[] = [];
+  for await (const line of readNdjson(file)) {
+    if (typeof line.path !== "string") continue;
+    const entry: ManifestFile = { path: line.path, size: Number(line.size ?? 0) };
+    if (typeof line.kind === "string") entry.kind = line.kind;
+    if (typeof line.clip === "string") entry.clip = line.clip;
+    files.push(entry);
+  }
+  return files;
 }

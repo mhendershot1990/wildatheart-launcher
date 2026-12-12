@@ -5,83 +5,118 @@ import * as api from "@/api/endpoints";
 import { keys } from "@/api/keys";
 import type {
   CommitOut,
+  ManifestFile,
   OffloadRegistration,
+  RegisteredOffload,
   ScanSummary,
   StartedOffload,
 } from "../../../shared/copyd";
 
-// The offload wizard's engine half (dev-docs/03 §1-3): scan the source with wah-copyd, register
-// it with the server (which answers with the plan preview), then start the copy. Each step is a
-// separate bridge call so the person sees the plan before anything is copied.
+// The offload wizard's engine half (dev-docs/03 §1-3): scan the source with wah-copyd and read
+// its file list, optionally stage it on the server (a big card, so it can be previewed there),
+// then register (commit) and start the copy in one go once everything is chosen.
 
-export type FlowPhase = "form" | "scanning" | "registering" | "preview" | "starting" | "copying";
+export type FlowBusy = "scanning" | "staging" | "starting";
 
 export interface FlowState {
-  phase: FlowPhase;
+  busy?: FlowBusy;
   scan?: ScanSummary;
+  files?: ManifestFile[];
+  /** The registering offload of a big card (previewed with `{offload}`). */
+  staged?: RegisteredOffload;
   commit?: CommitOut;
   started?: StartedOffload;
   error?: string;
 }
 
-export function useOffloadFlow(project: string) {
+export function useOffloadFlow(project: string, sourcePath: string) {
   const client = useQueryClient();
-  const [state, setState] = useState<FlowState>({ phase: "form" });
-  // Set when the wizard is closed mid-way: a registration that lands afterwards is withdrawn.
+  const [state, setState] = useState<FlowState>({});
+  const patch = (next: Partial<FlowState>) => setState((prev) => ({ ...prev, ...next }));
+  // Set when the wizard is closed mid-way: whatever lands afterwards is withdrawn.
   const abandoned = useRef(false);
+  const scanId = useRef<string | null>(null);
   const refresh = useCallback(() => {
     for (const key of [keys.offloads(project), keys.rolls(project), keys.copydJobs]) {
       void client.invalidateQueries({ queryKey: key });
     }
   }, [client, project]);
-  const withdraw = useCallback(
-    async (uuid: string) => {
-      await api.offloads.cancel(uuid).catch(() => undefined);
-      refresh();
-    },
-    [refresh],
-  );
+  const discard = () => {
+    if (scanId.current)
+      void bridge()
+        .copyd.discard(scanId.current)
+        .catch(() => undefined);
+  };
 
-  /** Scan, then register: ends on `preview` with the server's plan, or back on `form` with an error. */
-  const prepare = async (reg: OffloadRegistration) => {
-    abandoned.current = false;
-    setState({ phase: "scanning" });
+  /** Scan the source and read its file list. */
+  const scan = async (): Promise<ScanSummary | null> => {
+    patch({ busy: "scanning", error: undefined });
     try {
-      const scan = await bridge().copyd.scan(reg.source_root);
-      if (abandoned.current) return;
-      setState({ phase: "registering", scan });
-      const commit = await bridge().copyd.register(reg, scan.scanId);
-      if (abandoned.current) return void withdraw(commit.offload.uuid);
-      setState({ phase: "preview", scan, commit });
-      refresh();
+      const summary = await bridge().copyd.scan(sourcePath);
+      scanId.current = summary.scanId;
+      if (abandoned.current) return (discard(), null);
+      const files = await bridge().copyd.manifest(summary.scanId);
+      patch({ busy: undefined, scan: summary, files });
+      return summary;
     } catch (err) {
-      setState({ phase: "form", error: errorMessage(err) });
+      patch({ busy: undefined, error: errorMessage(err) });
+      return null;
     }
   };
 
-  const start = async () => {
-    const { commit } = state;
-    if (!commit) return;
-    setState({ ...state, phase: "starting", error: undefined });
+  /** Big cards: POST /offloads + manifest pages, so the server can preview the whole card. */
+  const stage = async (reg: OffloadRegistration): Promise<boolean> => {
+    if (!state.scan) return false;
+    patch({ busy: "staging", error: undefined });
     try {
-      const started = await bridge().copyd.start(commit.offload.uuid);
-      setState({ ...state, phase: "copying", started, error: undefined });
+      const staged = await bridge().copyd.stage(reg, state.scan.scanId);
+      if (abandoned.current) return (discard(), false);
+      patch({ busy: undefined, staged });
+      refresh();
+      return true;
     } catch (err) {
-      // The flow cancels the offload on the server when startJob fails; start over from the form.
-      setState({ phase: "form", error: errorMessage(err) });
+      patch({ busy: undefined, error: errorMessage(err) });
+      return false;
     }
+  };
+
+  /** Back past the destinations of a big card: withdraw the staged offload, keep the scan. */
+  const unstage = async () => {
+    if (!state.scan || !state.staged) return;
+    patch({ staged: undefined });
+    await bridge()
+      .copyd.discard(state.scan.scanId, true)
+      .catch(() => undefined);
     refresh();
   };
 
-  /**
-   * The wizard is going away (Discard, X, backdrop). A registered offload that never started is
-   * withdrawn so it doesn't linger as `pending` (or, mid-registration, once it lands).
-   */
-  const close = async () => {
-    if (state.phase === "scanning" || state.phase === "registering") abandoned.current = true;
-    const uuid = state.commit?.offload.uuid;
-    if (state.phase === "preview" && uuid) await withdraw(uuid);
+  /** Register (commit) and start. A refused commit leaves the offload staged for another try. */
+  const run = async (reg: OffloadRegistration): Promise<boolean> => {
+    if (!state.scan) return false;
+    patch({ busy: "starting", error: undefined });
+    try {
+      const commit = await bridge().copyd.register(reg, state.scan.scanId);
+      scanId.current = null; // committed: nothing staged is left to discard
+      if (abandoned.current) return (await api.offloads.cancel(commit.offload.uuid), false);
+      patch({ commit });
+      const started = await bridge().copyd.start(commit.offload.uuid);
+      patch({ busy: undefined, started });
+      return true;
+    } catch (err) {
+      if (abandoned.current) discard();
+      patch({ busy: undefined, error: errorMessage(err) });
+      return false;
+    } finally {
+      refresh();
+      void client.invalidateQueries({ queryKey: keys.planPreview });
+    }
   };
 
-  return { state, prepare, start, close };
+  /** The wizard is going away without copying: withdraw whatever was registered for it. */
+  const close = () => {
+    abandoned.current = true;
+    if (!state.started) discard();
+  };
+
+  return { state, scan, stage, unstage, run, close };
 }

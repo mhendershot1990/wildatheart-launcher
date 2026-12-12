@@ -9,9 +9,12 @@ import type {
   OffloadIssue,
   Page,
   PlanPage,
+  PlanPreview,
+  PlanPreviewRequest,
   Project,
   ProjectCreate,
   ProjectDetail,
+  ProjectUpdate,
   ProxyJob,
   ProxyJobCreate,
   ProxyPreset,
@@ -39,7 +42,7 @@ export const projects = {
   archive: (uuid: string) => post<Project>(`/projects/${uuid}/archive`),
   get: (uuid: string) => get<ProjectDetail>(`/projects/${uuid}`),
   create: (body: ProjectCreate) => create<Project>("/projects", body),
-  update: (uuid: string, body: Partial<ProjectCreate>, version: number) =>
+  update: (uuid: string, body: ProjectUpdate, version: number) =>
     patch<Project>(`/projects/${uuid}`, body, version),
   shootDays: (uuid: string, cursor?: string) =>
     get<Page<ShootDay>>(`/projects/${uuid}/shoot-days`, { limit: PAGE_LIMIT, cursor }),
@@ -53,6 +56,9 @@ export const projects = {
     get<Page<Roll>>(`/projects/${uuid}/rolls`, { limit: PAGE_LIMIT, cursor }),
   clips: (uuid: string, cursor?: string) =>
     get<Page<Clip>>(`/projects/${uuid}/clips`, { limit: PAGE_LIMIT, cursor }),
+  /** The copy plan a manifest would get with these values, and what it still needs. Read-only. */
+  previewPlan: (uuid: string, body: PlanPreviewRequest) =>
+    post<PlanPreview>(`/projects/${uuid}/copy-rules/preview`, body),
 };
 
 // Registration, retry and the copy itself go through the copy engine (window.launcher.copyd),

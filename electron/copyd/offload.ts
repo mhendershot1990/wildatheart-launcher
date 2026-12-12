@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
-import { manifestPages, readNdjson } from "./ndjson";
+import { base, withRetry, type CopydClient, type Ctx, type OffloadStep } from "./flowContext";
 import { writePlanFile } from "./plan";
+import { commit, editFor, stage, update, type StagedOffload } from "./register";
 import { unwrap, type ServerClient } from "./serverClient";
 import type {
   CommitOut,
@@ -13,14 +14,13 @@ import type {
   StartJobParams,
 } from "./types";
 
+export type { CopydClient, OffloadStep } from "./flowContext";
+export type { StagedOffload } from "./register";
+
 // The offload flow (dev-docs/03 §1-3): scan the card with wah-copyd → register it with the
 // server (POST /offloads, manifest pages, commit) → fetch the plan into a local NDJSON file →
 // startJob with planPath and externalRef = offload uuid. Retry/cancel map the UI's actions onto
 // both the helper and the server.
-
-export interface CopydClient {
-  request<T = JsonObject>(cmd: string, params?: JsonObject, timeoutMs?: number): Promise<T>;
-}
 
 export interface OffloadFlowDeps {
   copyd: CopydClient;
@@ -32,9 +32,6 @@ export interface OffloadFlowDeps {
   newKey?: () => string;
   onProgress?: (step: OffloadStep, detail?: JsonObject) => void;
 }
-
-export type OffloadStep =
-  "scanning" | "registering" | "manifest" | "committing" | "planning" | "starting";
 
 export interface CopyOptions {
   /** Extra algorithms besides xxh64 (always on), from the project settings. */
@@ -53,7 +50,6 @@ export interface StartedOffload {
   indexError?: string;
 }
 
-const PAGE_ATTEMPTS = 3;
 const HASH_ALGO = /^[a-z0-9]{2,16}$/;
 
 /**
@@ -74,16 +70,6 @@ export function copyOptions(options: unknown): CopyOptions {
   return out;
 }
 
-async function withRetry<T extends { ok: boolean; status: number }>(fn: () => Promise<T>) {
-  let result = await fn();
-  for (let attempt = 1; attempt < PAGE_ATTEMPTS && !result.ok; attempt += 1) {
-    if (result.status !== 0 && result.status < 500) break; // a 4xx won't improve
-    await new Promise((resolve) => setTimeout(resolve, 500 * attempt));
-    result = await fn();
-  }
-  return result;
-}
-
 /** Destination roots of the current attempt, one per label. */
 export function currentRoots(offload: OffloadOut): string[] {
   const latest = new Map<string, { attempt: number; root: string }>();
@@ -96,46 +82,9 @@ export function currentRoots(offload: OffloadOut): string[] {
   return [...latest.values()].map((d) => d.root);
 }
 
-interface Ctx {
-  copyd: CopydClient;
-  server: ServerClient;
-  planDir: string;
-  newKey: () => string;
-  hold: <T>(fn: () => Promise<T>) => Promise<T>;
-  progress: (step: OffloadStep, detail?: JsonObject) => void;
-}
-
-const base = (uuid: string) => `/api/v1/offloads/${uuid}`;
-
-async function uploadManifest(ctx: Ctx, uuid: string, manifestPath: string): Promise<number> {
-  let page = 0;
-  for await (const lines of manifestPages(readNdjson(manifestPath))) {
-    page += 1;
-    const body = { page, lines };
-    const result = await withRetry(() =>
-      ctx.server.call("POST", `${base(uuid)}/manifest`, { body }),
-    );
-    unwrap(result, `Uploading manifest page ${page}`);
-    ctx.progress("manifest", { page, files: lines.length });
-  }
-  return page;
-}
-
+/** Stage (POST + manifest pages) and commit in one go: a card registered without a preview. */
 async function register(ctx: Ctx, reg: OffloadRegistration, card: ScanResult): Promise<CommitOut> {
-  ctx.progress("registering");
-  const body = { ...reg, file_count: card.fileCount, bytes: card.totalBytes };
-  const key = ctx.newKey();
-  const created = await withRetry(() =>
-    ctx.server.call("POST", "/api/v1/offloads", { body, idempotencyKey: key }),
-  );
-  const offload = unwrap<OffloadOut>(created, "Registering the offload");
-  const pages = await uploadManifest(ctx, offload.uuid, card.manifestPath);
-  ctx.progress("committing", { pages });
-  const commitBody = { pages, file_count: card.fileCount, bytes: card.totalBytes };
-  const committed = await ctx.server.call("POST", `${base(offload.uuid)}/manifest/commit`, {
-    body: commitBody,
-  });
-  return unwrap<CommitOut>(committed, "Committing the manifest");
+  return commit(ctx, await stage(ctx, reg, card), card);
 }
 
 async function cancelOnServer(ctx: Ctx, uuid: string): Promise<void> {
@@ -244,6 +193,14 @@ export function createOffloadFlow(deps: OffloadFlowDeps) {
   return {
     scan,
     register: (reg: OffloadRegistration, card: ScanResult) => register(ctx, reg, card),
+    /** POST /offloads + manifest pages, no commit: the offload can be previewed and changed. */
+    stage: (reg: OffloadRegistration, card: ScanResult) => stage(ctx, reg, card),
+    /** PATCH a staged offload to match `reg`, then commit it. */
+    async commitStaged(staged: StagedOffload, reg: OffloadRegistration, card: ScanResult) {
+      await update(ctx, staged.offload.uuid, editFor(reg, staged.offload));
+      return commit(ctx, staged, card);
+    },
+    commit: (staged: StagedOffload, card: ScanResult) => commit(ctx, staged, card),
     start: (commit: CommitOut, options?: CopyOptions) => start(ctx, commit, options),
     /** Scan, register and start in one go. */
     async offloadCard(reg: OffloadRegistration, options?: CopyOptions) {
