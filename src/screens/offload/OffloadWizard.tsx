@@ -6,12 +6,21 @@ import { DetailsStep } from "./DetailsStep";
 import { ModeStep } from "./ModeStep";
 import { CopyingStep } from "./PlanPreview";
 import type { OffloadSource } from "./registration";
+import type { ScanSummary } from "../../../shared/copyd";
 import { ReviewStep } from "./ReviewStep";
 import { useWizard, type Wizard } from "./useWizard";
 import { DestinationsStep, StepBar } from "./WizardSteps";
 import { WizardFooter } from "./WizardFooter";
 import { nextStep, previousStep, STEP_LABELS, stepsFor, type StepId } from "./stepFlow";
 import { needsStaging } from "./usePlanPreview";
+import { Button } from "@/components/ui/Button";
+import {
+  CheckingNotice,
+  ExistingBody,
+  NestedNotice,
+  useExistingDecision,
+  type ExistingDecision,
+} from "./WizardChecks";
 
 // Offload a card or folder (dev-docs/03 §1-3): mode → scan → (camera card: missing values) →
 // review the plan → destinations → copy. Big sources pick destinations before the plan.
@@ -25,6 +34,7 @@ function Notices({ w }: { w: Wizard }) {
         <p className="mb-3 text-[11px] text-err">Copy engine: {engine.error}</p>
       )}
       {error && <p className="mb-3 text-xs text-err">{error}</p>}
+      <CheckingNotice w={w} />
     </>
   );
 }
@@ -89,10 +99,14 @@ function useNavigation(w: Wizard, step: StepId, setStep: (s: StepId) => void) {
     const reg = w.registration();
     if (reg && (await flow.run(reg))) setStep("copy");
   };
-  const scan = async () => {
-    const result = await flow.scan();
-    if (result) setStep(nextStep(stepsFor(w.form.layout, needsStaging(result)), "mode"));
+  const afterScan = (result: ScanSummary | null) => {
+    // A source that only wraps one folder waits on the Mode step for the user's choice.
+    if (result && !result.nested)
+      setStep(nextStep(stepsFor(w.form.layout, needsStaging(result)), "mode"));
   };
+  const scan = async () => afterScan(await flow.scan());
+  const scanInner = async () => afterScan(await flow.scanInner());
+  const keep = () => setStep(nextStep(w.steps, "mode"));
   const stage = async () => {
     const reg = w.registration();
     if (reg && (await flow.stage(reg))) setStep(next);
@@ -109,7 +123,38 @@ function useNavigation(w: Wizard, step: StepId, setStep: (s: StepId) => void) {
     if (back === "destinations" && flow.state.staged) await flow.unstage();
     setStep(back);
   };
-  return { next, onNext, onBack };
+  return { next, onNext, onBack, scanInner, keep };
+}
+
+type Navigation = ReturnType<typeof useNavigation>;
+
+function WizardBody({ nav, ...props }: BodyProps & { step: StepId; nav: Navigation }) {
+  const { step, w } = props;
+  const scan = w.flow.state.scan;
+  return (
+    <>
+      <StepBody {...props} />
+      {step === "mode" && scan && (
+        <NestedNotice
+          scan={scan}
+          busy={Boolean(w.flow.state.busy)}
+          onInner={() => void nav.scanInner()}
+          onKeep={nav.keep}
+        />
+      )}
+      {w.block && step !== "mode" && step !== "copy" && (
+        <p className="mt-2 text-[11px] text-faint">{w.block}</p>
+      )}
+    </>
+  );
+}
+
+function DecisionFooter({ d, busy }: { d: ExistingDecision; busy: boolean }) {
+  return (
+    <Button variant="ghost" onClick={() => void d.cancel()} disabled={busy}>
+      Cancel — don't copy
+    </Button>
+  );
 }
 
 export function OffloadWizard({ source, onClose }: { source: OffloadSource; onClose: () => void }) {
@@ -122,7 +167,12 @@ export function OffloadWizard({ source, onClose }: { source: OffloadSource; onCl
     w.flow.close();
     onClose();
   };
-  const footer = (
+  const decision = useExistingDecision(w, setStep);
+  const deciding = Boolean(decision.check) && step !== "copy";
+  const busy = Boolean(w.flow.state.busy);
+  const footer = deciding ? (
+    <DecisionFooter d={decision} busy={busy} />
+  ) : (
     <WizardFooter
       step={step}
       next={nav.next}
@@ -138,11 +188,14 @@ export function OffloadWizard({ source, onClose }: { source: OffloadSource; onCl
   return (
     <Modal title={`Offload ${source.name}`} onClose={dismiss} width="max-w-3xl" footer={footer}>
       <StepBar steps={w.steps.map((s) => STEP_LABELS[s])} current={w.steps.indexOf(step)} />
-      <p className="mb-3 truncate font-mono text-[11px] text-faint">{source.path}</p>
+      <p className="mb-3 truncate font-mono text-[11px] text-faint">
+        {w.flow.state.scan?.source ?? source.path}
+      </p>
       <Notices w={w} />
-      <StepBody step={step} w={w} projectId={projectId} />
-      {w.block && step !== "mode" && step !== "copy" && (
-        <p className="mt-2 text-[11px] text-faint">{w.block}</p>
+      {deciding ? (
+        <ExistingBody d={decision} busy={busy} />
+      ) : (
+        <WizardBody step={step} w={w} projectId={projectId} nav={nav} />
       )}
     </Modal>
   );

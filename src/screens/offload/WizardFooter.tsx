@@ -6,6 +6,8 @@ const BUSY: Record<FlowBusy, string> = {
   scanning: "Scanning…",
   staging: "Registering files…",
   starting: "Starting…",
+  checking: "Checking destinations…",
+  withdrawing: "Withdrawing…",
 };
 
 export interface FooterProps {

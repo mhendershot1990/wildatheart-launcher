@@ -100,9 +100,17 @@ export function useWizard(projectId: string, source: OffloadSource, step: StepId
   });
   const { choices, nasHint } = useChoices(project, source, form.folders);
   const roll = useRollState(projectId, form.roll);
-  const registration = () =>
+  /** The POST /offloads body; `withExcluded` replaces the deselected rows (e.g. plus existing). */
+  const registration = (withExcluded?: ReadonlySet<string>) =>
     project &&
-    buildRegistration({ project, source, form, choices, reoffload: roll.reoffload, exclude });
+    buildRegistration({
+      project,
+      source,
+      form,
+      choices,
+      reoffload: roll.reoffload,
+      exclude: withExcluded ? excludePaths(items, withExcluded) : exclude,
+    });
   return {
     project,
     cameras: useCameras(projectId).data ?? [],

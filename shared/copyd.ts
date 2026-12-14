@@ -16,7 +16,23 @@ export interface ScanResult {
 
 /** What the renderer gets back from a scan: the summary under an opaque id. The manifest path
  * stays in the main process; register with the id. */
-export type ScanSummary = Omit<ScanResult, "manifestPath"> & { scanId: string };
+export type ScanSummary = Omit<ScanResult, "manifestPath"> & {
+  scanId: string;
+  /** The scanned folder (display only: the main process keeps its own copy). */
+  source: string;
+  /** Set when the source holds nothing but one folder (electron/engine/sourceShape.ts). */
+  nested: NestedSource | null;
+};
+
+/**
+ * The source holds exactly one folder and nothing else (hidden files aside): often a card picked
+ * one level too high. `sameName`: that folder is called like the source (case-insensitive), as in
+ * `…/C004R25P/C004R25P/…`, which Camera card mode would copy as `…/C004R25P/C004R25P/…` too.
+ */
+export interface NestedSource {
+  inner: string;
+  sameName: boolean;
+}
 
 export type JobState =
   "scheduled" | "running" | "paused" | "suspended" | "cancelled" | "failed" | "completed";
@@ -138,6 +154,61 @@ export interface StartedOffload {
   copyJob: JobDetail;
   indexJob?: JobDetail;
   indexError?: string;
+}
+
+/** `copyd:start` options: the copy settings, plus the overwrite confirmation. */
+export interface StartOptions extends CopyOptions {
+  /**
+   * The user confirmed replacing the files the target check found. Without it, the main process
+   * refuses to start an offload whose planned targets already exist on a destination.
+   */
+  overwrite?: boolean;
+}
+
+/** One existing target on one destination: identical = same size and mtime (not hashed). */
+export interface ExistingOn {
+  label: string;
+  state: "identical" | "different";
+  size: number;
+}
+
+/** A planned file that already exists on at least one destination. */
+export interface ExistingTarget {
+  /** Card-relative path (what `exclude` takes). */
+  path: string;
+  /** Path under the destination root: target_folder/path (As-is: the card path). */
+  target: string;
+  on: ExistingOn[];
+}
+
+/** An `ascmhl/` history folder found where this offload writes its manifest. */
+export interface MhlHistory {
+  /** Folder under the destination root holding `ascmhl/` ("" for the root itself). */
+  folder: string;
+  generations: number;
+}
+
+export interface DestinationCheck {
+  label: string;
+  root: string;
+  /** Planned files looked up here. */
+  checked: number;
+  identical: number;
+  different: number;
+  history: MhlHistory[];
+  /** Targets that couldn't be read (permissions, ...); counted as different. */
+  unreadable: number;
+}
+
+/** `copyd:check-targets`: what the copy would replace on each destination. */
+export interface TargetCheck {
+  offloadUuid: string;
+  /** Planned (copied) files. */
+  planned: number;
+  destinations: DestinationCheck[];
+  /** Existing targets (the first MAX_LISTED; counts above are always complete). */
+  existing: ExistingTarget[];
+  truncated: boolean;
 }
 
 export interface RetriedOffload {

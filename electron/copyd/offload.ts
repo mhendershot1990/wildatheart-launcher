@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import { base, withRetry, type CopydClient, type Ctx, type OffloadStep } from "./flowContext";
-import { writePlanFile } from "./plan";
+import { planPages, writePlanFile } from "./plan";
 import { commit, editFor, stage, update, type StagedOffload } from "./register";
 import { unwrap, type ServerClient } from "./serverClient";
 import type {
@@ -70,8 +70,8 @@ export function copyOptions(options: unknown): CopyOptions {
   return out;
 }
 
-/** Destination roots of the current attempt, one per label. */
-export function currentRoots(offload: OffloadOut): string[] {
+/** Destinations of the current attempt, one per label: where the copy writes. */
+export function currentDestinations(offload: OffloadOut): Array<{ label: string; root: string }> {
   const latest = new Map<string, { attempt: number; root: string }>();
   for (const d of offload.destinations) {
     const seen = latest.get(d.label);
@@ -79,8 +79,12 @@ export function currentRoots(offload: OffloadOut): string[] {
       latest.set(d.label, { attempt: d.attempt, root: d.absolute_destination_path });
     }
   }
-  return [...latest.values()].map((d) => d.root);
+  return [...latest].map(([label, d]) => ({ label, root: d.root }));
 }
+
+/** Destination roots of the current attempt, one per label. */
+export const currentRoots = (offload: OffloadOut): string[] =>
+  currentDestinations(offload).map((d) => d.root);
 
 /** Stage (POST + manifest pages) and commit in one go: a card registered without a preview. */
 async function register(ctx: Ctx, reg: OffloadRegistration, card: ScanResult): Promise<CommitOut> {
@@ -202,6 +206,8 @@ export function createOffloadFlow(deps: OffloadFlowDeps) {
     },
     commit: (staged: StagedOffload, card: ScanResult) => commit(ctx, staged, card),
     start: (commit: CommitOut, options?: CopyOptions) => start(ctx, commit, options),
+    /** The committed plan, page by page (for the target check before starting). */
+    planPages: (commit: CommitOut) => planPages(ctx.server, commit.offload.uuid, commit.plan_pages),
     /** Scan, register and start in one go. */
     async offloadCard(reg: OffloadRegistration, options?: CopyOptions) {
       const card = await scan(reg.source_root);

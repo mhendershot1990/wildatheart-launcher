@@ -28,10 +28,24 @@ export interface WrittenPlan {
   byAction: Record<string, number>;
 }
 
-/**
- * Downloads every plan page and writes `<dir>/<offloadUuid>.plan.ndjson` (temp file + rename).
- * `pages` comes from the commit response; the server's own `pages` on page 1 wins if it differs.
- */
+/** Every plan page in order. `pages` comes from the commit; page 1's own `pages` wins. */
+export async function* planPages(
+  server: ServerClient,
+  offloadUuid: string,
+  pages: number,
+): AsyncGenerator<PlanLineOut[]> {
+  let total = Math.max(pages, 1);
+  for (let page = 1; page <= total; page += 1) {
+    const result = await server.call("GET", `/api/v1/offloads/${offloadUuid}/plan`, {
+      query: { page },
+    });
+    const body = unwrap<PlanPageOut>(result, `Fetching plan page ${page}`);
+    if (page === 1) total = body.pages;
+    yield body.lines;
+  }
+}
+
+/** Downloads every plan page and writes `<dir>/<offloadUuid>.plan.ndjson` (temp file + rename). */
 export async function writePlanFile(
   server: ServerClient,
   offloadUuid: string,
@@ -45,17 +59,11 @@ export async function writePlanFile(
   const byAction: Record<string, number> = {};
   let lines = 0;
   try {
-    let total = Math.max(pages, 1);
-    for (let page = 1; page <= total; page += 1) {
-      const result = await server.call("GET", `/api/v1/offloads/${offloadUuid}/plan`, {
-        query: { page },
-      });
-      const body = unwrap<PlanPageOut>(result, `Fetching plan page ${page}`);
-      if (page === 1) total = body.pages;
-      const text = body.lines.map((l) => JSON.stringify(toPlanFileLine(l))).join("\n");
+    for await (const page of planPages(server, offloadUuid, pages)) {
+      const text = page.map((l) => JSON.stringify(toPlanFileLine(l))).join("\n");
       if (text) fs.writeSync(out, `${text}\n`);
-      for (const line of body.lines) byAction[line.action] = (byAction[line.action] ?? 0) + 1;
-      lines += body.lines.length;
+      for (const line of page) byAction[line.action] = (byAction[line.action] ?? 0) + 1;
+      lines += page.length;
     }
   } catch (err) {
     fs.closeSync(out);

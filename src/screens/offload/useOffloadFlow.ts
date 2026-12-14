@@ -1,7 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { bridge, errorMessage } from "@/api/client";
-import * as api from "@/api/endpoints";
 import { keys } from "@/api/keys";
 import type {
   CommitOut,
@@ -10,13 +9,15 @@ import type {
   RegisteredOffload,
   ScanSummary,
   StartedOffload,
+  TargetCheck,
 } from "../../../shared/copyd";
+import { useStartActions } from "./startActions";
 
 // The offload wizard's engine half (dev-docs/03 §1-3): scan the source with wah-copyd and read
 // its file list, optionally stage it on the server (a big card, so it can be previewed there),
 // then register (commit) and start the copy in one go once everything is chosen.
 
-export type FlowBusy = "scanning" | "staging" | "starting";
+export type FlowBusy = "scanning" | "staging" | "starting" | "checking" | "withdrawing";
 
 export interface FlowState {
   busy?: FlowBusy;
@@ -25,6 +26,8 @@ export interface FlowState {
   /** The registering offload of a big card (previewed with `{offload}`). */
   staged?: RegisteredOffload;
   commit?: CommitOut;
+  /** Planned targets already at the destinations: the copy waits for the user's choice. */
+  check?: TargetCheck;
   started?: StartedOffload;
   error?: string;
 }
@@ -48,11 +51,11 @@ export function useOffloadFlow(project: string, sourcePath: string) {
         .catch(() => undefined);
   };
 
-  /** Scan the source and read its file list. */
-  const scan = async (): Promise<ScanSummary | null> => {
+  /** Scan (the source, or the kept scan's only folder) and read its file list. */
+  const scanWith = async (scanIt: () => Promise<ScanSummary>): Promise<ScanSummary | null> => {
     patch({ busy: "scanning", error: undefined });
     try {
-      const summary = await bridge().copyd.scan(sourcePath);
+      const summary = await scanIt();
       scanId.current = summary.scanId;
       if (abandoned.current) return (discard(), null);
       const files = await bridge().copyd.manifest(summary.scanId);
@@ -62,6 +65,12 @@ export function useOffloadFlow(project: string, sourcePath: string) {
       patch({ busy: undefined, error: errorMessage(err) });
       return null;
     }
+  };
+  const scan = () => scanWith(() => bridge().copyd.scan(sourcePath));
+  /** "Use the inner folder instead": the main process finds it from the kept scan. */
+  const scanInner = () => {
+    const id = state.scan?.scanId;
+    return id ? scanWith(() => bridge().copyd.scanInner(id)) : Promise.resolve(null);
   };
 
   /** Big cards: POST /offloads + manifest pages, so the server can preview the whole card. */
@@ -90,33 +99,25 @@ export function useOffloadFlow(project: string, sourcePath: string) {
     refresh();
   };
 
-  /** Register (commit) and start. A refused commit leaves the offload staged for another try. */
-  const run = async (reg: OffloadRegistration): Promise<boolean> => {
-    if (!state.scan) return false;
-    patch({ busy: "starting", error: undefined });
-    try {
-      const commit = await bridge().copyd.register(reg, state.scan.scanId);
-      scanId.current = null; // committed: nothing staged is left to discard
-      if (abandoned.current) return (await api.offloads.cancel(commit.offload.uuid), false);
-      patch({ commit });
-      const started = await bridge().copyd.start(commit.offload.uuid);
-      patch({ busy: undefined, started });
-      return true;
-    } catch (err) {
-      if (abandoned.current) discard();
-      patch({ busy: undefined, error: errorMessage(err) });
-      return false;
-    } finally {
-      refresh();
-      void client.invalidateQueries({ queryKey: keys.planPreview });
-    }
-  };
+  const { run, overwrite, withdraw } = useStartActions({
+    state,
+    patch,
+    refresh,
+    abandoned,
+    client,
+  });
 
   /** The wizard is going away without copying: withdraw whatever was registered for it. */
   const close = () => {
     abandoned.current = true;
-    if (!state.started) discard();
+    if (state.started) return;
+    const uuid = state.commit?.offload.uuid;
+    if (uuid)
+      void bridge()
+        .copyd.cancel(uuid)
+        .catch(() => undefined);
+    discard();
   };
 
-  return { state, scan, stage, unstage, run, close };
+  return { state, scan, scanInner, stage, unstage, run, overwrite, withdraw, close };
 }
