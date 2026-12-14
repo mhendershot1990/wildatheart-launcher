@@ -42,10 +42,12 @@ const launcher: LauncherBridge = {
   copyd: {
     status: () => invoke("copyd:status"),
     scan: (mountPath) => invoke("copyd:scan", mountPath),
+    scanInner: (scanId) => invoke("copyd:scan-inner", scanId),
     manifest: (scanId) => invoke("copyd:manifest", scanId),
     stage: (reg, scanId) => invoke("copyd:stage", reg, scanId),
     register: (reg, scanId) => invoke("copyd:register", reg, scanId),
     discard: (scanId, keepScan) => invoke("copyd:discard", scanId, keepScan),
+    checkTargets: (offloadUuid) => invoke("copyd:check-targets", offloadUuid),
     start: (offloadUuid, options) => invoke("copyd:start", offloadUuid, options),
     retry: (offloadUuid, jobId, label) => invoke("copyd:retry", offloadUuid, jobId, label),
     cancel: (offloadUuid, jobIds) => invoke("copyd:cancel", offloadUuid, jobIds),

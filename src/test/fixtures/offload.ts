@@ -1,6 +1,6 @@
 import type { MountedVolume } from "../../../shared/bridge";
 import type { Offload, OffloadIssue, PlanLine, WorkstationMount } from "@/api/types";
-import type { CommitOut, JobDetail, ScanSummary } from "../../../shared/copyd";
+import type { CommitOut, JobDetail, ScanSummary, TargetCheck } from "../../../shared/copyd";
 
 export const volumes: MountedVolume[] = [
   {
@@ -168,7 +168,28 @@ export const scanSummary: Omit<ScanSummary, "scanId"> = {
   kinds: { video: 2 },
   vendor: "RED",
   reelName: "A003",
+  source: "/Volumes/A003",
+  nested: null,
 };
+
+/** A target check that found nothing at the destinations. */
+export const noExisting = (offloadUuid: string): TargetCheck => ({
+  offloadUuid,
+  planned: 8,
+  destinations: [
+    {
+      label: "NAS",
+      root: "/Volumes/WAH-RAID/Projects/WAH-2026-014",
+      checked: 8,
+      identical: 0,
+      different: 0,
+      history: [],
+      unreadable: 0,
+    },
+  ],
+  existing: [],
+  truncated: false,
+});
 
 export const commit: CommitOut = {
   offload: {

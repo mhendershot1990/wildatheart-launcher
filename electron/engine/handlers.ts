@@ -2,6 +2,7 @@ import type { OffloadRegistration, SwapDecision, UpdaterStatus } from "../../sha
 import { readManifestFiles } from "../copyd/ndjson";
 import type { CopydService } from "../copyd/service";
 import type { CommitOut, JobDetail, OffloadOut } from "../copyd/types";
+import { checkKept, requireConfirmed, scanAndKeep, scanInner } from "./checks";
 import type { EngineHolder } from "./holder";
 import { OffloadSessions, type KeptScan } from "./sessions";
 
@@ -83,10 +84,10 @@ async function checkJobs(svc: CopydService, offloadUuid: string, jobIds: unknown
 function offloadHandlers(deps: HandlerDeps, sessions: OffloadSessions): Record<string, Handler> {
   const svc = () => deps.engine.get();
   return {
-    "copyd:scan": async (mountPath: string) => {
-      const source = requireString(mountPath, "A source folder");
-      return sessions.keepScan(source, await (await svc()).offloads.scan(source));
-    },
+    "copyd:scan": async (mountPath: string) =>
+      scanAndKeep(svc, sessions, requireString(mountPath, "A source folder")),
+    "copyd:scan-inner": async (scanId: string) => scanInner(svc, sessions, scanId),
+    "copyd:check-targets": async (offloadUuid: string) => checkKept(svc, sessions, offloadUuid),
     "copyd:manifest": async (scanId: string) =>
       readManifestFiles(sessions.scan(scanId).scan.manifestPath),
     "copyd:stage": async (reg: OffloadRegistration, scanId: string) => {
@@ -99,8 +100,10 @@ function offloadHandlers(deps: HandlerDeps, sessions: OffloadSessions): Record<s
     "copyd:register": async (reg: OffloadRegistration, scanId: string) => {
       const kept = sessions.scan(scanId);
       const commit = await commitScan(await svc(), kept, { ...reg, source_root: kept.source });
-      sessions.dropScan(scanId);
-      sessions.keepCommit(commit);
+      // Committed: the scan stays (until the copy starts) so a withdrawn registration can be
+      // made again, e.g. with the existing targets excluded; it stages afresh then.
+      kept.staged = undefined;
+      sessions.keepCommit(commit, scanId);
       return commit;
     },
     "copyd:discard": async (scanId: string, keepScan?: boolean) => {
@@ -113,8 +116,10 @@ function offloadHandlers(deps: HandlerDeps, sessions: OffloadSessions): Record<s
     "copyd:start": async (offloadUuid: string, options?: unknown) => {
       const uuid = requireString(offloadUuid, "The offload");
       const commit = await commitFor(deps, sessions, uuid);
+      await requireConfirmed(svc, sessions, commit, options);
       // offloads.start keeps only the copy settings from options (copyd/offload.ts copyOptions).
       const started = await (await svc()).offloads.start(commit, options as never);
+      sessions.dropScan(sessions.kept(uuid)?.scanId);
       sessions.forget(uuid);
       return started;
     },

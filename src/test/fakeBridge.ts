@@ -15,6 +15,7 @@ import {
   mounts,
   offloads,
   planLines,
+  noExisting,
   scanSummary,
   volumes,
 } from "./fixtures/offload";
@@ -131,10 +132,12 @@ export function fakeCopyd(jobs: JobDetail[] = []): LauncherBridge["copyd"] {
   return {
     status: vi.fn(async () => engineReady),
     scan: vi.fn(async () => ({ ...scanSummary, scanId: "scan-1" })),
+    scanInner: vi.fn(async () => ({ ...scanSummary, scanId: "scan-2" })),
     manifest: vi.fn(async () => manifestFiles),
     stage: vi.fn(async () => ({ ...commit.offload, status: "registering", uuid: "o-staged" })),
     register: vi.fn(async () => commit),
     discard: vi.fn(async () => {}),
+    checkTargets: vi.fn(async (offloadUuid: string) => noExisting(offloadUuid)),
     start: vi.fn(async () => ({
       offloadUuid: commit.offload.uuid,
       planPath: "/tmp/plan.ndjson",

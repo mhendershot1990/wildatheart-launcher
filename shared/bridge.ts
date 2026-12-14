@@ -5,7 +5,6 @@ import type {
   CommitOut,
   CopydEvent,
   CopydStatus,
-  CopyOptions,
   JobDetail,
   ManifestFile,
   OffloadRegistration,
@@ -13,7 +12,9 @@ import type {
   RetriedOffload,
   ScanSummary,
   StartedOffload,
+  StartOptions,
   SwapDecision,
+  TargetCheck,
   UpdaterStatus,
 } from "./copyd";
 
@@ -152,6 +153,11 @@ export interface LauncherBridge {
     status(): Promise<CopydStatus>;
     /** Walk a card or folder (file-system info only); the manifest stays in the main process. */
     scan(mountPath: string): Promise<ScanSummary>;
+    /**
+     * The scan's source holds only one folder (`summary.nested`): scan that folder instead. The
+     * main process resolves it from the kept scan; the outer scan is forgotten.
+     */
+    scanInner(scanId: string): Promise<ScanSummary>;
     /** The scan's files (card-relative path, size, kind, clip hint), for the wizard's list. */
     manifest(scanId: string): Promise<ManifestFile[]>;
     /**
@@ -170,8 +176,16 @@ export interface LauncherBridge {
      * stays, so it can be staged again (e.g. with other destinations).
      */
     discard(scanId: string, keepScan?: boolean): Promise<void>;
-    /** Fetch the plan and start copying a registered offload (only the copy settings in options). */
-    start(offloadUuid: string, options?: CopyOptions): Promise<StartedOffload>;
+    /**
+     * Before starting an offload registered here: which planned targets already exist on each
+     * destination (size + mtime compared, nothing hashed), and any `ascmhl/` history there.
+     */
+    checkTargets(offloadUuid: string): Promise<TargetCheck>;
+    /**
+     * Fetch the plan and start copying a registered offload (only the copy settings in options).
+     * Refused while planned targets exist on a destination, unless `overwrite` confirms it.
+     */
+    start(offloadUuid: string, options?: StartOptions): Promise<StartedOffload>;
     retry(offloadUuid: string, jobId: string, destinationLabel?: string): Promise<RetriedOffload>;
     cancel(offloadUuid: string, jobIds?: string[]): Promise<void>;
     pause(jobId: string): Promise<unknown>;
