@@ -17,6 +17,12 @@ export interface KeptScan {
   nested: NestedSource | null;
   /** The registering offload made from this scan, once there is one (until it's committed). */
   staged?: StagedOffload;
+  /**
+   * The roll of a registration withdrawn before its copy started. Registering again uses it
+   * (unless another is asked for): its files are already registered under that roll, and the
+   * server refuses the same targets for a different roll (As-is would derive a new name).
+   */
+  withdrawnRoll?: string;
 }
 
 /** A registered offload the wizard is about to start. */

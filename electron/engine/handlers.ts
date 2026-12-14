@@ -99,7 +99,9 @@ function offloadHandlers(deps: HandlerDeps, sessions: OffloadSessions): Record<s
     },
     "copyd:register": async (reg: OffloadRegistration, scanId: string) => {
       const kept = sessions.scan(scanId);
-      const commit = await commitScan(await svc(), kept, { ...reg, source_root: kept.source });
+      const roll_name = reg.roll_name ?? kept.withdrawnRoll;
+      const body = { ...reg, source_root: kept.source, ...(roll_name ? { roll_name } : {}) };
+      const commit = await commitScan(await svc(), kept, body);
       // Committed: the scan stays (until the copy starts) so a withdrawn registration can be
       // made again, e.g. with the existing targets excluded; it stages afresh then.
       kept.staged = undefined;
@@ -132,8 +134,10 @@ function offloadHandlers(deps: HandlerDeps, sessions: OffloadSessions): Record<s
     "copyd:cancel": async (offloadUuid: string, jobIds: string[] = []) => {
       const uuid = requireString(offloadUuid, "The offload");
       const service = await svc();
+      await service.offloads.cancel(uuid, await checkJobs(service, uuid, jobIds));
+      const scan = sessions.scanOf(uuid);
+      if (scan) scan.withdrawnRoll = sessions.commit(uuid)?.offload.roll_name;
       sessions.forget(uuid);
-      return service.offloads.cancel(uuid, await checkJobs(service, uuid, jobIds));
     },
   };
 }

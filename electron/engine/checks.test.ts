@@ -119,6 +119,7 @@ async function registered(s: ReturnType<typeof setup>) {
     scanId: string;
   };
   await s.handlers["copyd:register"](REG, scanId);
+  return scanId;
 }
 
 describe("copyd:check-targets", () => {
@@ -177,5 +178,23 @@ describe("copyd:start never overwrites silently", () => {
     await registered(s);
     await s.handlers["copyd:start"]("o-1");
     expect(s.offloads.start).toHaveBeenCalled();
+  });
+});
+
+describe("withdraw and register again (exclude the existing files)", () => {
+  it("keeps the scan and the roll, so the same targets stay under the same roll", async () => {
+    const s = scenario();
+    const scanId = await registered(s);
+    await s.handlers["copyd:cancel"]("o-1");
+    expect(s.offloads.cancel).toHaveBeenCalledWith("o-1", []);
+    await expect(s.handlers["copyd:check-targets"]("o-1")).rejects.toThrow(/register it again/);
+    // As-is sends no roll name: the withdrawn one is used, with the new exclusions.
+    const asIs = { ...REG, roll_name: undefined, layout: "as_is", exclude: ["A001/same.R3D"] };
+    await s.handlers["copyd:register"](asIs, scanId);
+    expect(s.offloads.stage).toHaveBeenCalledTimes(2);
+    expect((s.offloads.stage.mock.calls as unknown[][])[1]).toEqual([
+      expect.objectContaining({ roll_name: "A001", exclude: ["A001/same.R3D"] }),
+      expect.objectContaining({ fileCount: 3 }),
+    ]);
   });
 });
