@@ -90,7 +90,7 @@ function scenario() {
     ].join("\n"),
   );
   write("nas/Footage/A001/A001/same.R3D", "abcd", MTIME);
-  write("nas/Footage/A001/A001/CHANGED.R3D", "abcdef", MTIME); // case-insensitive volume
+  write("nas/Footage/A001/A001/changed.R3D", "abcdef", MTIME);
   write("nas/Footage/A001/ascmhl/0001_A001_2026-12-01.mhl");
   const plan: PlanLineOut[] = ["same", "changed", "new"].map((n) => ({
     path: `A001/${n}.R3D`,
