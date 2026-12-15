@@ -99,7 +99,8 @@ async function cancelOnServer(ctx: Ctx, uuid: string): Promise<void> {
 
 async function startIndexJob(ctx: Ctx, params: StartJobParams): Promise<Partial<StartedOffload>> {
   const label = `${params.label} (in place)`;
-  const index = { ...params, mode: "index" as const, destinations: [], label };
+  const index: StartJobParams = { ...params, mode: "index", destinations: [], label };
+  delete index.overwrite; // in place: nothing is written
   try {
     return { indexJob: await ctx.copyd.request<JobDetail>("startJob", { ...index }) };
   } catch (err) {
@@ -107,14 +108,12 @@ async function startIndexJob(ctx: Ctx, params: StartJobParams): Promise<Partial<
   }
 }
 
-async function start(
-  ctx: Ctx,
-  commit: CommitOut,
-  options: CopyOptions = {},
-): Promise<StartedOffload> {
-  const { offload } = commit;
-  ctx.progress("planning", { pages: commit.plan_pages });
-  const plan = await writePlanFile(ctx.server, offload.uuid, ctx.planDir, commit.plan_pages);
+function jobParams(
+  { offload }: CommitOut,
+  planPath: string,
+  options: CopyOptions,
+  overwrite: boolean,
+): StartJobParams {
   const params: StartJobParams = {
     // Options first: they may only add these three settings, never replace the fixed fields.
     ...copyOptions(options),
@@ -122,9 +121,28 @@ async function start(
     destinations: currentRoots(offload),
     label: offload.roll_name,
     mode: "offload",
-    planPath: plan.planPath,
+    planPath,
     externalRef: offload.uuid,
   };
+  if (overwrite) params.overwrite = true;
+  return params;
+}
+
+/**
+ * `overwrite` is never read from `options` (they may come from the renderer): only the engine
+ * handler sets it, after `requireConfirmed` saw the user confirm a target check. Without it
+ * wah-copyd refuses every file that already exists at its target.
+ */
+async function start(
+  ctx: Ctx,
+  commit: CommitOut,
+  options: CopyOptions = {},
+  overwrite = false,
+): Promise<StartedOffload> {
+  const { offload } = commit;
+  ctx.progress("planning", { pages: commit.plan_pages });
+  const plan = await writePlanFile(ctx.server, offload.uuid, ctx.planDir, commit.plan_pages);
+  const params = jobParams(commit, plan.planPath, options, overwrite);
   ctx.progress("starting", { destinations: params.destinations?.length ?? 0 });
   try {
     const copyJob = await ctx.copyd.request<JobDetail>("startJob", { ...params });
@@ -205,7 +223,9 @@ export function createOffloadFlow(deps: OffloadFlowDeps) {
       return commit(ctx, staged, card);
     },
     commit: (staged: StagedOffload, card: ScanResult) => commit(ctx, staged, card),
-    start: (commit: CommitOut, options?: CopyOptions) => start(ctx, commit, options),
+    /** `overwrite`: the user confirmed replacing existing targets (see `start`). */
+    start: (commit: CommitOut, options?: CopyOptions, overwrite?: boolean) =>
+      start(ctx, commit, options, overwrite),
     /** The committed plan, page by page (for the target check before starting). */
     planPages: (commit: CommitOut) => planPages(ctx.server, commit.offload.uuid, commit.plan_pages),
     /** Scan, register and start in one go. */

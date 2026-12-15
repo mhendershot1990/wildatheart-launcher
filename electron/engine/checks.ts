@@ -59,22 +59,26 @@ function refusal(check: TargetCheck): Error {
 }
 
 /**
- * Never overwrite silently: wah-copyd replaces existing targets without asking. Without the
- * user's confirmation the targets are looked up again now and any existing one stops the start;
- * a confirmation counts only after the user was shown a check.
+ * Never overwrite silently. wah-copyd itself refuses existing targets unless the job is started
+ * with `overwrite`; this check turns that into a decision the user sees before anything copies.
+ * Without the user's confirmation the targets are looked up again now and any existing one stops
+ * the start; a confirmation counts only after the user was shown a check. Returns whether the
+ * start may pass `overwrite` on to wah-copyd.
  */
 export async function requireConfirmed(
   svc: Svc,
   sessions: OffloadSessions,
   commit: CommitOut,
   options: unknown,
-): Promise<void> {
+): Promise<boolean> {
   const overwrite = (options as StartOptions | undefined)?.overwrite === true;
   const kept = sessions.kept(commit.offload.uuid);
   if (overwrite) {
-    if (kept && !kept.check) throw new Error("Check the destinations before overwriting.");
-    return;
+    // Only the wizard that registered this offload, and showed its check, can confirm an overwrite.
+    if (!kept?.check) throw new Error("Check the destinations before overwriting.");
+    return true;
   }
   const check = await runCheck(svc, sessions, commit);
   if (existingCount(check) > 0) throw refusal(check);
+  return false;
 }
