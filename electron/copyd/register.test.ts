@@ -115,6 +115,12 @@ describe("refusalMessage", () => {
         "x",
       ),
     ).toMatch(/\(z\)/);
+    expect(
+      refusalMessage(
+        { code: "invalid_override_profile", message: "", details: { profiles: ["old"] } },
+        "x",
+      ),
+    ).toMatch(/\(old\)/);
     expect(refusalMessage({ code: "roll_name_taken", message: "Roll A exists." }, "Updating")).toBe(
       "Updating: Roll A exists.",
     );
@@ -122,6 +128,22 @@ describe("refusalMessage", () => {
 });
 
 describe("editFor", () => {
+  it("re-sends the Send to choices with the exclusions, and none for as-is", () => {
+    const reg = {
+      project: "p",
+      source_root: "/",
+      destinations: [],
+      exclude: ["B"],
+      profile_overrides: { "A/x.R3D": "graded" },
+    };
+    expect(editFor(reg, OFFLOAD)).toMatchObject({
+      exclude: ["B"],
+      profile_overrides: { "A/x.R3D": "graded" },
+    });
+    const asIs = { ...reg, layout: "as_is" as const };
+    expect(editFor(asIs, OFFLOAD).profile_overrides).toEqual({});
+  });
+
   it("sends layout, folder and exclusions, and only the roll values that changed", () => {
     const reg = {
       project: "p",
@@ -135,6 +157,7 @@ describe("editFor", () => {
       layout: "rules",
       as_is_folder: null,
       exclude: [],
+      profile_overrides: {},
       roll_name: "A002",
       shoot_day_uuid: "d-1",
     });
@@ -149,6 +172,7 @@ describe("editFor", () => {
       layout: "as_is",
       as_is_folder: "X",
       exclude: [],
+      profile_overrides: {},
       camera_uuid: null,
     });
   });

@@ -38,8 +38,22 @@ export function detailsBlock(preview: PlanPreview | undefined): string | null {
   return null;
 }
 
+/** Why Review can't continue: more "Send to…" choices than the server takes. */
+export function overridesBlock(overrides: number): string | null {
+  if (overrides <= MAX_EXCLUDED) return null;
+  return `Too many separate "Send to…" choices (${overrides}; at most ${MAX_EXCLUDED}).`;
+}
+
 /** Why Review can't continue: nothing to copy, a conflict, or too many separate exclusions. */
-export function reviewBlock(preview: PlanPreview | undefined, excluded: number): string | null {
+export function reviewBlock(
+  preview: PlanPreview | undefined,
+  excluded: number,
+  overrides = 0,
+): string | null {
+  return overridesBlock(overrides) ?? planBlock(preview, excluded);
+}
+
+function planBlock(preview: PlanPreview | undefined, excluded: number): string | null {
   if (excluded > MAX_EXCLUDED) {
     return `Too many separate deselections (${excluded}; at most ${MAX_EXCLUDED}). Deselect whole folders instead.`;
   }

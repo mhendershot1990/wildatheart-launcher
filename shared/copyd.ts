@@ -90,6 +90,8 @@ export interface OffloadRegistration {
   as_is_folder?: string;
   /** Card-relative files or folders to register but not copy (max 10,000). */
   exclude?: string[];
+  /** rules only: card path → path profile key, for this offload (the server checks both). */
+  profile_overrides?: Record<string, string>;
   camera_uuid?: string;
   shoot_day_uuid?: string;
   source_root: string;
@@ -127,6 +129,7 @@ export interface RegisteredOffload {
   layout?: OffloadLayout;
   as_is_folder?: string | null;
   exclude?: string[];
+  profile_overrides?: Record<string, string>;
   camera_uuid?: string | null;
   shoot_day_uuid?: string | null;
   [key: string]: unknown;

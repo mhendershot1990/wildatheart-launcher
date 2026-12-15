@@ -43,6 +43,17 @@ export function usePlanPreview(input: PreviewInput) {
   });
 }
 
+function overrideProblem(err: ApiError): string {
+  const list = (key: string) => {
+    const items = err.details[key];
+    return (Array.isArray(items) ? (items as string[]) : []).slice(0, 3).join(", ");
+  };
+  if (err.code === "unknown_override_path") {
+    return `Some "Send to…" choices name files that aren't on the source (${list("paths")}). Scan the source again.`;
+  }
+  return `A "Send to…" folder can't be used (${list("profiles")}): choose another, or reset it to the project's rules.`;
+}
+
 /** The preview's refusal as something to act on (dev-docs/03 Previewing a plan). */
 export function previewProblem(err: unknown): string {
   if (!(err instanceof ApiError)) return errorMessage(err);
@@ -50,6 +61,9 @@ export function previewProblem(err: unknown): string {
   switch (err.code) {
     case "unknown_excluded_path":
       return `Some deselected items aren't on the source (${paths.slice(0, 3).join(", ")}). Select all and try again, or scan the source again.`;
+    case "unknown_override_path":
+    case "invalid_override_profile":
+      return overrideProblem(err);
     case "profile_not_offloadable":
       return `The project's copy rules can't be used for an offload: ${err.message} Ask an admin to fix the rules, or copy it As-is.`;
     case "offload_already_committed":
