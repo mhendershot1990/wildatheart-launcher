@@ -19,7 +19,7 @@ import {
   scanSummary,
   volumes,
 } from "./fixtures/offload";
-import { manifestFiles, previewFor } from "./fixtures/preview";
+import { launcherProfiles, manifestFiles, previewFor } from "./fixtures/preview";
 import { cameras, health, projectDetail, projects, session, shootDays } from "./fixtures/projects";
 import {
   clipDetail,
@@ -60,6 +60,7 @@ const ROUTES: Array<[RegExp, (m: RegExpMatchArray, req: ApiRequest) => unknown]>
   [/^\/workstation\/mounts$/, () => mounts],
   [/^\/clips\/([^/]+)$/, (m) => clipDetail(m[1])],
   [/^\/projects\/[^/]+\/resolve-projects$/, () => resolveProjects],
+  [/^\/projects\/[^/]+\/path-profiles$/, () => launcherProfiles],
   [/^\/render-presets$/, () => presets],
   [/^\/job-recipes$/, () => recipes],
   [/^\/resolve-jobs$/, () => page(resolveJobs)],

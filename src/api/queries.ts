@@ -26,6 +26,12 @@ export const useShootDays = (uuid: string) =>
     queryFn: () => fetchAll((c) => api.projects.shootDays(uuid, c)),
   });
 
+export const useLauncherProfiles = (uuid: string) =>
+  useQuery({
+    queryKey: keys.launcherProfiles(uuid),
+    queryFn: () => api.projects.launcherProfiles(uuid),
+  });
+
 export const useCameras = (uuid: string) =>
   useQuery({
     queryKey: keys.cameras(uuid),

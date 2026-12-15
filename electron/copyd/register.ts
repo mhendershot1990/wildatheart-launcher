@@ -64,6 +64,7 @@ export function editFor(reg: OffloadRegistration, offload: OffloadOut): OffloadE
     layout: reg.layout ?? "rules",
     as_is_folder: reg.as_is_folder ?? null,
     exclude: reg.exclude ?? [],
+    profile_overrides: reg.layout === "as_is" ? {} : (reg.profile_overrides ?? {}),
     ...rollEdit(reg, offload),
   };
 }
@@ -100,6 +101,16 @@ function labels(details: Record<string, unknown> | undefined): string[] {
   return variables.map((v: { label?: unknown; name?: unknown }) => String(v.label ?? v.name));
 }
 
+function overrideMessage(error: Failed["error"]): string | null {
+  if (error.code !== "unknown_override_path" && error.code !== "invalid_override_profile") {
+    return null;
+  }
+  if (error.code === "unknown_override_path") {
+    return `Some "Send to…" choices name files that aren't on the source any more (${list(strings(error.details?.paths))}). Close the wizard and offload the source again.`;
+  }
+  return `A "Send to…" folder can't be used any more (${list(strings(error.details?.profiles))}): it was archived or changed. Go back to Review and choose another.`;
+}
+
 /** What to tell the person when the server refuses the plan (the codes in dev-docs/03 §2). */
 export function refusalMessage(error: Failed["error"], what: string): string {
   const details = error.details;
@@ -115,7 +126,7 @@ export function refusalMessage(error: Failed["error"], what: string): string {
     case "offload_already_committed":
       return "This offload was already registered. Close the wizard and find it under Offloads.";
     default:
-      return `${what}: ${error.message}`;
+      return overrideMessage(error) ?? `${what}: ${error.message}`;
   }
 }
 

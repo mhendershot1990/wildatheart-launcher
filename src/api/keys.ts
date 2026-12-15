@@ -5,6 +5,7 @@ export const keys = {
   project: (uuid: string) => ["projects", uuid] as const,
   shootDays: (uuid: string) => ["projects", uuid, "shoot-days"] as const,
   cameras: (uuid: string) => ["projects", uuid, "cameras"] as const,
+  launcherProfiles: (uuid: string) => ["projects", uuid, "launcher-profiles"] as const,
   rolls: (uuid: string) => ["projects", uuid, "rolls"] as const,
   clips: (uuid: string) => ["projects", uuid, "clips"] as const,
   // Outside "projects" so invalidating a project's queries never touches the progress count.

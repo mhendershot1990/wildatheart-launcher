@@ -69,8 +69,20 @@ describe("destinationChoices", () => {
 
 describe("buildRegistration", () => {
   const choices = destinationChoices({ project, source, mounts, volumes, folders: [] });
-  const build = (f: Partial<WizardForm>, exclude: string[] = []) =>
-    buildRegistration({ project, source, form: form(f), choices, reoffload: false, exclude });
+  const build = (
+    f: Partial<WizardForm>,
+    exclude: string[] = [],
+    profileOverrides: Record<string, string> = {},
+  ) =>
+    buildRegistration({
+      project,
+      source,
+      form: form(f),
+      choices,
+      reoffload: false,
+      exclude,
+      profileOverrides,
+    });
 
   it("builds a camera card's POST /offloads body from the chosen destinations", () => {
     const reg = build(
@@ -81,6 +93,7 @@ describe("buildRegistration", () => {
       project: project.uuid,
       layout: "rules",
       exclude: ["A003/clip1"],
+      profile_overrides: {},
       roll_name: "A003",
       camera_uuid: "c-a",
       source_root: "/Volumes/A003",
@@ -107,6 +120,14 @@ describe("buildRegistration", () => {
     expect(build({ layout: "as_is" })).not.toHaveProperty("as_is_folder");
   });
 
+  it("sends the Send to choices for the rules layout only", () => {
+    const choice = { "A003/x.R3D": "graded" };
+    const rules = build({ roll: "A003", destinations: ["nas"] }, [], choice);
+    expect(rules.profile_overrides).toEqual(choice);
+    const asIs = build({ layout: "as_is", destinations: ["nas"] }, [], choice);
+    expect(asIs).not.toHaveProperty("profile_overrides");
+  });
+
   it("previews with the same values, leaving out an invalid roll name", () => {
     expect(planValues(form({ roll: "-bad", day: "sd-1" }), [])).toEqual({
       layout: "rules",
@@ -114,7 +135,16 @@ describe("buildRegistration", () => {
       camera_uuid: null,
       shoot_day_uuid: "sd-1",
       exclude: [],
+      profile_overrides: {},
     });
+    const choice = { "A003/x.R3D": "graded" };
+    expect(planValues(form({ roll: "A003" }), [], choice)).toMatchObject({
+      profile_overrides: choice,
+    });
+    // As-is ignores the rules, so it never sends overrides (the server refuses the mix).
+    expect(planValues(form({ layout: "as_is" }), [], choice)).not.toHaveProperty(
+      "profile_overrides",
+    );
     expect(planValues(form({ layout: "as_is" }), ["x"])).toEqual({
       layout: "as_is",
       as_is_folder: null,

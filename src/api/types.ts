@@ -200,6 +200,8 @@ export interface Offload {
   as_is_folder: string | null;
   /** Card-relative files or folders registered but not copied. */
   exclude: string[];
+  /** Card-relative file or folder → path profile key chosen for this offload only. */
+  profile_overrides: Record<string, string>;
   source_root: string;
   is_reoffload: boolean;
   expected_file_count: number;
@@ -229,6 +231,8 @@ export interface PlanPreviewRequest {
   camera_uuid?: Uuid | null;
   shoot_day_uuid?: Uuid | null;
   exclude?: string[];
+  /** Card path → path profile key; replaces the offload's own. rules layout only. */
+  profile_overrides?: Record<string, string>;
 }
 
 export interface VariableOption {
@@ -248,11 +252,37 @@ export interface MissingVariable {
   options: VariableOption[] | null;
 }
 
+/** One path profile of the project (PathProfileOut), as the "Send to…" dropdown lists it. */
+export interface PathProfile {
+  uuid: Uuid;
+  key: string;
+  label: string;
+  asset_type_key: string | null;
+  app: "launcher" | "resolve" | "any";
+  folder_template: string;
+}
+
+/** Who chose a plan row's profile: the user's override, a copy rule, or the default. */
+export type PlanSource = "override" | "rule" | "default";
+
+/** What one `profile_overrides` entry did: the clips it governs and where they go. */
+export interface PlanOverride {
+  /** The override's card path (the clip's first file in the wizard). */
+  path: string;
+  profile: string;
+  /** null: a value the profile needs is missing. */
+  target_folder: string | null;
+  clip_count: number;
+  file_count: number;
+  bytes: number;
+}
+
 /** One target folder of the plan, per action and asset type. */
 export interface PlanFolder {
   action: PlanAction;
   asset_type: string;
   profile: string | null;
+  source: PlanSource;
   /** "": the project root itself; null: not copied, or a value it needs is missing. */
   target_folder: string | null;
   file_count: number;
@@ -268,6 +298,7 @@ export interface PlanPreview {
   bytes: number;
   files_by_plan_state: Partial<Record<"planned" | "not_planned" | "in_place", number>>;
   folders: PlanFolder[];
+  overrides: PlanOverride[];
   missing_variables: MissingVariable[];
   /** Planned targets another roll's files already use (max 20). */
   conflicts: string[];

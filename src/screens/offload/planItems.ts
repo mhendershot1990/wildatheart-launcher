@@ -91,3 +91,24 @@ export function excludePaths(items: readonly PlanItem[], excluded: ReadonlySet<s
   for (const path of out) result.add(ancestors(path).find(full) ?? path);
   return [...result];
 }
+
+/** Row key → path profile key, the user's "Send to…" choices (a row left out follows the rules). */
+export type RowOverrides = Readonly<Record<string, string>>;
+
+/**
+ * The choices as the server's `profile_overrides`: each row's first file path (a clip is governed
+ * when any of its files is covered, so one path per row is exact) → profile key. Rows that are
+ * deselected or gone are left out: the server skips them anyway, and a stale path is a 422.
+ */
+export function profileOverrides(
+  items: readonly PlanItem[],
+  overrides: RowOverrides,
+  excluded: ReadonlySet<string>,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const item of items) {
+    const profile = overrides[item.key];
+    if (profile && !excluded.has(item.key)) out[item.paths[0]] = profile;
+  }
+  return out;
+}

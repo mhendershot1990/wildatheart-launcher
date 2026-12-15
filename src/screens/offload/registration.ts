@@ -139,10 +139,16 @@ interface RegistrationInput {
   choices: DestinationChoice[];
   reoffload: boolean;
   exclude: string[];
+  /** rules only: card path → profile key ("Send to…" choices). */
+  profileOverrides: Record<string, string>;
 }
 
 /** The values that decide the plan: what the preview and the registration both send. */
-export function planValues(form: WizardForm, exclude: string[]) {
+export function planValues(
+  form: WizardForm,
+  exclude: string[],
+  profileOverrides: Record<string, string> = {},
+) {
   if (form.layout === "as_is") {
     return { layout: form.layout, as_is_folder: normalFolder(form.asIsFolder), exclude };
   }
@@ -153,6 +159,7 @@ export function planValues(form: WizardForm, exclude: string[]) {
     camera_uuid: form.camera,
     shoot_day_uuid: form.day,
     exclude,
+    profile_overrides: profileOverrides,
   };
 }
 
@@ -177,6 +184,7 @@ export function buildRegistration(input: RegistrationInput): OffloadRegistration
     return reg;
   }
   reg.roll_name = form.roll.trim();
+  reg.profile_overrides = input.profileOverrides;
   reg.reoffload = input.reoffload;
   if (form.camera) reg.camera_uuid = form.camera;
   if (form.day) reg.shoot_day_uuid = form.day;

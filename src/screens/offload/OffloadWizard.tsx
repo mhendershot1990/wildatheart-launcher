@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { useCopydStatus } from "@/api/copyd";
 import { Modal } from "@/components/ui/Modal";
 import { useProjectId } from "@/state/project";
@@ -8,6 +8,7 @@ import { CopyingStep } from "./PlanPreview";
 import type { OffloadSource } from "./registration";
 import type { ScanSummary } from "../../../shared/copyd";
 import { ReviewStep } from "./ReviewStep";
+import type { SendToProps } from "./SendTo";
 import { useWizard, type Wizard } from "./useWizard";
 import { DestinationsStep, StepBar } from "./WizardSteps";
 import { WizardFooter } from "./WizardFooter";
@@ -48,8 +49,30 @@ function DetailsBody({ w, projectId }: BodyProps) {
   );
 }
 
+function useSendTo(w: Wizard): SendToProps | undefined {
+  const { chosen, setChosen } = w;
+  const onChoose = useCallback(
+    (key: string, profile: string | null) =>
+      setChosen((prev) => {
+        const next = { ...prev };
+        delete next[key];
+        if (profile) next[key] = profile;
+        return next;
+      }),
+    [setChosen],
+  );
+  const overrides = w.preview.data?.overrides;
+  const targets = useMemo(
+    () => new Map((overrides ?? []).map((o) => [o.path, o.target_folder])),
+    [overrides],
+  );
+  if (w.form.layout !== "rules") return undefined;
+  return { profiles: w.profiles, chosen, targets, onChoose };
+}
+
 function ReviewBody({ w }: BodyProps) {
   const { form, flow } = w;
+  const sendTo = useSendTo(w);
   const rollName =
     form.layout === "rules" ? form.roll.trim() : (flow.state.staged?.roll_name ?? null);
   return (
@@ -59,6 +82,7 @@ function ReviewBody({ w }: BodyProps) {
       items={w.items}
       excluded={w.excluded}
       onExcludedChange={w.setExcluded}
+      sendTo={sendTo}
     />
   );
 }

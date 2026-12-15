@@ -18,6 +18,7 @@ import type {
   Offload,
   OffloadIssue,
   Page,
+  PathProfile,
   PlanPage,
   PlanPreview,
   PlanPreviewRequest,
@@ -65,6 +66,9 @@ export const projects = {
   /** The copy plan a manifest would get with these values, and what it still needs. Read-only. */
   previewPlan: (uuid: string, body: PlanPreviewRequest) =>
     post<PlanPreview>(`/projects/${uuid}/copy-rules/preview`, body),
+  /** The project's effective, non-archived path profiles the launcher may use. */
+  launcherProfiles: (uuid: string) =>
+    get<PathProfile[]>(`/projects/${uuid}/path-profiles`, { app: "launcher" }),
   resolveProjects: (uuid: string) => get<ResolveProject[]>(`/projects/${uuid}/resolve-projects`),
 };
 

@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import {
   useCameras,
+  useLauncherProfiles,
   useOffloads,
   useProject,
   useRolls,
@@ -9,7 +10,7 @@ import {
   useWorkstationMounts,
 } from "@/api/queries";
 import type { Project } from "@/api/types";
-import { excludePaths, planItems } from "./planItems";
+import { excludePaths, planItems, profileOverrides, type RowOverrides } from "./planItems";
 import {
   buildRegistration,
   defaultRollName,
@@ -68,14 +69,14 @@ const initialForm = (source: OffloadSource): WizardForm => ({
 function blockFor(
   step: StepId,
   form: WizardForm,
-  ctx: { preview: ReturnType<typeof usePlanPreview>; excluded: number },
+  ctx: { preview: ReturnType<typeof usePlanPreview>; excluded: number; overrides: number },
 ) {
   const preview = ctx.preview.data;
   if (step === "mode") return form.layout === "as_is" ? folderProblem(form.asIsFolder) : null;
   if (step === "destinations") return destinationProblem(form);
   if (ctx.preview.isError) return previewProblem(ctx.preview.error);
   if (step === "details") return rollProblem(form) ?? detailsBlock(preview);
-  if (step === "review") return reviewBlock(preview, ctx.excluded);
+  if (step === "review") return reviewBlock(preview, ctx.excluded, ctx.overrides);
   return null;
 }
 
@@ -88,7 +89,12 @@ export function useWizard(projectId: string, source: OffloadSource, step: StepId
   const { scan, files, staged } = flow.state;
   const items = useMemo(() => planItems(files ?? []), [files]);
   const exclude = useMemo(() => excludePaths(items, excluded), [items, excluded]);
-  const values = useMemo(() => planValues(form, exclude), [form, exclude]);
+  const [chosen, setChosen] = useState<RowOverrides>({});
+  const overrides = useMemo(
+    () => profileOverrides(items, chosen, excluded),
+    [items, chosen, excluded],
+  );
+  const values = useMemo(() => planValues(form, exclude, overrides), [form, exclude, overrides]);
   const big = needsStaging(scan);
   const preview = usePlanPreview({
     project: projectId,
@@ -110,6 +116,7 @@ export function useWizard(projectId: string, source: OffloadSource, step: StepId
       choices,
       reoffload: roll.reoffload,
       exclude: withExcluded ? excludePaths(items, withExcluded) : exclude,
+      profileOverrides: withExcluded ? profileOverrides(items, chosen, withExcluded) : overrides,
     });
   return {
     project,
@@ -121,6 +128,9 @@ export function useWizard(projectId: string, source: OffloadSource, step: StepId
     items,
     excluded,
     setExcluded,
+    chosen,
+    setChosen,
+    profiles: useLauncherProfiles(projectId).data ?? [],
     preview,
     steps: stepsFor(form.layout, big),
     big,
@@ -128,7 +138,11 @@ export function useWizard(projectId: string, source: OffloadSource, step: StepId
     nasHint,
     existing: roll.existing,
     registration,
-    block: blockFor(step, form, { preview, excluded: exclude.length }),
+    block: blockFor(step, form, {
+      preview,
+      excluded: exclude.length,
+      overrides: Object.keys(overrides).length,
+    }),
   };
 }
 
