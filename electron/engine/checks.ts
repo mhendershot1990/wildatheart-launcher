@@ -74,7 +74,8 @@ export async function requireConfirmed(
   const overwrite = (options as StartOptions | undefined)?.overwrite === true;
   const kept = sessions.kept(commit.offload.uuid);
   if (overwrite) {
-    if (kept && !kept.check) throw new Error("Check the destinations before overwriting.");
+    // Only the wizard that registered this offload, and showed its check, can confirm an overwrite.
+    if (!kept?.check) throw new Error("Check the destinations before overwriting.");
     return true;
   }
   const check = await runCheck(svc, sessions, commit);
