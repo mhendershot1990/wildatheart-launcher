@@ -57,6 +57,8 @@ export interface JobDetail {
   hashAlgos: string[];
   verifyMode: "standard" | "paranoid";
   maxRetries: number;
+  /** wah-copyd after 0.1.0: whether the job may replace files already at a target path. */
+  overwrite?: boolean;
   createdAt: string;
   startedAt?: string;
   finishedAt?: string;

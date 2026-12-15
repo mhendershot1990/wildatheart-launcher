@@ -161,7 +161,8 @@ describe("copyd:start never overwrites silently", () => {
     );
     expect(s.offloads.start).not.toHaveBeenCalled();
     await s.handlers["copyd:start"]("o-1", { overwrite: true });
-    expect(s.offloads.start).toHaveBeenCalled();
+    // The confirmation reaches wah-copyd as the job's overwrite option.
+    expect(s.offloads.start).toHaveBeenCalledWith(expect.anything(), { overwrite: true }, true);
   });
 
   it("wants a check shown before an overwrite confirmation counts", async () => {
@@ -177,7 +178,8 @@ describe("copyd:start never overwrites silently", () => {
     fs.rmSync(path.join(tmp, "nas"), { recursive: true });
     await registered(s);
     await s.handlers["copyd:start"]("o-1");
-    expect(s.offloads.start).toHaveBeenCalled();
+    // Nothing confirmed: wah-copyd refuses any target that appears meanwhile on its own.
+    expect(s.offloads.start).toHaveBeenCalledWith(expect.anything(), undefined, false);
   });
 });
 

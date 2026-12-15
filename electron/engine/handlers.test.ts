@@ -73,7 +73,11 @@ describe("copyd:start", () => {
     const { scanId } = (await handlers["copyd:scan"]("/Volumes/A001")) as { scanId: string };
     await handlers["copyd:register"](REG, scanId);
     await handlers["copyd:start"]("o-1", { verifyMode: "paranoid", source: "/etc" });
-    expect(offloads.start).toHaveBeenCalledWith(COMMIT, { verifyMode: "paranoid", source: "/etc" });
+    expect(offloads.start).toHaveBeenCalledWith(
+      COMMIT,
+      { verifyMode: "paranoid", source: "/etc" },
+      false, // no overwrite confirmed
+    );
     expect(getOffload).not.toHaveBeenCalled();
   });
 

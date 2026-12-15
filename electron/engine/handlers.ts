@@ -118,9 +118,10 @@ function offloadHandlers(deps: HandlerDeps, sessions: OffloadSessions): Record<s
     "copyd:start": async (offloadUuid: string, options?: unknown) => {
       const uuid = requireString(offloadUuid, "The offload");
       const commit = await commitFor(deps, sessions, uuid);
-      await requireConfirmed(svc, sessions, commit, options);
-      // offloads.start keeps only the copy settings from options (copyd/offload.ts copyOptions).
-      const started = await (await svc()).offloads.start(commit, options as never);
+      const overwrite = await requireConfirmed(svc, sessions, commit, options);
+      // offloads.start keeps only the copy settings from options (copyd/offload.ts copyOptions);
+      // wah-copyd may replace existing targets only when the user confirmed it.
+      const started = await (await svc()).offloads.start(commit, options as never, overwrite);
       sessions.dropScan(sessions.kept(uuid)?.scanId);
       sessions.forget(uuid);
       return started;
