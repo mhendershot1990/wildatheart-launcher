@@ -77,30 +77,12 @@ export interface ProjectCreate {
   fields?: Record<string, string | number>;
 }
 
-/** OptionOut: one choice of a `choice` project field. */
-export interface ProjectFieldOption {
-  uuid: Uuid;
-  value: string;
-  label: string;
-  sort_order: number;
-  attributes: Record<string, unknown>;
-  archived_at: string | null;
-  version: number;
-}
-
-/** ProjectFieldOut: an admin-defined project field (Admin → Project fields). */
-export interface ProjectField {
-  uuid: Uuid;
-  key: string;
-  label: string;
-  field_type: "text" | "date" | "choice" | "number";
-  required: boolean;
-  pattern: string | null;
-  sort_order: number;
-  archived_at: string | null;
-  version: number;
-  options: ProjectFieldOption[];
-}
+export type {
+  ProjectField,
+  ProjectFieldOption,
+  ProjectFolderPreview,
+  ProjectFolderPreviewRequest,
+} from "./projectTypes";
 
 /** ProjectUpdate: `fields` sets project field values (null clears one). Producers and admins. */
 export type ProjectUpdate = Partial<ProjectCreate> & { fields?: Record<string, string | null> };

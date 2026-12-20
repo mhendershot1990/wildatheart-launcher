@@ -56,6 +56,20 @@ describe("New project", () => {
   });
 });
 
+describe("New project folder preview", () => {
+  it("says what's missing, then shows where the project will be filed", async () => {
+    await openModal();
+    expect(await screen.findByText(/Fill in Program, Publish date, Short title/)).toBeTruthy();
+    type("Program", "WAHR");
+    type("Publish date", "2026-03-14");
+    type("Short title", "Spring-Retreat");
+    const folder = await screen.findByLabelText("Project folder", {}, { timeout: 2000 });
+    expect(folder.textContent).toBe(
+      "Production NAS / 01_EVENTS/WAHR/2026/2026-03-14_WAHR_Spring-Retreat",
+    );
+  });
+});
+
 describe("Add shoot day", () => {
   function renderAdd() {
     const bridge = installFakeBridge();

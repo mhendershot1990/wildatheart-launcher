@@ -1,5 +1,14 @@
 import type { SessionInfo } from "../../../shared/bridge";
-import type { Camera, Health, Project, ProjectDetail, ProjectField, ShootDay } from "@/api/types";
+import type {
+  Camera,
+  Health,
+  Project,
+  ProjectDetail,
+  ProjectField,
+  ProjectFolderPreview,
+  ProjectFolderPreviewRequest,
+  ShootDay,
+} from "@/api/types";
 
 const T = "2026-12-01T09:00:00Z";
 
@@ -147,3 +156,20 @@ export const projectFields: ProjectField[] = [
     options: [],
   },
 ];
+
+/** POST /projects/folder-preview, the playbook's template filled from the request. */
+export function folderPreviewFor(body: ProjectFolderPreviewRequest): ProjectFolderPreview {
+  const f = body.fields;
+  const missing = ["program", "publish_date", "short_title"].filter((k) => f[k] === undefined);
+  const category = f.program === "CAP" ? "02_PODCASTS" : "01_EVENTS";
+  const date = String(f.publish_date ?? "");
+  const path = `${category}/${f.program}/${date.slice(0, 4)}/${date}_${f.program}_${f.short_title}`;
+  return {
+    storage_root: "primary",
+    storage_root_label: "Production NAS",
+    root_path: missing.length ? null : path,
+    missing,
+    problem: null,
+    taken: false,
+  };
+}
