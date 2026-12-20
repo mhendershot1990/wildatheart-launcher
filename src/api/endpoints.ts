@@ -24,11 +24,13 @@ import type {
   PlanPreviewRequest,
   Project,
   ProjectCreate,
+  ProjectField,
   ProjectDetail,
   ProjectUpdate,
   Roll,
   SessionUser,
   ShootDay,
+  ShootDayCreate,
   WorkstationMount,
 } from "./types";
 
@@ -43,6 +45,11 @@ export const system = {
     post<SessionUser>("/auth/change-password", { current_password, new_password }),
 };
 
+/** Admin-defined project fields (Program, Publish date …); archived ones left out. */
+export const projectFields = {
+  list: () => get<ProjectField[]>("/project-fields"),
+};
+
 export const projects = {
   list: (status?: string, cursor?: string) =>
     get<Page<Project>>("/projects", { status, limit: PAGE_LIMIT, cursor }),
@@ -55,7 +62,7 @@ export const projects = {
     get<Page<ShootDay>>(`/projects/${uuid}/shoot-days`, { limit: PAGE_LIMIT, cursor }),
   cameras: (uuid: string, cursor?: string) =>
     get<Page<Camera>>(`/projects/${uuid}/cameras`, { limit: PAGE_LIMIT, cursor }),
-  createShootDay: (uuid: string, body: { day_number: number; date?: string | null }) =>
+  createShootDay: (uuid: string, body: ShootDayCreate) =>
     create<ShootDay>(`/projects/${uuid}/shoot-days`, body),
   createCamera: (uuid: string, body: { label: string }) =>
     create<Camera>(`/projects/${uuid}/cameras`, body),

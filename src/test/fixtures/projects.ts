@@ -1,5 +1,5 @@
 import type { SessionInfo } from "../../../shared/bridge";
-import type { Camera, Health, Project, ProjectDetail, ShootDay } from "@/api/types";
+import type { Camera, Health, Project, ProjectDetail, ProjectField, ShootDay } from "@/api/types";
 
 const T = "2026-12-01T09:00:00Z";
 
@@ -75,6 +75,7 @@ const day = (n: number): ShootDay => ({
   day_number: n,
   date: `2026-12-0${n}`,
   unit: "main",
+  label: n === 2 ? "INTERVIEW" : null,
   notes: null,
   version: 1,
 });
@@ -95,4 +96,54 @@ export const cameras: Camera[] = [
   camera("A", "RED", "V-RAPTOR [X]"),
   camera("B", "Sony", "BURANO"),
   camera("C", "Blackmagic", "PYXIS 6K"),
+];
+
+const option = (value: string, n: number, category: string) => ({
+  uuid: `o-${value}`,
+  value,
+  label: value,
+  sort_order: n,
+  attributes: { category },
+  archived_at: null,
+  version: 1,
+});
+
+/** GET /project-fields: the example playbook's three fields. */
+export const projectFields: ProjectField[] = [
+  {
+    uuid: "f-program",
+    key: "program",
+    label: "Program",
+    field_type: "choice",
+    required: true,
+    pattern: null,
+    sort_order: 1,
+    archived_at: null,
+    version: 1,
+    options: [option("WAHR", 1, "01_EVENTS"), option("CAP", 2, "02_PODCASTS")],
+  },
+  {
+    uuid: "f-date",
+    key: "publish_date",
+    label: "Publish date",
+    field_type: "date",
+    required: true,
+    pattern: null,
+    sort_order: 2,
+    archived_at: null,
+    version: 1,
+    options: [],
+  },
+  {
+    uuid: "f-title",
+    key: "short_title",
+    label: "Short title",
+    field_type: "text",
+    required: true,
+    pattern: "[A-Za-z0-9]+(-[A-Za-z0-9]+)*",
+    sort_order: 3,
+    archived_at: null,
+    version: 1,
+    options: [],
+  },
 ];

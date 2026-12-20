@@ -67,11 +67,39 @@ export interface ProjectCreate {
   code: string;
   name: string;
   client?: string | null;
-  /** Defaults to Projects/<code> on the server. */
+  /** Admins only. Empty: the server names the folder from the project folder template. */
   root_path?: string | null;
   default_fps?: string | null;
   required_copies: number;
+  /** Deprecated on the server (the global ocf profile decides); the form doesn't send it. */
   destination_template?: string;
+  /** Project field values by key (GET /project-fields says which exist). */
+  fields?: Record<string, string | number>;
+}
+
+/** OptionOut: one choice of a `choice` project field. */
+export interface ProjectFieldOption {
+  uuid: Uuid;
+  value: string;
+  label: string;
+  sort_order: number;
+  attributes: Record<string, unknown>;
+  archived_at: string | null;
+  version: number;
+}
+
+/** ProjectFieldOut: an admin-defined project field (Admin → Project fields). */
+export interface ProjectField {
+  uuid: Uuid;
+  key: string;
+  label: string;
+  field_type: "text" | "date" | "choice" | "number";
+  required: boolean;
+  pattern: string | null;
+  sort_order: number;
+  archived_at: string | null;
+  version: number;
+  options: ProjectFieldOption[];
 }
 
 /** ProjectUpdate: `fields` sets project field values (null clears one). Producers and admins. */
@@ -84,8 +112,17 @@ export interface ShootDay {
   day_number: number;
   date: string | null;
   unit: string;
+  /** {session} in paths; null means the day number (01, 02 …). */
+  label: string | null;
   notes: string | null;
   version: number;
+}
+
+/** ShootDayCreate (the parts the launcher sends) */
+export interface ShootDayCreate {
+  day_number: number;
+  date?: string | null;
+  label?: string | null;
 }
 
 /** CameraOut */

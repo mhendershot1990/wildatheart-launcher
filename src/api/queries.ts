@@ -17,6 +17,9 @@ export const useProjects = () =>
     queryFn: () => fetchAll((c) => api.projects.list(undefined, c)),
   });
 
+export const useProjectFields = () =>
+  useQuery({ queryKey: keys.projectFields, queryFn: api.projectFields.list });
+
 export const useProject = (uuid: string) =>
   useQuery({ queryKey: keys.project(uuid), queryFn: () => api.projects.get(uuid) });
 
