@@ -53,7 +53,9 @@ function DayField({
           <option value="">Choose…</option>
           {days.map((d) => (
             <option key={d.uuid} value={d.uuid}>
-              Day {d.day_number} {d.date ? `· ${d.date}` : ""}
+              Day {d.day_number}
+              {d.label ? ` · ${d.label}` : ""}
+              {d.date ? ` · ${d.date}` : ""}
             </option>
           ))}
         </Select>

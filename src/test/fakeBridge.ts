@@ -20,7 +20,15 @@ import {
   volumes,
 } from "./fixtures/offload";
 import { launcherProfiles, manifestFiles, previewFor } from "./fixtures/preview";
-import { cameras, health, projectDetail, projects, session, shootDays } from "./fixtures/projects";
+import {
+  cameras,
+  health,
+  projectDetail,
+  projectFields,
+  projects,
+  session,
+  shootDays,
+} from "./fixtures/projects";
 import {
   clipDetail,
   jobDetails,
@@ -48,6 +56,7 @@ const ROUTES: Array<[RegExp, (m: RegExpMatchArray, req: ApiRequest) => unknown]>
     }),
   ],
   [/^\/projects$/, () => page(projects)],
+  [/^\/project-fields$/, () => projectFields],
   [/^\/projects\/([^/]+)$/, (m) => projectDetail(m[1])],
   [/^\/projects\/[^/]+\/shoot-days$/, () => page(shootDays)],
   [/^\/projects\/[^/]+\/cameras$/, () => page(cameras)],
@@ -70,6 +79,7 @@ const ROUTES: Array<[RegExp, (m: RegExpMatchArray, req: ApiRequest) => unknown]>
 
 // Creating POSTs the tests use: echo the body back as the new record.
 const POSTS: Array<[RegExp, (req: ApiRequest) => unknown]> = [
+  [/^\/projects$/, (req) => ({ ...projectDetail("p-new"), ...(req.body as object) })],
   [/^\/projects\/[^/]+\/copy-rules\/preview$/, (req) => previewFor(req.body as never)],
   [/^\/offloads\/([^/]+)\/cancel$/, () => ({})],
   [/^\/projects\/([^/]+)\/cameras$/, (req) => ({ uuid: "c-new", ...(req.body as object) })],

@@ -5,7 +5,7 @@ import { bridge, errorMessage } from "./client";
 import * as api from "./endpoints";
 import { keys } from "./keys";
 import type { ResolveJobSend } from "./resolveTypes";
-import type { ProjectCreate } from "./types";
+import type { ProjectCreate, ShootDayCreate } from "./types";
 
 /** A mutation that toasts on success/failure and refreshes the given queries. */
 function useAction<A, R>(fn: (args: A) => Promise<R>, done: string, invalidate: QueryKey[] = []) {
@@ -71,8 +71,7 @@ export const useSendResolveJob = () =>
 
 export const useCreateShootDay = (project: string) =>
   useAction(
-    (body: { day_number: number; date?: string | null }) =>
-      api.projects.createShootDay(project, body),
+    (body: ShootDayCreate) => api.projects.createShootDay(project, body),
     "Shoot day added",
     [keys.shootDays(project)],
   );

@@ -2,6 +2,7 @@
 export const keys = {
   health: ["health"] as const,
   projects: ["projects"] as const,
+  projectFields: ["project-fields"] as const,
   project: (uuid: string) => ["projects", uuid] as const,
   shootDays: (uuid: string) => ["projects", uuid, "shoot-days"] as const,
   cameras: (uuid: string) => ["projects", uuid, "cameras"] as const,
