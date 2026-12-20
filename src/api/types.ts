@@ -50,6 +50,9 @@ export interface Project {
   required_copies: number;
   destination_template: string;
   fields: Record<string, string>;
+  /** Files have been registered: the folder is fixed and the code can't change. Until then the
+   *  folder follows code/name/fields and the server renames it on disk. */
+  has_files: boolean;
   archived_at: string | null;
   created_at: string;
   updated_at: string;
@@ -85,8 +88,11 @@ export type {
   ProjectFolderPreviewRequest,
 } from "./projectTypes";
 
-/** ProjectUpdate: `fields` sets project field values (null clears one). Producers and admins. */
-export type ProjectUpdate = Partial<ProjectCreate> & { fields?: Record<string, string | null> };
+/** ProjectUpdate: `fields` sets project field values (null clears one). Producers and admins;
+ *  `root_path` admins only. Changing `code` once the project has files is a 409 project_has_files. */
+export type ProjectUpdate = Omit<Partial<ProjectCreate>, "fields"> & {
+  fields?: Record<string, string | number | null>;
+};
 
 /** ShootDayOut */
 export interface ShootDay {

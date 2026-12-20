@@ -5,7 +5,7 @@ import { bridge, errorMessage } from "./client";
 import * as api from "./endpoints";
 import { keys } from "./keys";
 import type { ResolveJobSend } from "./resolveTypes";
-import type { ProjectCreate, ShootDayCreate } from "./types";
+import type { ProjectCreate, ProjectUpdate, ShootDayCreate } from "./types";
 
 /** A mutation that toasts on success/failure and refreshes the given queries. */
 function useAction<A, R>(fn: (args: A) => Promise<R>, done: string, invalidate: QueryKey[] = []) {
@@ -23,6 +23,15 @@ function useAction<A, R>(fn: (args: A) => Promise<R>, done: string, invalidate: 
 
 export const useCreateProject = () =>
   useAction((body: ProjectCreate) => api.projects.create(body), "Project created", [keys.projects]);
+
+/** PATCH /projects/{uuid} from Edit project: only the keys that changed. */
+export const useUpdateProject = (project: string) =>
+  useAction(
+    ({ body, version }: { body: ProjectUpdate; version: number }) =>
+      api.projects.update(project, body, version),
+    "Project updated",
+    [keys.projects, keys.folderPreview, keys.planPreview],
+  );
 
 /**
  * Cancels the offload's local copy jobs and then the offload on the server (copyd:cancel). With no
