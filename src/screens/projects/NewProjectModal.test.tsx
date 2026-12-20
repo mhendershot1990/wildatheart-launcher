@@ -17,14 +17,15 @@ const posts = (bridge: ReturnType<typeof installFakeBridge>, path: string) =>
 const type = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
-async function openModal() {
+async function openModal(setup?: (bridge: ReturnType<typeof installFakeBridge>) => void) {
   const bridge = installFakeBridge();
+  setup?.(bridge);
   window.location.hash = "#/projects";
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: "New project" }));
   await screen.findByLabelText("Program");
-  type("Code", "WAH-042");
-  type("Name", "Grace interview");
+  type("Project code", "WAH-042");
+  type("Project name", "Grace interview");
   return bridge;
 }
 
@@ -44,6 +45,25 @@ describe("New project", () => {
       short_title: "Grace-Interview",
     });
     expect(body).not.toHaveProperty("destination_template");
+  });
+
+  it("labels the code and name as the project's", async () => {
+    await openModal();
+    expect(screen.getByText("Project code")).toBeTruthy();
+    expect(screen.getByText("Project name")).toBeTruthy();
+  });
+
+  it("offers Program options under their category, with display names", async () => {
+    await openModal();
+    const select = screen.getByLabelText("Program");
+    const groups = [...select.querySelectorAll("optgroup")].map((g) => ({
+      label: g.label,
+      options: [...g.querySelectorAll("option")].map((o) => o.textContent),
+    }));
+    expect(groups).toEqual([
+      { label: "Events", options: ["Wild at Heart Retreat (WAHR)"] },
+      { label: "Podcasts", options: ["CAP"] },
+    ]);
   });
 
   it("won't create until required fields are filled and valid", async () => {
@@ -67,6 +87,26 @@ describe("New project folder preview", () => {
     expect(folder.textContent).toBe(
       "Production NAS / 01_EVENTS/WAHR/2026/2026-03-14_WAHR_Spring-Retreat",
     );
+  });
+});
+
+describe("New project folder preview on an older server", () => {
+  it("says the server needs updating when it has no folder preview", async () => {
+    await openModal((bridge) => {
+      const real = vi.mocked(bridge.api.request).getMockImplementation()!;
+      vi.mocked(bridge.api.request).mockImplementation(async (req) =>
+        req.path === "/projects/folder-preview"
+          ? { ok: false, status: 404, error: { code: "not_found", message: "Not Found" } }
+          : real(req),
+      );
+    });
+    expect(
+      await screen.findByText(
+        /This server doesn't have the folder preview yet/,
+        {},
+        { timeout: 2000 },
+      ),
+    ).toBeTruthy();
   });
 });
 

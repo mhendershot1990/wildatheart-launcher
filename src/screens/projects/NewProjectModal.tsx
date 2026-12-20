@@ -48,14 +48,14 @@ interface FieldsProps {
 function IdentityFields({ form, set, errors }: FieldsProps) {
   return (
     <>
-      <Field label="Code" hint={errors.code}>
+      <Field label="Project code" hint={errors.code}>
         <Input
           value={form.code}
           onChange={(e) => set({ code: e.target.value })}
           placeholder="WAH-2026-017"
         />
       </Field>
-      <Field label="Name" hint={errors.name}>
+      <Field label="Project name" hint={errors.name}>
         <Input value={form.name} onChange={(e) => set({ name: e.target.value })} />
       </Field>
       <Field label="Client">

@@ -1,4 +1,4 @@
-import type { ProjectField } from "@/api/types";
+import type { ProjectField, ProjectFieldOption } from "@/api/types";
 import { Field, Input, Select } from "@/components/ui/Field";
 
 // Inputs for the admin-defined project fields (Admin → Project fields: Program, Publish date …).
@@ -42,10 +42,42 @@ function matches(pattern: string, value: string): boolean {
   }
 }
 
-function activeOptions(field: ProjectField) {
-  return field.options
-    .filter((o) => o.archived_at === null)
-    .sort((a, b) => a.sort_order - b.sort_order);
+const active = <T extends { archived_at: string | null; sort_order: number }>(items: T[]) =>
+  items.filter((i) => i.archived_at === null).sort((a, b) => a.sort_order - b.sort_order);
+
+/** "Display name (CODE)", or just the code when there's no separate name. */
+const optionText = (o: ProjectFieldOption) =>
+  o.label === o.value ? o.value : `${o.label} (${o.value})`;
+
+const renderOptions = (options: ProjectFieldOption[]) =>
+  options.map((o) => (
+    <option key={o.uuid} value={o.value}>
+      {optionText(o)}
+    </option>
+  ));
+
+/** The offered options: under an <optgroup> per active group, then any without one.
+ *  Options in an archived group aren't offered. */
+function ChoiceOptions({ field }: { field: ProjectField }) {
+  const archived = new Set(field.groups.filter((g) => g.archived_at !== null).map((g) => g.code));
+  const options = active(field.options).filter((o) => o.group === null || !archived.has(o.group));
+  const groups = active(field.groups);
+  const codes = new Set(groups.map((g) => g.code));
+  const ungrouped = options.filter((o) => o.group === null || !codes.has(o.group));
+  return (
+    <>
+      {groups.map((g) => {
+        const inGroup = options.filter((o) => o.group === g.code);
+        if (!inGroup.length) return null;
+        return (
+          <optgroup key={g.uuid} label={g.label}>
+            {renderOptions(inGroup)}
+          </optgroup>
+        );
+      })}
+      {renderOptions(ungrouped)}
+    </>
+  );
 }
 
 interface InputProps {
@@ -60,11 +92,7 @@ function FieldInput({ field, value, onChange }: InputProps) {
     return (
       <Select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">Choose…</option>
-        {activeOptions(field).map((o) => (
-          <option key={o.uuid} value={o.value}>
-            {o.label === o.value ? o.label : `${o.label} (${o.value})`}
-          </option>
-        ))}
+        <ChoiceOptions field={field} />
       </Select>
     );
   }
