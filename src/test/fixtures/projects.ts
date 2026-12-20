@@ -58,6 +58,7 @@ function project(
     required_copies: 2,
     destination_template: "Footage/D{day:02}/{camera}/{roll}",
     fields: {},
+    has_files: false,
     archived_at: null,
     created_at: T,
     updated_at: T,
