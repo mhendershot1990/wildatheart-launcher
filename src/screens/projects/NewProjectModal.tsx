@@ -6,6 +6,7 @@ import type { ProjectCreate } from "@/api/types";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, Select } from "@/components/ui/Field";
 import { Modal } from "@/components/ui/Modal";
+import { FolderPreview } from "./FolderPreview";
 import {
   fieldPayload,
   fieldProblem,
@@ -177,6 +178,15 @@ export function NewProjectModal({ onClose }: { onClose: () => void }) {
         <IdentityFields form={form} set={set} errors={errors} />
         <StorageFields form={form} set={set} errors={errors} />
         <ProjectDetails values={values} setValue={setValue} errors={errors} touched={touched} />
+        <FolderPreview
+          fields={fields}
+          request={{
+            code: form.code || null,
+            name: form.name || null,
+            root_path: form.root_path || null,
+            fields: fieldPayload(fields, values),
+          }}
+        />
       </div>
     </Modal>
   );

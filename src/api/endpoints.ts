@@ -25,6 +25,8 @@ import type {
   Project,
   ProjectCreate,
   ProjectField,
+  ProjectFolderPreview,
+  ProjectFolderPreviewRequest,
   ProjectDetail,
   ProjectUpdate,
   Roll,
@@ -56,6 +58,9 @@ export const projects = {
   archive: (uuid: string) => post<Project>(`/projects/${uuid}/archive`),
   get: (uuid: string) => get<ProjectDetail>(`/projects/${uuid}`),
   create: (body: ProjectCreate) => create<Project>("/projects", body),
+  /** Where New project would put the folder with these values. Creates nothing. */
+  folderPreview: (body: ProjectFolderPreviewRequest) =>
+    post<ProjectFolderPreview>("/projects/folder-preview", body),
   update: (uuid: string, body: ProjectUpdate, version: number) =>
     patch<Project>(`/projects/${uuid}`, body, version),
   shootDays: (uuid: string, cursor?: string) =>

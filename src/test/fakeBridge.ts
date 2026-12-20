@@ -24,6 +24,7 @@ import {
   cameras,
   health,
   projectDetail,
+  folderPreviewFor,
   projectFields,
   projects,
   session,
@@ -80,6 +81,7 @@ const ROUTES: Array<[RegExp, (m: RegExpMatchArray, req: ApiRequest) => unknown]>
 // Creating POSTs the tests use: echo the body back as the new record.
 const POSTS: Array<[RegExp, (req: ApiRequest) => unknown]> = [
   [/^\/projects$/, (req) => ({ ...projectDetail("p-new"), ...(req.body as object) })],
+  [/^\/projects\/folder-preview$/, (req) => folderPreviewFor(req.body as never)],
   [/^\/projects\/[^/]+\/copy-rules\/preview$/, (req) => previewFor(req.body as never)],
   [/^\/offloads\/([^/]+)\/cancel$/, () => ({})],
   [/^\/projects\/([^/]+)\/cameras$/, (req) => ({ uuid: "c-new", ...(req.body as object) })],
