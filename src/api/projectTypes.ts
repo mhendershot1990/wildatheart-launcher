@@ -31,6 +31,18 @@ export interface ProjectFieldOption {
   label: string;
   sort_order: number;
   attributes: Record<string, unknown>;
+  /** Code of the field's group this option sits in (e.g. "01_EVENTS"), or null. */
+  group: string | null;
+  archived_at: string | null;
+  version: number;
+}
+
+/** GroupOut: a heading the options of a `choice` field are sorted under (e.g. program categories). */
+export interface ProjectFieldGroup {
+  uuid: Uuid;
+  code: string;
+  label: string;
+  sort_order: number;
   archived_at: string | null;
   version: number;
 }
@@ -46,5 +58,10 @@ export interface ProjectField {
   sort_order: number;
   archived_at: string | null;
   version: number;
+  /** What the groups are, as a template name (e.g. "category"), or null without groups. */
+  group_key: string | null;
+  /** e.g. "Program category". */
+  group_label: string | null;
+  groups: ProjectFieldGroup[];
   options: ProjectFieldOption[];
 }

@@ -79,6 +79,7 @@ export interface ProjectCreate {
 
 export type {
   ProjectField,
+  ProjectFieldGroup,
   ProjectFieldOption,
   ProjectFolderPreview,
   ProjectFolderPreviewRequest,

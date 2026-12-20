@@ -107,15 +107,27 @@ export const cameras: Camera[] = [
   camera("C", "Blackmagic", "PYXIS 6K"),
 ];
 
-const option = (value: string, n: number, category: string) => ({
+const option = (value: string, n: number, group: string, label = value) => ({
   uuid: `o-${value}`,
   value,
-  label: value,
+  label,
   sort_order: n,
-  attributes: { category },
+  attributes: { category: group },
+  group,
   archived_at: null,
   version: 1,
 });
+
+const group = (code: string, label: string, n: number) => ({
+  uuid: `g-${code}`,
+  code,
+  label,
+  sort_order: n,
+  archived_at: null,
+  version: 1,
+});
+
+const noGroups = { group_key: null, group_label: null, groups: [] };
 
 /** GET /project-fields: the example playbook's three fields. */
 export const projectFields: ProjectField[] = [
@@ -129,7 +141,13 @@ export const projectFields: ProjectField[] = [
     sort_order: 1,
     archived_at: null,
     version: 1,
-    options: [option("WAHR", 1, "01_EVENTS"), option("CAP", 2, "02_PODCASTS")],
+    group_key: "category",
+    group_label: "Program category",
+    groups: [group("01_EVENTS", "Events", 1), group("02_PODCASTS", "Podcasts", 2)],
+    options: [
+      option("WAHR", 1, "01_EVENTS", "Wild at Heart Retreat"),
+      option("CAP", 2, "02_PODCASTS"),
+    ],
   },
   {
     uuid: "f-date",
@@ -141,6 +159,7 @@ export const projectFields: ProjectField[] = [
     sort_order: 2,
     archived_at: null,
     version: 1,
+    ...noGroups,
     options: [],
   },
   {
@@ -153,6 +172,7 @@ export const projectFields: ProjectField[] = [
     sort_order: 3,
     archived_at: null,
     version: 1,
+    ...noGroups,
     options: [],
   },
 ];
