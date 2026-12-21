@@ -110,6 +110,18 @@ The app ships `wah-copyd` and its LGPL `ffprobe` in `Contents/Resources/bin`, wi
 1. Bump `version` in `package.json` in a PR (and `copyd-version.json` if the helper changed), merge.
 2. `git tag -a v0.2.0 -m v0.2.0 && git push origin v0.2.0`
 
+### Installing on a workstation
+
+[`scripts/install/Install Launcher.command`](scripts/install/Install%20Launcher.command) installs or updates the app from the NAS with no Gatekeeper prompt, so unsigned builds open without `xattr` or "Open Anyway". Copy it once into `<NAS share>/_WildAtHeart/software/launcher/` (next to the version folders the server syncs). Editors double-click it in Finder, and it:
+
+1. lists the version folders, newest first, and asks which to install (pick the one promoted in **Admin → Software**; the script can't ask the server without logging in),
+2. checks the zip against its `.sha256` and checks the bundle id and version inside it,
+3. quits the launcher if it's running, after asking (make sure no offload is in progress),
+4. replaces `/Applications/Wild at Heart Launcher.app`, asking for an admin password only if the account can't write there, and puts the old copy back if that fails,
+5. removes `com.apple.quarantine` and opens the app.
+
+Run from inside one version folder, it installs that version. If double-clicking says it lacks access privileges, the NAS dropped the executable bit: run `chmod +x` on it from a Mac, or start it with `bash "Install Launcher.command"`. While builds are unsigned, the in-app updater refuses updates (`electron/updater/launcher.ts`, `checkTeam`), so this script is also how every update gets installed.
+
 ## Wiring checklist
 
 What's left once the server phases land. Each item is one place in the code.
