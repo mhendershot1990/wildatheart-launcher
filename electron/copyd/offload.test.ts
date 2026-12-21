@@ -181,7 +181,7 @@ describe("offload flow", () => {
     };
     const { started } = await flow.offloadCard(reg, { verifyMode: "paranoid" });
 
-    const [create, page, commit] = server.calls;
+    const [create, page, commit] = server.calls.filter((c) => c.path !== "/api/v1/file-types");
     expect(create).toMatchObject({ idempotencyKey: "key-1", body: { file_count: 3, bytes: 13 } });
     expect(page.body).toEqual({
       page: 1,

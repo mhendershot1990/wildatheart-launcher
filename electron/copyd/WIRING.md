@@ -55,6 +55,17 @@ updater?.start(); // now + hourly
 - When `updater.current.launcher.rollback` is true, show its `message` ("Rolling back to X…")
   rather than "Update available": an admin promoted an older build on purpose.
 
+## Frame list (`fileTypes.ts`)
+
+`offloads.scan` and `offloads.start` read `GET /api/v1/file-types` (the session's token, 5 s
+timeout) and pass its `frame` list to wah-copyd as `frameExtensions`, so the helper groups image
+sequences exactly like the server (its metadata records are matched to the server's clips). One
+read per `scan` and one per `start`; the index job reuses the copy job's params. If the read
+fails the param is left out and wah-copyd uses its built-in default (logged with
+`console.warn`); an offload is never blocked by it. `retry` keeps the clips grouped when the job
+was created, and wah-copyd's `rerun` reuses the job's stored list. The pinned wah-copyd 0.1.0
+ignores the param (its params are a plain JSON object); 0.2.0 and later honour it.
+
 ## IPC channels to add (`ipc.ts`, `preload.ts`, `shared/bridge.ts`, `src/test/fakeBridge.ts`)
 
 These replace the `offshoot:*` and `card:scan` stubs in `electron/integrations.ts`.

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
+import { frameExtensions, withFrames } from "./fileTypes";
 import { base, withRetry, type CopydClient, type Ctx, type OffloadStep } from "./flowContext";
 import { planPages, writePlanFile } from "./plan";
 import { commit, editFor, stage, update, type StagedOffload } from "./register";
@@ -20,7 +21,8 @@ export type { StagedOffload } from "./register";
 // The offload flow (dev-docs/03 §1-3): scan the card with wah-copyd → register it with the
 // server (POST /offloads, manifest pages, commit) → fetch the plan into a local NDJSON file →
 // startJob with planPath and externalRef = offload uuid. Retry/cancel map the UI's actions onto
-// both the helper and the server.
+// both the helper and the server. `scan` and `startJob` carry the server's frame list
+// (fileTypes.ts); retry reuses the job's clips, and wah-copyd's rerun the job's stored list.
 
 export interface OffloadFlowDeps {
   copyd: CopydClient;
@@ -142,7 +144,9 @@ async function start(
   const { offload } = commit;
   ctx.progress("planning", { pages: commit.plan_pages });
   const plan = await writePlanFile(ctx.server, offload.uuid, ctx.planDir, commit.plan_pages);
-  const params = jobParams(commit, plan.planPath, options, overwrite);
+  // Read once: the index job (startIndexJob) reuses these params.
+  const frames = await frameExtensions(ctx.server);
+  const params = withFrames(jobParams(commit, plan.planPath, options, overwrite), frames);
   ctx.progress("starting", { destinations: params.destinations?.length ?? 0 });
   try {
     const copyJob = await ctx.copyd.request<JobDetail>("startJob", { ...params });
@@ -208,9 +212,10 @@ export function createOffloadFlow(deps: OffloadFlowDeps) {
     hold: deps.holdUploads ?? (<T>(fn: () => Promise<T>) => fn()),
     progress: deps.onProgress ?? (() => undefined),
   };
-  const scan = (source: string): Promise<ScanResult> => {
+  const scan = async (source: string): Promise<ScanResult> => {
     ctx.progress("scanning", { source });
-    return ctx.copyd.request<ScanResult>("scan", { source });
+    const frames = await frameExtensions(ctx.server);
+    return ctx.copyd.request<ScanResult>("scan", withFrames({ source }, frames));
   };
   return {
     scan,

@@ -91,6 +91,8 @@ export interface StartJobParams {
    * verifies). Without it wah-copyd refuses them per file (`failureKind: "target_exists"`).
    */
   overwrite?: boolean;
+  /** Extensions that may form image sequences: the server's `frame` file-type list. */
+  frameExtensions?: string[];
   start?: boolean;
 }
 
