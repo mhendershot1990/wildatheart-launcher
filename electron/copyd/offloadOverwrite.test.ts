@@ -29,7 +29,11 @@ const LINES = [
 ];
 
 function setup() {
-  const server = fakeServer(() => ({ status: 200, data: { page: 1, pages: 1, lines: LINES } }));
+  const server = fakeServer((call) =>
+    call.path === "/api/v1/file-types"
+      ? { status: 200, data: { frame: ["exr"] } }
+      : { status: 200, data: { page: 1, pages: 1, lines: LINES } },
+  );
   const calls: Array<Record<string, unknown>> = [];
   const copyd = {
     request: async (_cmd: string, params: Record<string, unknown> = {}) => {
