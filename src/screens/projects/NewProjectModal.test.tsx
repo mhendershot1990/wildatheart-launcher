@@ -17,13 +17,18 @@ const posts = (bridge: ReturnType<typeof installFakeBridge>, path: string) =>
 const type = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
-async function openModal(setup?: (bridge: ReturnType<typeof installFakeBridge>) => void) {
+async function openBlank(setup?: (bridge: ReturnType<typeof installFakeBridge>) => void) {
   const bridge = installFakeBridge();
   setup?.(bridge);
   window.location.hash = "#/projects";
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: "New project" }));
   await screen.findByLabelText("Program");
+  return bridge;
+}
+
+async function openModal(setup?: (bridge: ReturnType<typeof installFakeBridge>) => void) {
+  const bridge = await openBlank(setup);
   type("Project code", "WAH-042");
   type("Project name", "Grace interview");
   return bridge;
@@ -87,6 +92,52 @@ describe("New project folder preview", () => {
     expect(folder.textContent).toBe(
       "Production NAS / 01_EVENTS/WAHR/2026/2026-03-14_WAHR_Spring-Retreat",
     );
+  });
+});
+
+describe("New project suggested code", () => {
+  const code = () => screen.getByLabelText<HTMLInputElement>(/^Project code/);
+  const SUGGESTED = /Suggested from the studio's code template/;
+
+  it("fills in the server's suggestion and follows Program", async () => {
+    await openBlank();
+    expect(code().value).toBe("");
+    type("Program", "WAHR");
+    await waitFor(() => expect(code().value).toBe("WAHR-2026-001"), { timeout: 4000 });
+    expect(screen.getByText(SUGGESTED)).toBeTruthy();
+    type("Program", "CAP");
+    await waitFor(() => expect(code().value).toBe("CAP-2026-001"), { timeout: 4000 });
+  });
+
+  it("keeps a code the user edits, and follows again once it's cleared", async () => {
+    const bridge = await openBlank();
+    type("Program", "WAHR");
+    await waitFor(() => expect(code().value).toBe("WAHR-2026-001"), { timeout: 4000 });
+    fireEvent.change(code(), { target: { value: "WAHR-2026-001B" } });
+    expect(screen.queryByText(SUGGESTED)).toBeNull();
+    type("Program", "CAP");
+    await waitFor(
+      () =>
+        expect(posts(bridge, "/projects/folder-preview").at(-1)?.body).toMatchObject({
+          fields: { program: "CAP" },
+        }),
+      { timeout: 4000 },
+    );
+    expect(code().value).toBe("WAHR-2026-001B");
+    fireEvent.change(code(), { target: { value: "" } });
+    await waitFor(() => expect(code().value).toBe("CAP-2026-001"), { timeout: 4000 });
+  });
+
+  it("creates the project with the suggested code", async () => {
+    const bridge = await openBlank();
+    type("Project name", "Grace interview");
+    type("Program", "CAP");
+    type("Publish date", "2026-03-01");
+    type("Short title", "Grace");
+    await waitFor(() => expect(code().value).toBe("CAP-2026-001"), { timeout: 4000 });
+    fireEvent.click(screen.getByRole("button", { name: "Create project" }));
+    await waitFor(() => expect(posts(bridge, "/projects")).toHaveLength(1));
+    expect(posts(bridge, "/projects")[0].body).toMatchObject({ code: "CAP-2026-001" });
   });
 });
 

@@ -178,7 +178,8 @@ export const projectFields: ProjectField[] = [
   },
 ];
 
-/** POST /projects/folder-preview, the playbook's template filled from the request. */
+/** POST /projects/folder-preview, the playbook's template filled from the request; the code
+ *  template is `{program}-{year}-{seq:03}` with no projects yet. */
 export function folderPreviewFor(body: ProjectFolderPreviewRequest): ProjectFolderPreview {
   const f = body.fields;
   const missing = ["program", "publish_date", "short_title"].filter((k) => f[k] === undefined);
@@ -192,5 +193,6 @@ export function folderPreviewFor(body: ProjectFolderPreviewRequest): ProjectFold
     missing,
     problem: null,
     taken: false,
+    suggested_code: f.program === undefined ? null : `${f.program}-2026-001`,
   };
 }

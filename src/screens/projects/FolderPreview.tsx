@@ -87,11 +87,14 @@ export function FolderPreview({
   request,
   fields,
   current,
+  onSuggestedCode,
 }: {
   request: ProjectFolderPreviewRequest;
   fields: ProjectField[];
   /** The project's folder now, when editing an existing project. */
   current?: string;
+  /** Told the server's suggested code (from the code template) whenever it changes. */
+  onSuggestedCode?: (code: string | null) => void;
 }) {
   const settled = useSettled(JSON.stringify(request));
   const query = useQuery({
@@ -100,6 +103,10 @@ export function FolderPreview({
     placeholderData: keepPreviousData,
     retry: false,
   });
+  const suggested = query.data?.suggested_code ?? null;
+  useEffect(() => {
+    onSuggestedCode?.(suggested);
+  }, [suggested, onSuggestedCode]);
   return (
     <div className="col-span-2 rounded-md border border-line bg-panel px-3 py-2 text-xs">
       <div className="text-faint">{heading(query.data, current)}</div>
