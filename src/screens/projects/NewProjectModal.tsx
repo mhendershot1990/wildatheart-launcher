@@ -27,16 +27,25 @@ const EMPTY: ProjectCreate = {
   required_copies: 2,
 };
 
+const SUGGESTED_HINT = "Suggested from the studio's code template. Type to change it.";
+
 interface FieldsProps {
   form: ProjectCreate;
   set: (patch: Partial<ProjectCreate>) => void;
   errors: Record<string, string>;
+  codeHint?: string;
 }
 
-function IdentityFields({ form, set, errors }: FieldsProps) {
+function IdentityFields({ form, set, errors, codeHint }: FieldsProps) {
   return (
     <>
-      <CodeNameInputs code={form.code} name={form.name} onChange={set} errors={errors} />
+      <CodeNameInputs
+        code={form.code}
+        name={form.name}
+        onChange={set}
+        errors={errors}
+        codeHint={codeHint}
+      />
       <Field label="Client">
         <Input value={form.client ?? ""} onChange={(e) => set({ client: e.target.value })} />
       </Field>
@@ -84,10 +93,20 @@ function StorageFields({ form, set, errors }: FieldsProps) {
   );
 }
 
+/** The form with the server's suggested code in it while the code input is left empty: typing
+ *  in it keeps the typed code, clearing it follows the suggestion again. */
+function useSuggestedCode(typed: ProjectCreate) {
+  const [suggested, setSuggested] = useState<string | null>(null);
+  const following = typed.code === "" && suggested !== null;
+  const form = typed.code === "" && suggested !== null ? { ...typed, code: suggested } : typed;
+  return { form, following, setSuggested };
+}
+
 export function NewProjectModal({ onClose }: { onClose: () => void }) {
   const create = useCreateProject();
   const fields = useProjectFields().data ?? [];
-  const [form, setForm] = useState(EMPTY);
+  const [typed, setForm] = useState(EMPTY);
+  const { form, following, setSuggested } = useSuggestedCode(typed);
   const [values, setValues] = useState<FieldValues>({});
   const [touched, setTouched] = useState(false);
   const set = (patch: Partial<ProjectCreate>) => setForm((f) => ({ ...f, ...patch }));
@@ -120,10 +139,16 @@ export function NewProjectModal({ onClose }: { onClose: () => void }) {
       }
     >
       <div className="grid grid-cols-2 gap-4">
-        <IdentityFields form={form} set={set} errors={errors} />
+        <IdentityFields
+          form={form}
+          set={set}
+          errors={errors}
+          codeHint={following ? SUGGESTED_HINT : undefined}
+        />
         <StorageFields form={form} set={set} errors={errors} />
         <ProjectDetails values={values} setValue={setValue} errors={errors} touched={touched} />
         <FolderPreview
+          onSuggestedCode={setSuggested}
           fields={fields}
           request={{
             code: form.code || null,

@@ -22,6 +22,9 @@ export interface ProjectFolderPreview {
   problem: string | null;
   /** Another project already uses this folder. */
   taken: boolean;
+  /** The next code from the studio's project code template; null without a template or while
+   *  a value it uses is empty. Only a suggestion: the code stays editable. Older servers omit it. */
+  suggested_code?: string | null;
 }
 
 /** OptionOut: one choice of a `choice` project field. */
