@@ -25,6 +25,6 @@ Electron + React + Vite + Tailwind v4 workstation app for the Wild at Heart pipe
 - **Never commit on `main`.** Start each task from fresh `origin/main` on a branch: `git fetch origin && git switch -c <type>/<short-name> origin/main` (`feat/`, `fix/`, `chore/`, `docs/`, `refactor/`). If another task already has a branch or worktree, don't touch it.
 - Commit at each working step. Conventional Commit subject (`feat: add roll import`), body says why. Never commit secrets, `.env`, databases or build output.
 - Before pushing, run what CI runs: `npm run lint && npm run typecheck && npm test`.
-- When the task is done: `git push -u origin HEAD`, then `gh pr create` with a summary and how it was tested. The user merges; don't merge PRs yourself.
+- When the task is done: `git push -u origin HEAD`, then `gh pr create` with a summary and how it was tested, then `gh pr merge --auto --rebase --delete-branch`: it merges itself once the required checks pass, so don't wait on CI.
 - If CI fails on your PR, fix it on the same branch with a new commit. Never force-push a branch someone else has reviewed.
 - **Never** create, move or delete tags, create GitHub Releases, or push to `main`. Releasing happens only through `/release-launcher`, started by the user.
