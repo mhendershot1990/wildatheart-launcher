@@ -1,11 +1,20 @@
 import { base, withRetry, type Ctx } from "./flowContext";
 import { manifestPages, readNdjson } from "./ndjson";
+import { refusalMessage } from "../../shared/refusals";
 import { unwrap, type ApiResult } from "./serverClient";
-import type { CommitOut, OffloadEdit, OffloadOut, OffloadRegistration, ScanResult } from "./types";
+import type {
+  CommitOut,
+  JobsAdded,
+  OffloadEdit,
+  OffloadOut,
+  OffloadRegistration,
+  ScanResult,
+} from "./types";
 
 // Registering a scanned card (dev-docs/03 §1-2): POST /offloads and the manifest pages make a
 // `registering` offload ("staged"); PATCH changes its values until the commit; the commit builds
-// the plan, or refuses with what's missing. The refusals become messages a person can act on.
+// the plan, or refuses with what's missing. Refusals become messages to act on
+// (shared/refusals.ts).
 
 /** A registering offload whose manifest is uploaded, and how many pages that took. */
 export interface StagedOffload {
@@ -47,26 +56,21 @@ export async function stage(
 }
 
 /** The roll's values that differ from the staged offload's (unchanged ones aren't sent). */
-function rollEdit(reg: OffloadRegistration, offload: OffloadOut): OffloadEdit {
-  const edit: OffloadEdit = {};
+function rollEdit(reg: OffloadRegistration, offload: OffloadOut): Partial<OffloadEdit> {
+  const edit: Partial<OffloadEdit> = {};
   if (reg.roll_name && reg.roll_name !== offload.roll_name) edit.roll_name = reg.roll_name;
   const wanted = { camera_uuid: reg.camera_uuid, shoot_day_uuid: reg.shoot_day_uuid };
   for (const key of ["camera_uuid", "shoot_day_uuid"] as const) {
     const value = wanted[key] ?? null;
-    if (value !== (offload[key] ?? null)) edit[key] = value;
+    if (value !== offload[key]) edit[key] = value;
   }
   return edit;
 }
 
 /** The PATCH that makes a staged offload match `reg`. */
 export function editFor(reg: OffloadRegistration, offload: OffloadOut): OffloadEdit {
-  return {
-    layout: reg.layout ?? "rules",
-    as_is_folder: reg.as_is_folder ?? null,
-    exclude: reg.exclude ?? [],
-    profile_overrides: reg.layout === "as_is" ? {} : (reg.profile_overrides ?? {}),
-    ...rollEdit(reg, offload),
-  };
+  const { jobs, tags, copy_rows, exclude } = reg;
+  return { jobs, tags, copy_rows, exclude, ...rollEdit(reg, offload) };
 }
 
 export async function update(ctx: Ctx, uuid: string, edit: OffloadEdit): Promise<OffloadOut> {
@@ -89,45 +93,18 @@ export async function commit(
   return result.data as CommitOut;
 }
 
-const list = (items: string[], max = 3) =>
-  items.slice(0, max).join(", ") + (items.length > max ? ` and ${items.length - max} more` : "");
-
-function strings(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
-}
-
-function labels(details: Record<string, unknown> | undefined): string[] {
-  const variables = Array.isArray(details?.variables) ? details.variables : [];
-  return variables.map((v: { label?: unknown; name?: unknown }) => String(v.label ?? v.name));
-}
-
-function overrideMessage(error: Failed["error"]): string | null {
-  if (error.code !== "unknown_override_path" && error.code !== "invalid_override_profile") {
-    return null;
-  }
-  if (error.code === "unknown_override_path") {
-    return `Some "Send to…" choices name files that aren't on the source any more (${list(strings(error.details?.paths))}). Close the wizard and offload the source again.`;
-  }
-  return `A "Send to…" folder can't be used any more (${list(strings(error.details?.profiles))}): it was archived or changed. Go back to Review and choose another.`;
-}
-
-/** What to tell the person when the server refuses the plan (the codes in dev-docs/03 §2). */
-export function refusalMessage(error: Failed["error"], what: string): string {
-  const details = error.details;
-  switch (error.code) {
-    case "missing_variables":
-      return `The project's folder rules still need: ${list(labels(details), 10)}. Fill them in, then start again.`;
-    case "unknown_excluded_path":
-      return `Some deselected files or folders aren't on the source any more (${list(strings(details?.paths))}). Close the wizard and offload the source again.`;
-    case "plan_target_conflict": {
-      const paths = strings(details?.paths);
-      return `${paths.length} file(s) would land where another roll's files already are (${list(paths)}). Deselect them, or change the roll, camera or day.`;
-    }
-    case "offload_already_committed":
-      return "This offload was already registered. Close the wizard and find it under Offloads.";
-    default:
-      return overrideMessage(error) ?? `${what}: ${error.message}`;
-  }
+/**
+ * POST /offloads/{uuid}/copy-jobs. The answer keeps only the new jobs: the offload's earlier ones
+ * were started already.
+ */
+export async function addJobs(ctx: Ctx, uuid: string, body: JobsAdded): Promise<CommitOut> {
+  const before = await ctx.server.call("GET", base(uuid));
+  const known = new Set(unwrap<OffloadOut>(before, "Loading the offload").jobs.map((j) => j.uuid));
+  const result = await ctx.server.call("POST", `${base(uuid)}/copy-jobs`, { body });
+  if (!result.ok) throw refusal(result, "Adding the copy jobs");
+  const done = result.data as CommitOut;
+  const jobs = done.offload.jobs.filter((job) => !known.has(job.uuid));
+  return { ...done, offload: { ...done.offload, jobs } };
 }
 
 function refusal(result: Failed, what: string): Error {

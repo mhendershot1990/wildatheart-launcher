@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { COMMIT, OFFLOAD, REG, SCAN, STAGED, scanned, setup } from "./handlerTesting";
+import { COMMIT, REG, SCAN, STAGED, scanned, setup } from "./handlerTesting";
 
 // The offload handlers keep scans and registrations in the main process: the renderer passes
 // ids, never paths or counts it could have made up.
@@ -25,10 +25,8 @@ describe("copyd:register", () => {
   it("keeps a refused offload staged, so trying again only PATCHes and commits", async () => {
     const { handlers, offloads } = setup();
     const scanId = await scanned(handlers);
-    offloads.commit.mockRejectedValueOnce(
-      new Error("The project's folder rules still need: Camera."),
-    );
-    await expect(handlers["copyd:register"](REG, scanId)).rejects.toThrow(/still need: Camera/);
+    offloads.commit.mockRejectedValueOnce(new Error("Still needed: Camera."));
+    await expect(handlers["copyd:register"](REG, scanId)).rejects.toThrow(/Still needed: Camera/);
     await handlers["copyd:register"]({ ...REG, camera_uuid: "c-1" }, scanId);
     expect(offloads.stage).toHaveBeenCalledTimes(1);
     expect(offloads.commitStaged).toHaveBeenCalledWith(
@@ -55,57 +53,53 @@ describe("copyd:stage / copyd:discard", () => {
     expect(await handlers["copyd:stage"](REG, scanId)).toBe(STAGED.offload);
     await handlers["copyd:stage"](REG, scanId);
     expect(offloads.stage).toHaveBeenCalledTimes(1);
-    await handlers["copyd:discard"](scanId, true);
-    expect(offloads.cancel).toHaveBeenCalledWith("o-1");
-    // The scan stayed: it can be staged again, and discarding it for good forgets it.
-    await handlers["copyd:stage"](REG, scanId);
-    expect(offloads.stage).toHaveBeenCalledTimes(2);
     await handlers["copyd:discard"](scanId);
-    expect(offloads.cancel).toHaveBeenCalledTimes(2);
+    expect(offloads.cancel).toHaveBeenCalledWith("o-1");
     await expect(handlers["copyd:stage"](REG, scanId)).rejects.toThrow(/scan the card again/);
     await handlers["copyd:discard"](scanId); // unknown: nothing to do
   });
 });
 
 describe("copyd:start", () => {
-  it("starts the commit kept at registration, by uuid", async () => {
-    const { handlers, offloads, getOffload } = setup();
-    const { scanId } = (await handlers["copyd:scan"]("/Volumes/A001")) as { scanId: string };
-    await handlers["copyd:register"](REG, scanId);
-    await handlers["copyd:start"]("o-1", { verifyMode: "paranoid", source: "/etc" });
-    expect(offloads.start).toHaveBeenCalledWith(
-      COMMIT,
-      { verifyMode: "paranoid", source: "/etc" },
-      false, // no overwrite confirmed
-    );
-    expect(getOffload).not.toHaveBeenCalled();
+  it("starts what was registered here, by uuid, once", async () => {
+    const { handlers, offloads } = setup();
+    await handlers["copyd:register"](REG, await scanned(handlers));
+    await handlers["copyd:start"]("o-1");
+    expect(offloads.start).toHaveBeenCalledWith(COMMIT, false); // no overwrite confirmed
+    await expect(handlers["copyd:start"]("o-1")).rejects.toThrow(/register it again/);
   });
+});
 
-  it("falls back to the server's record, only for a pending offload", async () => {
-    const { handlers, offloads, getOffload } = setup();
-    await handlers["copyd:start"]("o-2");
-    expect(offloads.start.mock.calls[0][0].offload).toMatchObject({
-      uuid: "o-2",
-      source_root: "/Volumes/A001",
-    });
-    getOffload.mockResolvedValueOnce({ ...OFFLOAD, uuid: "o-3", status: "copying" });
-    await expect(handlers["copyd:start"]("o-3")).rejects.toThrow(/only a registered/);
+describe("copyd:add-jobs / copyd:withdraw", () => {
+  it("withdraws only the added jobs, or the whole new offload", async () => {
+    const { handlers, offloads } = setup();
+    const { jobs, tags, copy_rows, exclude } = REG;
+    const body = { jobs, tags, copy_rows, exclude };
+    const scanId = await scanned(handlers);
+    await handlers["copyd:add-jobs"]("o-1", body, scanId);
+    expect(offloads.addJobs).toHaveBeenCalledWith("o-1", body);
+    await handlers["copyd:withdraw"]("o-1");
+    expect(offloads.withdraw).toHaveBeenLastCalledWith(COMMIT, true);
+    await handlers["copyd:register"](REG, scanId); // the scan stayed
+    await handlers["copyd:withdraw"]("o-1");
+    expect(offloads.withdraw).toHaveBeenLastCalledWith(COMMIT, false);
   });
 });
 
 describe("copyd:retry / copyd:cancel", () => {
-  it("only acts on this offload's jobs in this helper", async () => {
+  it("only acts on these copy jobs in this helper", async () => {
     const { handlers, offloads } = setup({
-      mine: { externalRef: "o-1" },
-      other: { externalRef: "o-9" },
+      mine: { externalRef: "cj-1" },
+      sibling: { externalRef: "cj-2" },
+      other: { externalRef: "cj-9" },
     });
-    await handlers["copyd:retry"]("o-1", "mine", "NAS");
-    expect(offloads.retry).toHaveBeenCalledWith("o-1", "mine", "NAS");
-    await expect(handlers["copyd:retry"]("o-1", "other")).rejects.toThrow(
-      /isn't part of this offload/,
-    );
+    await handlers["copyd:retry"]("cj-1", "mine", "NAS");
+    expect(offloads.retry).toHaveBeenCalledWith("cj-1", "mine", "NAS");
+    await expect(handlers["copyd:retry"]("cj-1", "sibling")).rejects.toThrow(/isn't part/);
+    await handlers["copyd:cancel-job"]("cj-2", ["sibling"]);
+    expect(offloads.cancelCopyJob).toHaveBeenCalledWith("cj-2", ["sibling"]);
     await expect(handlers["copyd:cancel"]("o-1", ["mine", "other"])).rejects.toThrow(/isn't part/);
-    await handlers["copyd:cancel"]("o-1", ["mine"]);
-    expect(offloads.cancel).toHaveBeenCalledWith("o-1", ["mine"]);
+    await handlers["copyd:cancel"]("o-1", ["mine", "sibling"]);
+    expect(offloads.cancel).toHaveBeenCalledWith("o-1", ["mine", "sibling"]);
   });
 });

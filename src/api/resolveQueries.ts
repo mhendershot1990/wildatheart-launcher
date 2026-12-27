@@ -4,12 +4,10 @@ import * as api from "./endpoints";
 import { keys } from "./keys";
 import type { ResolveJobItem } from "./resolveTypes";
 
-// Resolve: server config and jobs (GET /render-presets, /job-recipes, /resolve-jobs), and this
+// Resolve: server config and jobs (GET /render-presets, /resolve-jobs), and this
 // Mac's Resolve install (resolve:status in the main process).
 
 export const usePresets = () => useQuery({ queryKey: keys.presets, queryFn: api.resolve.presets });
-
-export const useRecipes = () => useQuery({ queryKey: keys.recipes, queryFn: api.resolve.recipes });
 
 export const useResolveProjects = (project: string) =>
   useQuery({
@@ -25,6 +23,14 @@ export const useResolveJobs = (project: string) =>
   useQuery({
     queryKey: keys.resolveJobs(project),
     queryFn: () => api.resolve.jobs({ project }).then((page) => page.items),
+    refetchInterval: JOB_POLL_MS,
+  });
+
+/** Every project's unfinished jobs, in the order they run: the order is shared. */
+export const useResolveQueue = () =>
+  useQuery({
+    queryKey: keys.resolveQueue,
+    queryFn: api.resolve.queue,
     refetchInterval: JOB_POLL_MS,
   });
 

@@ -10,6 +10,8 @@ import type { FlowState } from "./useOffloadFlow";
 // files already at the destinations, then start — or stop and let the user decide.
 
 export interface StartCtx {
+  /** The offload that gets more copy jobs; none: a new one is registered. */
+  addTo?: string;
   state: FlowState;
   patch: (next: Partial<FlowState>) => void;
   refresh: () => void;
@@ -18,7 +20,13 @@ export interface StartCtx {
   client: QueryClient;
 }
 
-export function useStartActions({ state, patch, refresh, abandoned, client }: StartCtx) {
+function send(reg: OffloadRegistration, scanId: string, addTo: string | undefined) {
+  if (!addTo) return bridge().copyd.register(reg, scanId);
+  const { jobs, tags, copy_rows, exclude } = reg;
+  return bridge().copyd.addJobs(addTo, { jobs, tags, copy_rows, exclude }, scanId);
+}
+
+export function useStartActions({ addTo, state, patch, refresh, abandoned, client }: StartCtx) {
   const startCopy = async (uuid: string, overwrite: boolean): Promise<boolean> => {
     patch({ busy: "starting", error: undefined });
     const copyd = bridge().copyd;
@@ -36,8 +44,8 @@ export function useStartActions({ state, patch, refresh, abandoned, client }: St
     if (!state.scan) return false;
     patch({ busy: "starting", error: undefined });
     try {
-      const commit = await bridge().copyd.register(reg, state.scan.scanId);
-      if (abandoned.current) return (await bridge().copyd.cancel(commit.offload.uuid), false);
+      const commit = await send(reg, state.scan.scanId, addTo);
+      if (abandoned.current) return (await bridge().copyd.withdraw(commit.offload.uuid), false);
       patch({ commit, busy: "checking" });
       const check = await bridge().copyd.checkTargets(commit.offload.uuid);
       if (hasExisting(check)) return (patch({ busy: undefined, check }), false);
@@ -70,7 +78,7 @@ export function useStartActions({ state, patch, refresh, abandoned, client }: St
     if (!uuid) return true;
     patch({ busy: "withdrawing", error: undefined });
     try {
-      await bridge().copyd.cancel(uuid);
+      await bridge().copyd.withdraw(uuid);
       patch({ busy: undefined, commit: undefined, check: undefined, staged: undefined });
       return true;
     } catch (err) {

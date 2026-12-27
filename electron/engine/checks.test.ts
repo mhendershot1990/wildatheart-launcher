@@ -4,8 +4,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { TargetCheck } from "../../shared/copyd";
-import type { CommitOut, PlanLineOut } from "../copyd/types";
-import { COMMIT, OFFLOAD, REG, SCAN, setup } from "./handlerTesting";
+import { commitOut, copyJob, destination } from "../copyd/testing";
+import type { PlanLineOut } from "../copyd/types";
+import { OFFLOAD, REG, SCAN, setup } from "./handlerTesting";
 import { nestedSource } from "./sourceShape";
 
 // The wizard's safety checks against real folders: a source that only wraps one folder, and
@@ -78,7 +79,7 @@ describe("copyd:scan / copyd:scan-inner", () => {
 
 const MTIME = new Date("2026-12-01T10:00:00Z");
 
-/** A card with three planned files, a NAS holding two of them, and an older ASC-MHL history. */
+/** A card with three planned files in two jobs, a NAS holding two of them, and an older ASC-MHL history. */
 function scenario() {
   const manifest = write(
     "manifest.ndjson",
@@ -92,26 +93,26 @@ function scenario() {
   write("nas/Footage/A001/A001/same.R3D", "abcd", MTIME);
   write("nas/Footage/A001/A001/changed.R3D", "abcdef", MTIME);
   write("nas/Footage/A001/ascmhl/0001_A001_2026-12-01.mhl");
-  const plan: PlanLineOut[] = ["same", "changed", "new"].map((n) => ({
-    path: `A001/${n}.R3D`,
+  const line = (name: string, target: string | null): PlanLineOut => ({
+    path: `A001/${name}`,
     clip: null,
-    action: "copy",
+    action: target ? "copy" : "skip",
     asset_type: "ocf",
-    target_folder: "Footage/A001",
-  }));
-  plan.push({ ...plan[0], path: "A001/skipped.RMD", action: "skip", target_folder: null });
-  const destinations = [
-    { label: "NAS", root: path.join(tmp, "nas"), attempt: 1 },
-    { label: "SHUTTLE", root: path.join(tmp, "shuttle"), attempt: 1 },
-  ].map((d) => ({
-    ...d,
-    destination_path: "",
-    absolute_destination_path: d.root,
-    state: null,
-    copy_destination_id: null,
-  }));
-  const commit: CommitOut = { ...COMMIT, offload: { ...OFFLOAD, destinations } };
-  return setup({}, { scan: { ...SCAN, manifestPath: manifest }, commit, plan });
+    target,
+  });
+  const kept = (name: string) => line(name, `Footage/A001/A001/${name}`);
+  const plans = {
+    "cj-1": [kept("same.R3D"), kept("changed.R3D"), line("new.R3D", null)],
+    // Without its source folder, to the NAS as well.
+    "cj-2": [line("same.R3D", null), line("changed.R3D", null), line("new.R3D", "Stills/new.R3D")],
+  };
+  const nas = destination("NAS", path.join(tmp, "nas"));
+  const jobs = [
+    copyJob({ destinations: [nas, destination("SHUTTLE", path.join(tmp, "shuttle"))] }),
+    copyJob({ uuid: "cj-2", destinations: [nas] }),
+  ];
+  const commit = commitOut({ ...OFFLOAD, jobs });
+  return setup({}, { scan: { ...SCAN, manifestPath: manifest }, commit, plans });
 }
 
 async function registered(s: ReturnType<typeof setup>) {
@@ -123,7 +124,7 @@ async function registered(s: ReturnType<typeof setup>) {
 }
 
 describe("copyd:check-targets", () => {
-  it("counts identical, differing and missing targets per destination, and MHL history", async () => {
+  it("counts identical, differing and missing targets per destination over all jobs, and MHL history", async () => {
     const s = scenario();
     await registered(s);
     const check = (await s.handlers["copyd:check-targets"]("o-1")) as TargetCheck;
@@ -131,7 +132,7 @@ describe("copyd:check-targets", () => {
     const [nas, shuttle] = check.destinations;
     expect(nas).toMatchObject({ label: "NAS", checked: 3, identical: 1, different: 1 });
     expect(nas.history).toEqual([{ folder: "Footage/A001", generations: 1 }]);
-    expect(shuttle).toMatchObject({ identical: 0, different: 0, history: [] });
+    expect(shuttle).toMatchObject({ checked: 2, identical: 0, different: 0, history: [] });
     expect(check.existing).toEqual([
       {
         path: "A001/changed.R3D",
@@ -162,7 +163,7 @@ describe("copyd:start never overwrites silently", () => {
     expect(s.offloads.start).not.toHaveBeenCalled();
     await s.handlers["copyd:start"]("o-1", { overwrite: true });
     // The confirmation reaches wah-copyd as the job's overwrite option.
-    expect(s.offloads.start).toHaveBeenCalledWith(expect.anything(), { overwrite: true }, true);
+    expect(s.offloads.start).toHaveBeenCalledWith(expect.anything(), true);
   });
 
   it("wants a check shown before an overwrite confirmation counts", async () => {
@@ -179,24 +180,6 @@ describe("copyd:start never overwrites silently", () => {
     await registered(s);
     await s.handlers["copyd:start"]("o-1");
     // Nothing confirmed: wah-copyd refuses any target that appears meanwhile on its own.
-    expect(s.offloads.start).toHaveBeenCalledWith(expect.anything(), undefined, false);
-  });
-});
-
-describe("withdraw and register again (exclude the existing files)", () => {
-  it("keeps the scan and the roll, so the same targets stay under the same roll", async () => {
-    const s = scenario();
-    const scanId = await registered(s);
-    await s.handlers["copyd:cancel"]("o-1");
-    expect(s.offloads.cancel).toHaveBeenCalledWith("o-1", []);
-    await expect(s.handlers["copyd:check-targets"]("o-1")).rejects.toThrow(/register it again/);
-    // As-is sends no roll name: the withdrawn one is used, with the new exclusions.
-    const asIs = { ...REG, roll_name: undefined, layout: "as_is", exclude: ["A001/same.R3D"] };
-    await s.handlers["copyd:register"](asIs, scanId);
-    expect(s.offloads.stage).toHaveBeenCalledTimes(2);
-    expect((s.offloads.stage.mock.calls as unknown[][])[1]).toEqual([
-      expect.objectContaining({ roll_name: "A001", exclude: ["A001/same.R3D"] }),
-      expect.objectContaining({ fileCount: 3 }),
-    ]);
+    expect(s.offloads.start).toHaveBeenCalledWith(expect.anything(), false);
   });
 });

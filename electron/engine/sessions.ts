@@ -17,17 +17,13 @@ export interface KeptScan {
   nested: NestedSource | null;
   /** The registering offload made from this scan, once there is one (until it's committed). */
   staged?: StagedOffload;
-  /**
-   * The roll of a registration withdrawn before its copy started. Registering again uses it
-   * (unless another is asked for): its files are already registered under that roll, and the
-   * server refuses the same targets for a different roll (As-is would derive a new name).
-   */
-  withdrawnRoll?: string;
 }
 
 /** A registered offload the wizard is about to start. */
 export interface KeptCommit {
   commit: CommitOut;
+  /** Copy jobs added to an offload that has others: withdrawing takes back only these. */
+  added: boolean;
   /** The scan it was registered from (kept until the copy starts, for a re-registration). */
   scanId?: string;
   /** The last target check: start needs the user's confirmation if it found files. */
@@ -65,16 +61,19 @@ export class OffloadSessions {
     return kept;
   }
 
-  keepCommit(commit: CommitOut, scanId?: string): void {
-    this.commits.set(commit.offload.uuid, { commit, scanId });
-  }
-
-  commit(offloadUuid: string): CommitOut | undefined {
-    return this.commits.get(offloadUuid)?.commit;
+  keepCommit(kept: KeptCommit): void {
+    this.commits.set(kept.commit.offload.uuid, kept);
   }
 
   kept(offloadUuid: string): KeptCommit | undefined {
     return this.commits.get(offloadUuid);
+  }
+
+  /** The registration waiting to start here. */
+  waiting(offloadUuid: unknown): KeptCommit {
+    const kept = typeof offloadUuid === "string" ? this.commits.get(offloadUuid) : undefined;
+    if (!kept) throw new Error("That offload isn't waiting to start here: register it again.");
+    return kept;
   }
 
   /** The scan an offload was registered from, if it's still kept. */

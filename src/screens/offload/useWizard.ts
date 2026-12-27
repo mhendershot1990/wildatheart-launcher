@@ -1,30 +1,22 @@
 import { useMemo, useState } from "react";
-import {
-  useCameras,
-  useLauncherProfiles,
-  useOffloads,
-  useProject,
-  useRolls,
-  useShootDays,
-  useVolumes,
-  useWorkstationMounts,
-} from "@/api/queries";
+import { useOffloads, useProject, useRolls, useVolumes, useWorkstationMounts } from "@/api/queries";
 import type { Project } from "@/api/types";
-import { excludePaths, planItems, profileOverrides, type RowOverrides } from "./planItems";
+import type { ManifestFile } from "../../../shared/copyd";
+import { destinationChoices } from "./destinations";
+import { ancestors, excludePaths, planItems } from "./planItems";
 import {
   buildRegistration,
-  defaultRollName,
-  destinationChoices,
-  destinationProblem,
-  folderProblem,
+  initialForm,
+  jobKeys,
   planValues,
-  rollProblem,
+  settingsFor,
   type OffloadSource,
   type WizardForm,
 } from "./registration";
+import { useSetup } from "./setup";
+import { blockFor, type StepId } from "./stepFlow";
 import { useOffloadFlow } from "./useOffloadFlow";
-import { needsStaging, previewProblem, usePlanPreview } from "./usePlanPreview";
-import { detailsBlock, reviewBlock, stepsFor, type StepId } from "./stepFlow";
+import { isBig, previewProblem, usePlanPreview, useWaitingPaths } from "./usePlanPreview";
 
 // The offload wizard's state: the form, the scan and its file list, the server's plan preview
 // for the current values, and what keeps each step from continuing.
@@ -56,93 +48,95 @@ function useRollState(projectId: string, roll: string) {
   };
 }
 
-const initialForm = (source: OffloadSource): WizardForm => ({
-  layout: "rules",
-  asIsFolder: "",
-  roll: defaultRollName(source),
-  camera: null,
-  day: null,
-  destinations: [],
-  folders: [],
-});
+/** The scanned files as rows; only the waiting ones when copying the rest of an offload. */
+function useItems(projectId: string, source: OffloadSource, files: ManifestFile[] | undefined) {
+  const waiting = useWaitingPaths(projectId, source.offload);
+  const paths = waiting.data;
+  const items = useMemo(() => {
+    if (!source.offload) return planItems(files ?? []);
+    const waits = (f: ManifestFile) => [f.path, ...ancestors(f.path)].some((p) => paths?.has(p));
+    return planItems((files ?? []).filter(waits));
+  }, [files, source.offload, paths]);
+  return { items, error: waiting.error };
+}
 
-function blockFor(
-  step: StepId,
-  form: WizardForm,
-  ctx: { preview: ReturnType<typeof usePlanPreview>; excluded: number; overrides: number },
-) {
-  const preview = ctx.preview.data;
-  if (step === "mode") return form.layout === "as_is" ? folderProblem(form.asIsFolder) : null;
-  if (step === "destinations") return destinationProblem(form);
-  if (ctx.preview.isError) return previewProblem(ctx.preview.error);
-  if (step === "details") return rollProblem(form) ?? detailsBlock(preview);
-  if (step === "review") return reviewBlock(preview, ctx.excluded, ctx.overrides);
-  return null;
+function usePreview(input: Parameters<typeof usePlanPreview>[0]) {
+  const query = usePlanPreview(input);
+  return {
+    data: query.data,
+    checking: query.isPlaceholderData || (query.isFetching && !query.data),
+    error: query.isError ? previewProblem(query.error) : null,
+  };
+}
+
+/** The server's preview for the current values, with what it was made from. */
+function usePlan(projectId: string, source: OffloadSource, form: WizardForm, shown: boolean) {
+  const flow = useOffloadFlow(projectId, source);
+  const { scan, files, staged } = flow.state;
+  const { items, error } = useItems(projectId, source, files);
+  const exclude = useMemo(() => excludePaths(items, form.skipped), [items, form.skipped]);
+  const values = useMemo(() => planValues(form, exclude, source), [form, exclude, source]);
+  const preview = usePreview({
+    project: projectId,
+    scan,
+    files,
+    offload: source.offload?.uuid ?? staged?.uuid,
+    values,
+    enabled: shown && scan !== undefined,
+  });
+  const big = !source.offload && isBig(scan);
+  const problem = error ? previewProblem(error) : preview.error;
+  return { flow, items, exclude, preview, big, registersNext: big && !staged, problem };
 }
 
 export function useWizard(projectId: string, source: OffloadSource, step: StepId) {
   const project = useProject(projectId).data;
-  const flow = useOffloadFlow(projectId, source.path);
+  const setup = useSetup(projectId);
   const [form, setForm] = useState<WizardForm>(() => initialForm(source));
-  const [excluded, setExcluded] = useState<ReadonlySet<string>>(new Set<string>());
   const set = (f: Partial<WizardForm>) => setForm((prev) => ({ ...prev, ...f }));
-  const { scan, files, staged } = flow.state;
-  const items = useMemo(() => planItems(files ?? []), [files]);
-  const exclude = useMemo(() => excludePaths(items, excluded), [items, excluded]);
-  const [chosen, setChosen] = useState<RowOverrides>({});
-  const overrides = useMemo(
-    () => profileOverrides(items, chosen, excluded),
-    [items, chosen, excluded],
-  );
-  const values = useMemo(() => planValues(form, exclude, overrides), [form, exclude, overrides]);
-  const big = needsStaging(scan);
-  const preview = usePlanPreview({
-    project: projectId,
-    scan,
-    files,
-    staged,
-    values,
-    enabled: step === "details" || step === "review",
-  });
+  const plan = usePlan(projectId, source, form, step !== "source" && step !== "copy");
+  const { flow, items, big, registersNext, problem } = plan;
   const { choices, nasHint } = useChoices(project, source, form.folders);
   const roll = useRollState(projectId, form.roll);
-  /** The POST /offloads body; `withExcluded` replaces the deselected rows (e.g. plus existing). */
-  const registration = (withExcluded?: ReadonlySet<string>) =>
+  const jobs = jobKeys(form, plan.preview.data).map((key) => ({
+    key,
+    settings: settingsFor(form, key, setup.workflows, choices),
+  }));
+  /** The POST /offloads body; `skipped` replaces the skipped rows (e.g. plus existing). */
+  const registration = (skipped = form.skipped) =>
     project &&
     buildRegistration({
       project,
       source,
       form,
       choices,
+      jobs,
       reoffload: roll.reoffload,
-      exclude: withExcluded ? excludePaths(items, withExcluded) : exclude,
-      profileOverrides: withExcluded ? profileOverrides(items, chosen, withExcluded) : overrides,
+      exclude: excludePaths(items, skipped),
     });
+  const { data: preview, checking } = plan.preview;
+  const context = { form, rest: source.offload !== undefined, preview, checking, big, jobs };
+  const block = blockFor(step, {
+    ...context,
+    excluded: plan.exclude.length,
+    workflows: setup.workflows,
+  });
+  const needsPlan = step === "files" || step === "review";
   return {
+    ...context,
     project,
-    cameras: useCameras(projectId).data ?? [],
-    days: useShootDays(projectId).data ?? [],
+    setup,
     flow,
-    form,
     set,
     items,
-    excluded,
-    setExcluded,
-    chosen,
-    setChosen,
-    profiles: useLauncherProfiles(projectId).data ?? [],
-    preview,
-    steps: stepsFor(form.layout, big),
-    big,
     choices,
     nasHint,
     existing: roll.existing,
     registration,
-    block: blockFor(step, form, {
-      preview,
-      excluded: exclude.length,
-      overrides: Object.keys(overrides).length,
-    }),
+    /** Files must be registered before they can be previewed. */
+    registersNext,
+    problem,
+    block: needsPlan ? (problem ?? block) : block,
   };
 }
 

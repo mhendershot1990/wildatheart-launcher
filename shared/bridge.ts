@@ -6,10 +6,11 @@ import type {
   CopydEvent,
   CopydStatus,
   JobDetail,
+  JobsAdded,
   ManifestFile,
   OffloadRegistration,
   RegisteredOffload,
-  RetriedOffload,
+  RetriedJob,
   ScanSummary,
   StartedOffload,
   StartOptions,
@@ -83,7 +84,7 @@ export interface ServerEvent {
 
 export type EventStreamState = "connecting" | "open" | "closed" | "unauthenticated";
 
-export type CardFormat = "red" | "sony_xavc" | "sony_xocn" | "braw" | "canon" | "generic";
+export type CardFormat = "red" | "sony_xavc" | "sony_xocn" | "braw" | "canon" | "arri" | "generic";
 export type VolumeKind = "card" | "shuttle" | "nas" | "internal";
 
 export interface MountedVolume {
@@ -171,26 +172,33 @@ export interface LauncherBridge {
      * A refused commit keeps the offload staged, so the next call only PATCHes.
      */
     register(reg: OffloadRegistration, scanId: string): Promise<CommitOut>;
-    /**
-     * Cancel the scan's staged offload (if any) and forget the scan; with `keepScan` the scan
-     * stays, so it can be staged again (e.g. with other destinations).
-     */
-    discard(scanId: string, keepScan?: boolean): Promise<void>;
+    /** More copy jobs for files of a registered offload that still wait for one. */
+    addJobs(offloadUuid: string, body: JobsAdded, scanId: string): Promise<CommitOut>;
+    /** Cancel the scan's staged offload (if any) and forget the scan. */
+    discard(scanId: string): Promise<void>;
+    /** Take back what `register` or `addJobs` made, before it starts; the scan stays. */
+    withdraw(offloadUuid: string): Promise<void>;
     /**
      * Before starting an offload registered here: which planned targets already exist on each
      * destination (size + mtime compared, nothing hashed), and any `ascmhl/` history there.
      */
     checkTargets(offloadUuid: string): Promise<TargetCheck>;
     /**
-     * Fetch the plan and start copying a registered offload (only the copy settings in options).
-     * Refused while planned targets exist on a destination, unless `overwrite` confirms it.
+     * Start one wah-copyd job per copy job registered here. Refused while planned targets exist
+     * on a destination, unless `overwrite` confirms it.
      */
     start(offloadUuid: string, options?: StartOptions): Promise<StartedOffload>;
-    retry(offloadUuid: string, jobId: string, destinationLabel?: string): Promise<RetriedOffload>;
+    /** `jobId`: the copy job's wah-copyd job on this workstation. */
+    retry(copyJobUuid: string, jobId: string, destinationLabel?: string): Promise<RetriedJob>;
+    /** The whole offload: its wah-copyd jobs here, then every unfinished copy job. */
     cancel(offloadUuid: string, jobIds?: string[]): Promise<void>;
+    cancelJob(copyJobUuid: string, jobIds?: string[]): Promise<void>;
     pause(jobId: string): Promise<unknown>;
     resume(jobId: string): Promise<unknown>;
     jobs(limit?: number): Promise<JobDetail[]>;
+    /** The ids of the waiting jobs, in the order they run. */
+    queue(): Promise<string[]>;
+    moveJob(jobId: string, direction: "up" | "down"): Promise<unknown>;
     /** Stores the workstation's copy_agent key; it never comes back to the renderer. */
     setAgentKey(key: string): Promise<void>;
     hasAgentKey(): Promise<boolean>;

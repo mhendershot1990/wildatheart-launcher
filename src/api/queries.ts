@@ -3,7 +3,7 @@ import { bridge } from "./client";
 import * as api from "./endpoints";
 import { keys } from "./keys";
 import { fetchAll, type PageFetcher } from "./paging";
-import type { Clip } from "./types";
+import type { Clip, PathTemplate } from "./types";
 
 // List queries follow `next_cursor` through every page (src/api/paging.ts), so screens and their
 // filters always see the whole list, not just the first page.
@@ -29,11 +29,20 @@ export const useShootDays = (uuid: string) =>
     queryFn: () => fetchAll((c) => api.projects.shootDays(uuid, c)),
   });
 
-export const useLauncherProfiles = (uuid: string) =>
+export const usePathTemplates = (uuid: string, type: PathTemplate["type"]) =>
   useQuery({
-    queryKey: keys.launcherProfiles(uuid),
-    queryFn: () => api.projects.launcherProfiles(uuid),
+    queryKey: keys.pathTemplates(uuid, type),
+    queryFn: () => api.projects.pathTemplates(uuid, type),
   });
+
+export const useWorkflows = (uuid: string) =>
+  useQuery({ queryKey: keys.workflows(uuid), queryFn: () => api.projects.workflows(uuid) });
+
+export const useStudioWorkflows = () =>
+  useQuery({ queryKey: keys.studioWorkflows, queryFn: api.pipeline.workflows });
+
+export const useAssetTypes = () =>
+  useQuery({ queryKey: keys.assetTypes, queryFn: api.pipeline.assetTypes });
 
 export const useCameras = (uuid: string) =>
   useQuery({
@@ -98,23 +107,6 @@ export const useOffloads = (project: string) =>
   useQuery({
     queryKey: keys.offloads(project),
     queryFn: () => fetchAll((c) => api.offloads.list(project, c)),
-  });
-
-export const useOffload = (uuid: string) =>
-  useQuery({ queryKey: keys.offload(uuid), queryFn: () => api.offloads.get(uuid) });
-
-/** Every line of a committed offload's plan (all pages; the first page says how many). */
-export const useOffloadPlan = (uuid: string) =>
-  useQuery({
-    queryKey: keys.plan(uuid),
-    queryFn: async () => {
-      const first = await api.offloads.plan(uuid, 1);
-      const rest = await Promise.all(
-        Array.from({ length: first.pages - 1 }, (_, i) => api.offloads.plan(uuid, i + 2)),
-      );
-      return [first, ...rest].flatMap((p) => p.lines);
-    },
-    staleTime: Infinity,
   });
 
 export const useOffloadIssues = (uuid: string) =>

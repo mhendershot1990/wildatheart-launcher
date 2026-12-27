@@ -30,9 +30,10 @@ export async function scanInner(svc: Svc, sessions: OffloadSessions, scanId: unk
 
 async function runCheck(svc: Svc, sessions: OffloadSessions, commit: CommitOut) {
   const uuid = commit.offload.uuid;
+  const { offloads } = await svc();
   const check = await checkOffload({
     commit,
-    pages: (await svc()).offloads.planPages(commit),
+    pages: (job) => offloads.planPages(job, commit.plan_pages),
     manifestPath: sessions.scanOf(uuid)?.scan.manifestPath,
   });
   const kept = sessions.kept(uuid);
@@ -42,9 +43,7 @@ async function runCheck(svc: Svc, sessions: OffloadSessions, commit: CommitOut) 
 
 /** `copyd:check-targets`: only for an offload this wizard registered (and hasn't started). */
 export async function checkKept(svc: Svc, sessions: OffloadSessions, offloadUuid: unknown) {
-  const kept = typeof offloadUuid === "string" ? sessions.kept(offloadUuid) : undefined;
-  if (!kept) throw new Error("That offload isn't waiting to start here: register it again.");
-  return runCheck(svc, sessions, kept.commit);
+  return runCheck(svc, sessions, sessions.waiting(offloadUuid).commit);
 }
 
 function refusal(check: TargetCheck): Error {
@@ -54,7 +53,7 @@ function refusal(check: TargetCheck): Error {
     .join(", ");
   return new Error(
     `${existingCount(check)} planned files already exist on ${where}. Starting would replace ` +
-      "them: review them and confirm the overwrite, or exclude them.",
+      "them: review them and confirm the overwrite, or skip them.",
   );
 }
 

@@ -1,6 +1,7 @@
 // Compile-time only: fails `npm run typecheck` when shared/copyd.ts (what the renderer sees)
 // drifts from the main-process types it copies. Nothing here runs.
 import type * as Shared from "../shared/copyd";
+import type { StartedOffload } from "./copyd/offload";
 import type { CopydStatus } from "./copyd/service";
 import type * as Main from "./copyd/types";
 import type { SwapDecision } from "./updater/swapGuard";
@@ -14,6 +15,9 @@ export type CopydTypesInSync = [
   Assert<Same<Shared.JobDetail["state"], Main.JobDetail["state"]>>,
   Assert<Same<Omit<Shared.JobDetail, "plan">, Omit<Main.JobDetail, "plan">>>,
   Assert<Same<Shared.OffloadRegistration, Main.OffloadRegistration>>,
+  Assert<Same<Shared.JobsAdded, Main.JobsAdded>>,
+  Assert<Same<Shared.CopyJob, Main.CopyJob>>,
+  Assert<Same<Shared.StartedOffload, StartedOffload>>,
   Assert<Same<Shared.ManifestFile, Main.ManifestFile>>,
   Assert<Same<Shared.RegisteredOffload, Main.OffloadOut>>,
   Assert<Same<Shared.CommitOut["files_by_plan_state"], Main.CommitOut["files_by_plan_state"]>>,

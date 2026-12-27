@@ -25,3 +25,19 @@ export function targetText(job: ResolveJob, me: string, name: (uuid: string) => 
   const station = job.target_workstation_uuid ?? "";
   return station === me ? "This workstation" : name(station);
 }
+
+/** What to move a queued job in front of (null: the end); left out: it can't move that way. */
+export interface QueueMoves {
+  up?: string;
+  down?: string | null;
+}
+
+/** Only queued jobs change places: running ones stay in front. */
+export function queueMoves(queue: ResolveJob[], uuid: string): QueueMoves {
+  const waiting = queue.filter((j) => j.status === "queued").map((j) => j.uuid);
+  const at = waiting.indexOf(uuid);
+  return {
+    up: waiting[at - 1],
+    down: at < waiting.length - 1 ? (waiting[at + 2] ?? null) : undefined,
+  };
+}

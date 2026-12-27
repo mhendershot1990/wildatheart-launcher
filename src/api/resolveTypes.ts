@@ -1,4 +1,4 @@
-// Resolve jobs, render presets, job recipes and render nodes, as wah-server sends them
+// Resolve jobs, render presets and render nodes, as wah-server sends them
 // (server/src/wah_server/schemas/resolve_jobs.py, resolve_config.py, resolve_projects.py,
 // admin.py). dev-docs/10-resolve-jobs.md has the design.
 
@@ -11,7 +11,7 @@ export type JobTargetKind = "workstation" | "any_render_node" | "session";
 export type AudioSources = "all" | "primary";
 export type StepType = "open_project" | "import" | "sync_audio" | "build_timeline" | "render";
 
-/** One recipe step copied into the job when it was sent, with its own status. */
+/** One workflow step copied into the job when it was sent, with its own status. */
 export interface JobStep {
   index: number;
   type: StepType;
@@ -29,7 +29,9 @@ export interface ResolveJob {
   day_number: number;
   session: string;
   day_date: string | null;
-  recipe_key: string;
+  /** null: steps picked by hand. */
+  workflow_uuid: Uuid | null;
+  workflow_label: string | null;
   resolve_project_key: string;
   target: JobTargetKind;
   target_workstation_uuid: Uuid | null;
@@ -39,7 +41,8 @@ export interface ResolveJob {
   steps: JobStep[];
   audio_sources: AudioSources | null;
   primary_recorder: string | null;
-  priority: number;
+  /** Lowest first, among unfinished jobs. */
+  queue_position: number;
   attempts: number;
   max_attempts: number;
   lease_expires_at: string | null;
@@ -80,15 +83,15 @@ export interface ResolveJobDetail extends ResolveJob {
 /** JobSend (POST /resolve-jobs). Clips and/or whole rolls; the server splits by shoot day. */
 export interface ResolveJobSend {
   project: Uuid;
-  recipe: string;
+  workflow: Uuid | null;
+  /** Picked by hand; the server adds opening the project and importing. */
+  steps?: Array<{ type: StepType } & Record<string, unknown>>;
   clips: Uuid[];
   rolls: Uuid[];
   target: { kind: JobTargetKind; workstation?: Uuid; user?: Uuid };
   resolve_project?: string | null;
   audio_sources?: AudioSources | null;
   primary_recorder?: string | null;
-  /** -10 … 10. */
-  priority: number;
 }
 
 /** PresetOut (GET /render-presets). */
@@ -97,22 +100,8 @@ export interface RenderPreset {
   key: string;
   label: string;
   resolve_preset_name: string;
-  asset_type_key: string;
-  path_profile: string;
-  link_as_proxy: boolean;
   preset_file_name: string | null;
   preset_file_sha256: string | null;
-  archived_at: string | null;
-  version: number;
-}
-
-/** RecipeOut (GET /job-recipes). Steps as the recipe stores them ({type, …options}). */
-export interface JobRecipe {
-  uuid: Uuid;
-  key: string;
-  label: string;
-  description: string | null;
-  steps: Array<{ type: StepType } & Record<string, unknown>>;
   archived_at: string | null;
   version: number;
 }

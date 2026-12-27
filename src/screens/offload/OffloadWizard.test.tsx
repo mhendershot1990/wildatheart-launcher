@@ -1,146 +1,144 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "@/App";
-import type { ApiRequest } from "../../../shared/bridge";
-import { emitCopyd, installFakeBridge } from "@/test/fakeBridge";
+import type { ApiRequest, LauncherBridge } from "../../../shared/bridge";
+import { emitCopyd, engineReady, installFakeBridge } from "@/test/fakeBridge";
 import { job, scanSummary } from "@/test/fixtures/offload";
 import { session } from "@/test/fixtures/projects";
+import {
+  button,
+  choose,
+  click,
+  goOn,
+  openVolumes as open,
+  previews,
+  scan,
+  toReview,
+} from "./wizardTesting";
 
 afterEach(cleanup);
 
-function open(setup?: (bridge: ReturnType<typeof installFakeBridge>) => void) {
-  const bridge = installFakeBridge();
-  setup?.(bridge);
-  window.location.hash = "#/p/p-001/volumes";
-  render(<App />);
-  return bridge;
-}
-
-/** Every preview also says the rules need the project field `program`. */
-function needProgram(bridge: ReturnType<typeof installFakeBridge>) {
+/** Every preview also says the paths need the project field `program`. */
+function needProgram(bridge: LauncherBridge) {
   const answer = bridge.api.request;
   bridge.api.request = vi.fn(async (req: ApiRequest) => {
     const result = await answer(req);
-    if (!req.path.endsWith("/copy-rules/preview") || !result.ok) return result;
+    if (!req.path.endsWith("/copy-plan/preview") || !result.ok) return result;
     const field = {
       name: "program",
       label: "Program",
       source: "project_field",
-      profiles: ["ocf"],
+      path_templates: ["originals"],
+      paths: [],
       field: "program",
       options: null,
     };
-    const data = result.data as { missing_variables: unknown[] };
-    const missing = [...data.missing_variables, field];
-    return { ...result, data: { ...data, missing_variables: missing, ready: false } };
+    return {
+      ...result,
+      data: { ...(result.data as object), missing_variables: [field], ready: false },
+    };
   });
 }
 
-const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
-const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
-const previews = (bridge: ReturnType<typeof open>) =>
-  vi
-    .mocked(bridge.api.request)
-    .mock.calls.map(([r]) => r)
-    .filter((r) => r.path === "/projects/p-001/copy-rules/preview");
+const registered = (bridge: LauncherBridge) =>
+  vi.mocked(bridge.copyd.register).mock.calls.at(-1)![0];
 
-async function openWizard(mode: "As-is" | "Camera card") {
-  fireEvent.click(await screen.findByRole("button", { name: "Offload…" }));
-  expect(await screen.findByRole("heading", { name: "Offload A003" })).toBeTruthy();
-  fireEvent.click(await screen.findByRole("radio", { name: new RegExp(mode) }));
-}
-
-describe("offload wizard: mode", () => {
-  it("asks for the mode first, explaining each, and scans only after it", async () => {
-    const bridge = open();
-    fireEvent.click(await screen.findByRole("button", { name: "Offload…" }));
-    expect(await screen.findByText(/Keeps the source's own folder structure/)).toBeTruthy();
-    expect(screen.getByText(/Sorts the files into the project's folders/)).toBeTruthy();
-    expect(screen.queryByText("Roll name")).toBeNull();
-    expect(bridge.copyd.scan).not.toHaveBeenCalled();
+describe("offload wizard: by hand", () => {
+  it("can offload every drive, not only camera cards", async () => {
+    open();
+    expect(await screen.findAllByRole("button", { name: "Offload…" })).toHaveLength(3);
   });
 
-  it("copies as-is: no camera or day questions, a folder under the project, then copy", async () => {
+  it("places the camera files, asks for the missing camera and copies without a workflow", async () => {
     const bridge = open();
     bridge.copyd.jobs = vi.fn(async () => [job({ bytesDone: 0 })]);
-    await openWizard("As-is");
-    fireEvent.change(screen.getByPlaceholderText("(the project folder itself)"), {
-      target: { value: "Graded/" },
-    });
-    click("Scan");
-    // Straight to the review: the plan lands under the chosen folder, system files aren't copied.
-    expect(await screen.findByText("Graded")).toBeTruthy();
-    expect(screen.queryByText("Camera")).toBeNull();
-    expect(previews(bridge).at(-1)?.body).toMatchObject({
-      layout: "as_is",
-      as_is_folder: "Graded",
-    });
-    expect(await screen.findByText(/8 to copy · 0 indexed in place · 2 not copied/)).toBeTruthy();
-    click("Continue");
+    await scan();
+    expect(await screen.findByText(/Nothing to copy yet/)).toBeTruthy();
+    await choose("Path for Original camera files", "originals");
+    await choose("Missing Camera", "c-a");
+    await goOn();
+    expect(screen.getByRole("region", { name: "Placed by hand" })).toBeTruthy();
+    expect(button("Continue").disabled).toBe(true);
     fireEvent.click(await screen.findByRole("checkbox", { name: /^NAS/ }));
-    click("Start copy");
+    await goOn();
+    expect(await screen.findByText("Footage/A/A003")).toBeTruthy();
+    expect(screen.getByRole("note").textContent).toMatch(/2 files stay only on the source/);
+    await goOn("Start copy");
     expect(await screen.findByText(/0 \/ 10 files/)).toBeTruthy();
-    const reg = vi.mocked(bridge.copyd.register).mock.calls[0];
-    expect(reg[1]).toBe("scan-1");
-    expect(reg[0]).toMatchObject({ layout: "as_is", as_is_folder: "Graded", exclude: [] });
-    expect(reg[0]).not.toHaveProperty("roll_name");
+    expect(registered(bridge)).toMatchObject({
+      roll_name: "A003",
+      camera_uuid: "c-a",
+      reoffload: false,
+      copy_rows: [{ match: { asset_type: "ocf" }, path_template: "originals", keep: "all" }],
+      jobs: [
+        {
+          workflow: null,
+          destinations: [{ label: "NAS", kind: "nas" }],
+          verify_mode: "verified_with_source",
+          extra_checksums: [],
+        },
+      ],
+    });
     expect(bridge.copyd.start).toHaveBeenCalledWith("o-9");
-    expect(screen.getByText(/Registered as roll/)).toBeTruthy();
     await vi.waitFor(() => {
       act(() => emitCopyd({ event: "progress", jobId: "job-9", bytesDone: 400, filesDone: 4 }));
       expect(screen.getByText(/4 \/ 10 files .* 40%/)).toBeTruthy();
     });
   });
+
+  it("tags a folder and skips a file, and previews both", async () => {
+    const bridge = open();
+    await scan();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Select Docs" }));
+    await choose("Tag", "document");
+    await choose("Tag path", "documents");
+    click("Tag selection");
+    expect(await screen.findByText("Documents · → Documents")).toBeTruthy();
+    click("Open Docs");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select scan.pdf" }));
+    click("Skip");
+    await vi.waitFor(() =>
+      expect(previews(bridge).at(-1)?.body).toMatchObject({
+        tags: { Docs: { asset_type: "document", path_template: "documents" } },
+        exclude: ["Docs/scan.pdf"],
+        workflows: [],
+      }),
+    );
+    expect(screen.getByText("Skipped")).toBeTruthy();
+  });
 });
 
-describe("offload wizard: camera card", () => {
-  it("asks for exactly the missing camera, keeping Continue off until the plan is ready", async () => {
+describe("offload wizard: workflows", () => {
+  it("settles a clash by hand and gives each workflow its own destinations", async () => {
     const bridge = open();
-    await openWizard("Camera card");
-    click("Scan");
-    expect(await screen.findByText("Still needed: Camera.")).toBeTruthy();
-    expect(screen.getByDisplayValue("A003")).toBeTruthy(); // roll name from the card
-    expect(screen.queryByText("Shoot day")).toBeNull();
-    expect(button("Continue").disabled).toBe(true);
-    fireEvent.change(screen.getByRole("combobox", { name: "Camera" }), {
-      target: { value: "c-a" },
-    });
-    expect(await screen.findByText(/Everything the project's folder rules need/)).toBeTruthy();
-    expect(button("Continue").disabled).toBe(false);
-    click("Continue");
-    expect(await screen.findByText("Footage/D01/A/A003")).toBeTruthy();
-    click("Continue");
-    fireEvent.click(await screen.findByRole("checkbox", { name: /^NAS/ }));
-    click("Start copy");
-    await vi.waitFor(() => expect(bridge.copyd.start).toHaveBeenCalled());
-    expect(vi.mocked(bridge.copyd.register).mock.calls[0][0]).toMatchObject({
-      layout: "rules",
-      roll_name: "A003",
-      camera_uuid: "c-a",
-      reoffload: false,
-    });
-  });
-
-  it("re-previews when a clip is deselected and registers it as excluded", async () => {
-    const bridge = open();
-    await openWizard("As-is");
-    click("Scan");
-    expect(await screen.findByText(/8 to copy/)).toBeTruthy();
-    fireEvent.click(screen.getByText("A003/A003_C002_1201XQ.RDC/A003_C002_1201XQ"));
-    expect(await screen.findByText(/6 to copy · 0 indexed in place · 4 not copied/)).toBeTruthy();
-    expect(previews(bridge).at(-1)?.body).toMatchObject({
-      exclude: ["A003/A003_C002_1201XQ.RDC"],
-    });
-    click("Continue");
-    fireEvent.click(await screen.findByRole("checkbox", { name: /^NAS/ }));
-    click("Start copy");
+    await scan();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Camera card" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Backup drive" }));
+    await choose("Camera", "c-a");
+    await choose("Workflow for these files", "wf-card");
+    // The other workflow has nothing left to take, so it can't start.
+    expect(await screen.findByText(/Backup drive takes none of these files/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Backup drive" }));
+    await goOn();
+    const block = within(await screen.findByRole("region", { name: "Camera card" }));
+    expect(block.getByRole<HTMLInputElement>("checkbox", { name: /^NAS/ }).checked).toBe(true);
+    expect(screen.queryByRole("region", { name: "Placed by hand" })).toBeNull();
+    await goOn();
+    await goOn("Start copy");
     await vi.waitFor(() => expect(bridge.copyd.register).toHaveBeenCalled());
-    expect(vi.mocked(bridge.copyd.register).mock.calls[0][0].exclude).toEqual([
-      "A003/A003_C002_1201XQ.RDC",
+    expect(registered(bridge).jobs).toEqual([
+      {
+        workflow: "wf-card",
+        destinations: [{ label: "NAS", kind: "nas" }],
+        verify_mode: "verified",
+        extra_checksums: ["md5"],
+      },
     ]);
   });
+});
 
-  it("tells a non-producer that a producer must fill in a project field", async () => {
+describe("offload wizard: project fields", () => {
+  it("tells a non-producer that a producer must fill it in", async () => {
     open((bridge) => {
       needProgram(bridge);
       bridge.auth.current = async () => ({
@@ -148,16 +146,13 @@ describe("offload wizard: camera card", () => {
         user: { ...session.user, role: "assistant" },
       });
     });
-    await openWizard("Camera card");
-    click("Scan");
+    await scan();
     expect(await screen.findByText(/Only a producer or admin can fill it in/)).toBeTruthy();
-    expect(button("Continue").disabled).toBe(true);
   });
 
-  it("lets a producer save a missing project field to the project", async () => {
+  it("lets a producer save it to the project", async () => {
     const bridge = open(needProgram);
-    await openWizard("Camera card");
-    click("Scan");
+    await scan();
     fireEvent.change(await screen.findByRole("textbox", { name: "Program" }), {
       target: { value: "Nature" },
     });
@@ -175,32 +170,21 @@ describe("offload wizard: camera card", () => {
 });
 
 describe("offload wizard: registering", () => {
-  async function toDestinations(bridge: ReturnType<typeof open>) {
-    await openWizard("As-is");
-    click("Scan");
-    await screen.findByText(/8 to copy/);
-    click("Continue");
-    fireEvent.click(await screen.findByRole("checkbox", { name: /^NAS/ }));
-    return bridge;
-  }
-
   it("shows why the server refused the plan and stays on the step", async () => {
     const bridge = open();
     bridge.copyd.register = vi.fn(async () => {
-      throw new Error(
-        "Error invoking remote method 'copyd:register': Error: The project's folder rules still need: Camera.",
-      );
+      throw new Error("Error invoking remote method 'copyd:register': Error: Still needed: Day.");
     });
-    await toDestinations(bridge);
-    click("Start copy");
-    expect(await screen.findByText("The project's folder rules still need: Camera.")).toBeTruthy();
+    await toReview();
+    await goOn("Start copy");
+    expect(await screen.findByText("Still needed: Day.")).toBeTruthy();
     expect(button("Start copy")).toBeTruthy();
     expect(bridge.copyd.start).not.toHaveBeenCalled();
   });
 
   it("closing the wizard discards the scan and anything registered for it", async () => {
     const bridge = open();
-    await toDestinations(bridge);
+    await toReview();
     click("Close");
     await vi.waitFor(() => expect(bridge.copyd.discard).toHaveBeenCalledWith("scan-1"));
     expect(bridge.copyd.register).not.toHaveBeenCalled();
@@ -213,20 +197,21 @@ describe("offload wizard: registering", () => {
       fileCount: 30_000,
       scanId: "scan-1",
     }));
-    await openWizard("As-is");
-    click("Scan");
+    await scan();
+    expect(await screen.findByText(/too many files to check right away/)).toBeTruthy();
+    await goOn();
     fireEvent.click(await screen.findByRole("checkbox", { name: /^NAS/ }));
     expect(previews(bridge)).toHaveLength(0);
     click("Register files");
+    // Now the plan is known, the camera files can still be placed here.
+    await choose("Path for Original camera files", "originals");
+    await choose("Missing Camera", "c-a");
     expect(await screen.findByText(/8 to copy/)).toBeTruthy();
-    expect(bridge.copyd.stage).toHaveBeenCalledWith(
-      expect.objectContaining({ layout: "as_is", destinations: [{ label: "NAS", kind: "nas" }] }),
-      "scan-1",
-    );
     expect(previews(bridge).at(-1)?.body).toMatchObject({ offload: "o-staged" });
     expect(previews(bridge).at(-1)?.body).not.toHaveProperty("lines");
-    click("Back");
-    await vi.waitFor(() => expect(bridge.copyd.discard).toHaveBeenCalledWith("scan-1", true));
+    await goOn("Start copy");
+    await vi.waitFor(() => expect(bridge.copyd.register).toHaveBeenCalled());
+    expect(bridge.copyd.stage).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -234,7 +219,7 @@ describe("offload wizard: engine", () => {
   it("explains a copy engine that isn't running", async () => {
     const bridge = installFakeBridge();
     bridge.copyd.status = vi.fn(async () => ({
-      ...(await import("@/test/fakeBridge")).engineReady,
+      ...engineReady,
       helper: "unavailable" as const,
       error: "wah-copyd not found (looked in /x)",
     }));

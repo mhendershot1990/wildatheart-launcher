@@ -6,18 +6,27 @@ import { QueryState } from "@/components/ui/QueryState";
 import { Segmented } from "@/components/ui/Tabs";
 import { useProjectId } from "@/state/project";
 import { needsAttention } from "@/lib/status";
+import { CopyQueue } from "./CopyQueue";
 import { OffloadCard } from "./OffloadCard";
+import { OffloadWizard } from "./OffloadWizard";
+import { sourceFromOffload, type OffloadSource } from "./registration";
 
 export function Offloads() {
   const projectId = useProjectId();
   const offloads = useOffloads(projectId);
   const [filter, setFilter] = useState<"active" | "all">("active");
-  const shown = (offloads.data ?? []).filter((o) => filter === "all" || needsAttention(o.status));
+  const shown = (offloads.data ?? []).filter(
+    (o) =>
+      filter === "all" ||
+      needsAttention(o.status) ||
+      (o.waiting_file_count > 0 && o.status !== "canceled"),
+  );
+  const [rest, setRest] = useState<OffloadSource | null>(null);
   return (
     <div className="flex-1 overflow-auto">
       <PageHeader
         title="Offloads"
-        subtitle="Live progress from this workstation's copy engine, reconciled by the server against each card's manifest."
+        subtitle="Live progress from this workstation's copy engine, checked by the server against each source's file list."
         actions={
           <Segmented
             tabs={[
@@ -29,6 +38,9 @@ export function Offloads() {
           />
         }
       />
+      <div className="px-6 pb-3 empty:hidden">
+        <CopyQueue />
+      </div>
       <QueryState
         query={offloads}
         isEmpty={() => shown.length === 0}
@@ -42,18 +54,19 @@ export function Offloads() {
             : {
                 icon: <Upload size={28} />,
                 title: "No offloads yet",
-                body: "Insert a card and start one from Volumes.",
+                body: "Start one from Volumes.",
               }
         }
       >
         {() => (
           <div className="flex flex-col gap-3 px-6 pb-6">
             {shown.map((o) => (
-              <OffloadCard key={o.uuid} offload={o} />
+              <OffloadCard key={o.uuid} offload={o} onRest={() => setRest(sourceFromOffload(o))} />
             ))}
           </div>
         )}
       </QueryState>
+      {rest && <OffloadWizard source={rest} onClose={() => setRest(null)} />}
     </div>
   );
 }

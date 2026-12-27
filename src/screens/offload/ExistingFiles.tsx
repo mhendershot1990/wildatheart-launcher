@@ -75,7 +75,7 @@ export interface ExistingActions {
   busy: boolean;
   onExclude: () => void;
   onOverwrite: () => void;
-  /** Why excluding isn't possible (too many to list), or null. */
+  /** Why skipping isn't possible (too many to list), or null. */
   excludeBlock: string | null;
 }
 
@@ -88,12 +88,12 @@ function Exclude({ s, actions }: { s: ExistingSummary; actions: ExistingActions 
           onClick={actions.onExclude}
           disabled={actions.busy || actions.excludeBlock !== null}
         >
-          Exclude {plural(s.files, "existing file")}
+          Skip {plural(s.files, "existing file")}
         </Button>
       </div>
       <p className="text-[11px] text-faint">
         {actions.excludeBlock ??
-          "Registers the offload again without them: they're listed with the roll but this copy doesn't copy or verify them (on any destination). A clip with one existing file is left out whole."}
+          "They're listed with the roll, but this copy doesn't copy or verify them on any destination. A clip with one existing file is skipped whole."}
       </p>
     </div>
   );
@@ -113,7 +113,7 @@ function Overwrite({ s, actions }: { s: ExistingSummary; actions: ExistingAction
             onChange={(e) => setSure(e.target.checked)}
           />
           Replace {plural(s.different, "different file")} on {joinLabels(s.differentOn)} with the
-          card's version. The files there now are deleted and can't be recovered.
+          source's version. The files there now are deleted and can't be recovered.
         </label>
       )}
       <div>
@@ -142,9 +142,8 @@ export function ExistingFiles({ check, ...actions }: ExistingActions & { check: 
       <PerDestination check={check} />
       <History check={check} />
       <p className="text-[11px] text-faint">
-        Identical means the same size and modification time as on the card (not hashed). The copy
-        engine replaces a file that's already there without comparing it, and has no way to skip
-        one, so skipping identical files isn't offered.
+        Identical means the same size and modification time as on the source (not hashed). The copy
+        engine replaces a file that's already there without comparing it.
       </p>
       <ExistingList existing={check.existing} />
       <Exclude s={s} actions={actions} />

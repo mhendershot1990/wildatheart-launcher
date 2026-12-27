@@ -5,8 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { frameExtensions } from "./fileTypes";
 import { createOffloadFlow } from "./offload";
-import { fakeServer } from "./testing";
-import type { CommitOut, OffloadOut } from "./types";
+import { commitOut, fakeServer } from "./testing";
 
 // The server's editable frame list reaches wah-copyd's scan and both startJob calls; when it
 // can't be read the param is left out (wah-copyd's default) and the offload goes ahead.
@@ -17,16 +16,10 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-const OFFLOAD = {
-  uuid: "off-1",
-  roll_name: "A001",
-  source_root: "/Volumes/A001",
-  destinations: [{ label: "NAS", attempt: 1, absolute_destination_path: "/Volumes/NAS/A001" }],
-} as unknown as OffloadOut;
-const COMMIT = { offload: OFFLOAD, plan_pages: 1 } as unknown as CommitOut;
+const COMMIT = commitOut();
 const LINES = [
-  { path: "a.R3D", clip: "A", action: "copy", asset_type: "ocf", target_folder: "Footage/A" },
-  { path: "b.mov", clip: "b", action: "in_place", asset_type: "ocf", target_folder: null },
+  { path: "a.R3D", clip: null, action: "copy", asset_type: "ocf", target: "Footage/a.R3D" },
+  { path: "b.mov", clip: null, action: "in_place", asset_type: "ocf", target: null },
 ];
 const FRAME = ["dpx", "exr", "jpg"];
 
@@ -67,7 +60,7 @@ describe("offload flow frame list", () => {
     const { flow, calls } = setup({ status: 503 });
     await flow.scan("/Volumes/A001");
     const started = await flow.start(COMMIT);
-    expect(started.copyJob.jobId).toBe("J-offload");
+    expect(started.jobs[0].copyJob?.jobId).toBe("J-offload");
     for (const { params } of calls) expect(params).not.toHaveProperty("frameExtensions");
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("default frame list"));
     warn.mockRestore();

@@ -56,7 +56,6 @@ function project(
     root_path: `Projects/${code}`,
     default_fps: "24000/1001",
     required_copies: 2,
-    destination_template: "Footage/D{day:02}/{camera}/{roll}",
     fields: {},
     has_files: false,
     archived_at: null,

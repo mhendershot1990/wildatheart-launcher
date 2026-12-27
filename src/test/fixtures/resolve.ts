@@ -1,6 +1,5 @@
 import type { ResolveLocalStatus } from "../../../shared/bridge";
 import type {
-  JobRecipe,
   RenderPreset,
   ResolveJob,
   ResolveJobDetail,
@@ -18,42 +17,8 @@ export const presets: RenderPreset[] = [
     key: "proxy_lucidlink",
     label: "Proxy on LucidLink",
     resolve_preset_name: "WAH Proxy",
-    asset_type_key: "proxy",
-    path_profile: "proxy",
-    link_as_proxy: true,
     preset_file_name: null,
     preset_file_sha256: null,
-    archived_at: null,
-    version: 1,
-  },
-];
-
-export const recipes: JobRecipe[] = [
-  {
-    uuid: "jr-1",
-    key: "ingest_day",
-    label: "Ingest day",
-    description: "Import a shoot day, sync the recorders' audio, build the day's timeline.",
-    steps: [
-      { type: "open_project", resolve_project: null },
-      { type: "import" },
-      { type: "sync_audio", audio_asset_type: "audio_original", audio_sources: "all" },
-      { type: "build_timeline", name: "{session}_{date}", bin: "Timelines/{session}" },
-      { type: "render", preset: "proxy_lucidlink", per: "clip" },
-    ],
-    archived_at: null,
-    version: 1,
-  },
-  {
-    uuid: "jr-2",
-    key: "proxies",
-    label: "Proxies",
-    description: "Import and render proxies to LucidLink.",
-    steps: [
-      { type: "open_project", resolve_project: null },
-      { type: "import" },
-      { type: "render", preset: "proxy_lucidlink", per: "clip" },
-    ],
     archived_at: null,
     version: 1,
   },
@@ -101,7 +66,8 @@ function job(over: Partial<ResolveJob>): ResolveJob {
     day_number: 1,
     session: "01",
     day_date: "2026-12-01",
-    recipe_key: "proxies",
+    workflow_uuid: "wf-proxies",
+    workflow_label: "Proxies",
     resolve_project_key: "main",
     target: "workstation",
     target_workstation_uuid: "w-9",
@@ -115,7 +81,7 @@ function job(over: Partial<ResolveJob>): ResolveJob {
     ],
     audio_sources: null,
     primary_recorder: null,
-    priority: 0,
+    queue_position: 1,
     attempts: 0,
     max_attempts: 3,
     lease_expires_at: null,
@@ -145,7 +111,9 @@ export const resolveJobs: ResolveJob[] = [
     started_at: "2026-12-07T19:00:00Z",
     item_counts: { completed: 2, running: 1, queued: 3 },
   }),
-  job({ uuid: "rj-1" }),
+  job({ uuid: "rj-1", queue_position: 2 }),
+  job({ uuid: "rj-3", queue_position: 3, workflow_uuid: null, workflow_label: null }),
+  job({ uuid: "rj-0", status: "completed", item_counts: { completed: 4 } }),
 ];
 
 /** GET /resolve-jobs/rj-2: A002 clip 1 rendered, clip 2 flagged. */
@@ -167,6 +135,8 @@ export const jobDetails: Record<string, ResolveJobDetail> = {
     })),
   },
   "rj-1": { ...resolveJobs[1], items: [] },
+  "rj-3": { ...resolveJobs[2], items: [] },
+  "rj-0": { ...resolveJobs[3], items: [] },
 };
 
 /** GET /clips/{uuid}: list rows plus rendered proxies (A002_C001 has one, linked). */

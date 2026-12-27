@@ -1,48 +1,83 @@
-import type { AudioSources, JobRecipe, JobTargetKind, ResolveJobSend } from "@/api/resolveTypes";
-import type { Clip, Uuid } from "@/api/types";
+import type { AudioSources, JobTargetKind, ResolveJobSend, StepType } from "@/api/resolveTypes";
+import type { Clip, Uuid, Workflow } from "@/api/types";
 import type { TargetOption } from "./sendGate";
 
 // The "Send to Resolve" form: its state, what it sends and why it can't be sent yet.
 
 export type Scope = "selection" | "rolls";
+export type AudioFrom = "selection" | "same_day" | "same_roll";
+
+/** What can be run on its own, without a workflow. */
+export type HandStep = Exclude<StepType, "open_project">;
 
 export interface JobForm {
-  /** Empty: the first recipe / first available target / the project's main Resolve project. */
-  recipe: string;
+  /** A workflow's uuid or a single step; empty: nothing picked yet. */
+  run: string;
+  /** Empty: the first available target / the project's main Resolve project. */
   target: JobTargetKind | "";
   resolveProject: string;
   scope: Scope;
   rolls: Uuid[];
-  priority: number;
-  /** Empty: the recipe's default. */
+  /** Empty: the workflow's own choice, or every recorder. */
   audioSources: AudioSources | "";
   primaryRecorder: string;
+  // A render by hand
+  preset: string;
+  path: string;
+  outputTag: string;
+  linkAsProxy: boolean;
+  // An audio sync by hand
+  audioTag: string;
+  audioFrom: AudioFrom;
 }
 
 export const emptyForm = (scope: Scope): JobForm => ({
-  recipe: "",
+  run: "",
   target: "",
   resolveProject: "",
   scope,
   rolls: [],
-  priority: 0,
   audioSources: "",
   primaryRecorder: "",
+  preset: "",
+  path: "",
+  outputTag: "",
+  linkAsProxy: false,
+  audioTag: "",
+  audioFrom: "selection",
 });
+
+export const HAND_STEPS: Record<HandStep, string> = {
+  render: "Render",
+  import: "Import",
+  sync_audio: "Sync audio",
+  build_timeline: "Build timeline",
+};
 
 // The server only takes clips that are secured, or partial with every essence file copied.
 export const renderable = (c: Clip) => c.status === "secured" || c.status === "partial";
 
-export const syncsAudio = (recipe: JobRecipe | undefined) =>
-  recipe?.steps.some((s) => s.type === "sync_audio") ?? false;
+/** Workflows with Resolve steps. */
+export const forResolve = (workflows: Workflow[]) =>
+  workflows.filter((w) => w.kind === "resolve" || w.kind === "full");
 
-/** The form with its defaults filled in. */
-export function resolved(form: JobForm, recipes: JobRecipe[], targets: TargetOption[]): JobForm {
-  return {
-    ...form,
-    recipe: form.recipe || (recipes[0]?.key ?? ""),
-    target: form.target || (targets.find((t) => !t.disabled)?.kind ?? ""),
-  };
+export const syncsAudio = (form: JobForm, workflows: Workflow[]) =>
+  form.run === "sync_audio" ||
+  (workflows.find((w) => w.uuid === form.run)?.steps.some((s) => s.type === "sync_audio") ?? false);
+
+/** The step picked by hand with its settings, or null for a workflow. */
+function handSteps(form: JobForm): ResolveJobSend["steps"] | null {
+  if (!(form.run in HAND_STEPS)) return null;
+  if (form.run === "render") {
+    const { preset, path, outputTag, linkAsProxy } = form;
+    const output = { path_template: path, asset_type: outputTag, link_as_proxy: linkAsProxy };
+    return [{ type: "render", preset, ...output }];
+  }
+  if (form.run === "sync_audio") {
+    const match = { asset_type: form.audioTag };
+    return [{ type: "sync_audio", match, audio_from: form.audioFrom }];
+  }
+  return [{ type: form.run as HandStep }];
 }
 
 function audio(form: JobForm, sync: boolean) {
@@ -52,27 +87,35 @@ function audio(form: JobForm, sync: boolean) {
 }
 
 export function body(form: JobForm, project: Uuid, clips: Uuid[], sync: boolean): ResolveJobSend {
+  const steps = handSteps(form);
   return {
     project,
-    recipe: form.recipe,
+    workflow: steps ? null : form.run,
+    ...(steps && { steps }),
     clips: form.scope === "selection" ? clips : [],
     rolls: form.scope === "rolls" ? form.rolls : [],
     target: { kind: form.target || "workstation" },
     resolve_project: form.resolveProject || null,
     ...audio(form, sync),
-    priority: form.priority,
   };
+}
+
+function stepProblem(form: JobForm): string | null {
+  if (!form.run) return "Choose what to run.";
+  if (form.run === "render" && !(form.preset && form.path && form.outputTag)) {
+    return "Choose the render's preset, path and tag.";
+  }
+  return form.run === "sync_audio" && !form.audioTag ? "Choose the audio's tag." : null;
 }
 
 /** Why the form can't be sent, or null. */
 export function blockedReason(form: JobForm, targets: TargetOption[], count: number) {
-  if (!form.recipe) return "Choose a recipe.";
   const target = targets.find((t) => t.kind === form.target);
+  const problem = stepProblem(form);
+  if (problem) return problem;
   if (!target) return "No target can run this job.";
   if (target.disabled) return target.disabled;
   if (count === 0) return form.scope === "rolls" ? "Choose rolls." : "Choose secured clips.";
-  if (form.audioSources === "primary" && !form.primaryRecorder.trim()) {
-    return "Name the primary recorder.";
-  }
-  return null;
+  const named = form.audioSources !== "primary" || form.primaryRecorder.trim() !== "";
+  return named ? null : "Name the primary recorder.";
 }

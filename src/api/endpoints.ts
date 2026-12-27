@@ -1,7 +1,6 @@
 import { create, get, patch, post } from "./client";
 import { PAGE_LIMIT } from "./paging";
 import type {
-  JobRecipe,
   RenderPreset,
   ResolveJob,
   ResolveJobDetail,
@@ -10,16 +9,17 @@ import type {
   Workstation,
 } from "./resolveTypes";
 import type {
+  AssetType,
   Camera,
   ClipDetail,
   Clip,
+  CopyJob,
   Health,
   Me,
   Offload,
   OffloadIssue,
   Page,
-  PathProfile,
-  PlanPage,
+  PathTemplate,
   PlanPreview,
   PlanPreviewRequest,
   Project,
@@ -33,6 +33,7 @@ import type {
   SessionUser,
   ShootDay,
   ShootDayCreate,
+  Workflow,
   WorkstationMount,
 } from "./types";
 
@@ -77,11 +78,18 @@ export const projects = {
     get<Page<Clip>>(`/projects/${uuid}/clips`, { limit: PAGE_LIMIT, cursor }),
   /** The copy plan a manifest would get with these values, and what it still needs. Read-only. */
   previewPlan: (uuid: string, body: PlanPreviewRequest) =>
-    post<PlanPreview>(`/projects/${uuid}/copy-rules/preview`, body),
-  /** The project's effective, non-archived path profiles the launcher may use. */
-  launcherProfiles: (uuid: string) =>
-    get<PathProfile[]>(`/projects/${uuid}/path-profiles`, { app: "launcher" }),
+    post<PlanPreview>(`/projects/${uuid}/copy-plan/preview`, body),
+  /** The paths this project can use: its own first, then the studio's. */
+  pathTemplates: (uuid: string, type: PathTemplate["type"]) =>
+    get<PathTemplate[]>(`/projects/${uuid}/path-templates`, { type }),
+  workflows: (uuid: string) => get<Workflow[]>(`/projects/${uuid}/workflows`),
   resolveProjects: (uuid: string) => get<ResolveProject[]>(`/projects/${uuid}/resolve-projects`),
+};
+
+/** The studio's setup, made in the server's admin pages. */
+export const pipeline = {
+  assetTypes: () => get<AssetType[]>("/asset-types"),
+  workflows: () => get<Workflow[]>("/workflows"),
 };
 
 export const clips = {
@@ -90,15 +98,15 @@ export const clips = {
 };
 
 // Registration, retry and the copy itself go through the copy engine (window.launcher.copyd),
-// which calls POST /offloads, the manifest, plan and retry endpoints from the main process.
+// which calls POST /offloads and the manifest, copy-job, plan and retry endpoints from the main
+// process.
 export const offloads = {
   list: (project: string, cursor?: string) =>
     get<Page<Offload>>("/offloads", { project, limit: PAGE_LIMIT, cursor }),
   get: (uuid: string) => get<Offload>(`/offloads/${uuid}`),
-  /** One page of a committed offload's plan (2000 lines a page). */
-  plan: (uuid: string, page: number) => get<PlanPage>(`/offloads/${uuid}/plan`, { page }),
-  /** Server-only cancel, for an offload with no local copy job (e.g. a discarded preview). */
+  /** Server-only cancel, for an offload with no copy running on this workstation. */
   cancel: (uuid: string) => post<Offload>(`/offloads/${uuid}/cancel`),
+  cancelJob: (copyJob: string) => post<CopyJob>(`/copy-jobs/${copyJob}/cancel`),
 };
 
 export const issues = {
@@ -112,7 +120,6 @@ export const issues = {
 // worker (headless wah-resolve-worker on a render node, later the Resolve plugin).
 export const resolve = {
   presets: () => get<RenderPreset[]>("/render-presets"),
-  recipes: () => get<JobRecipe[]>("/job-recipes"),
   /** Newest first. `workstation`: jobs targeted at or claimed by it. */
   jobs: (filter: { project?: string; workstation?: string }, limit = 100) =>
     get<Page<ResolveJob>>("/resolve-jobs", { ...filter, limit }),
@@ -120,6 +127,11 @@ export const resolve = {
   /** One job per shoot day the clips belong to. */
   send: (body: ResolveJobSend) => create<{ jobs: ResolveJob[] }>("/resolve-jobs", body),
   cancel: (uuid: string) => post<ResolveJob>(`/resolve-jobs/${uuid}/cancel`),
+  /** Unfinished jobs of every project, in the order they run. */
+  queue: () => get<ResolveJob[]>("/resolve-jobs/queue"),
+  /** Puts a queued job in front of another one; null: at the end. */
+  move: (uuid: string, before: string | null) =>
+    post<ResolveJob>(`/resolve-jobs/${uuid}/move`, { before }),
 };
 
 export const admin = {

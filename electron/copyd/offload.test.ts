@@ -4,9 +4,15 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { logPages, manifestPages, readNdjson } from "./ndjson";
-import { createOffloadFlow, currentRoots } from "./offload";
-import { fakeServer, type RecordedCall } from "./testing";
-import type { CommitOut, OffloadOut } from "./types";
+import { createOffloadFlow } from "./offload";
+import {
+  commitOut,
+  copyJob,
+  destination,
+  fakeServer,
+  offloadOut,
+  type RecordedCall,
+} from "./testing";
 
 let dir: string;
 
@@ -25,32 +31,6 @@ async function collect<T>(gen: AsyncIterable<T>): Promise<T[]> {
   const out: T[] = [];
   for await (const item of gen) out.push(item);
   return out;
-}
-
-const OFFLOAD: OffloadOut = {
-  uuid: "off-1",
-  project_uuid: "p",
-  roll_uuid: "r",
-  roll_name: "A001",
-  status: "pending",
-  source_root: "/Volumes/A001",
-  copy_job_id: null,
-  destinations: [
-    dest("NAS", "/Volumes/WAH-RAID/WAH-7", 1),
-    dest("Shuttle 1", "/Volumes/SHUTTLE1/WAH-7", 1),
-    dest("Shuttle 1", "/Volumes/SHUTTLE1/WAH-7-retry", 2),
-  ],
-};
-
-function dest(label: string, root: string, attempt: number) {
-  return {
-    label,
-    destination_path: "x",
-    absolute_destination_path: root,
-    attempt,
-    state: null,
-    copy_destination_id: null,
-  };
 }
 
 describe("ndjson paging", () => {
@@ -85,242 +65,202 @@ describe("ndjson paging", () => {
   });
 });
 
-describe("currentRoots", () => {
-  it("uses the latest attempt per destination label", () => {
-    expect(currentRoots(OFFLOAD)).toEqual([
-      "/Volumes/WAH-RAID/WAH-7",
-      "/Volumes/SHUTTLE1/WAH-7-retry",
-    ]);
-  });
+const HAND = copyJob({
+  destinations: [
+    destination("NAS", "/Volumes/NAS/WAH-7"),
+    destination("Shuttle 1", "/Volumes/SHUTTLE1/WAH-7"),
+    destination("Shuttle 1", "/Volumes/SHUTTLE1/WAH-7-retry", 2),
+  ],
 });
+const AUDIO = copyJob({
+  uuid: "cj-2",
+  workflow: "w-1",
+  label: "Sound",
+  copyd_options: { verifyMode: "none", hashAlgos: ["xxh64", "md5"] },
+});
+const OFFLOAD = offloadOut({ jobs: [HAND, AUDIO] });
+const COMMIT = commitOut(OFFLOAD, 2);
 
-function planServer(extra: (call: RecordedCall) => { status: number; data?: unknown } | null) {
+const skip = (path: string) => ({
+  path,
+  clip: null,
+  action: "skip",
+  asset_type: null,
+  target: null,
+});
+const PLANS: Record<string, object[][]> = {
+  "cj-1": [
+    [
+      { ...skip("Old/a.png"), action: "copy", asset_type: "graphics", target: "GFX/a.png" },
+      skip("b.wav"),
+    ],
+    [{ ...skip("big.mov"), action: "in_place", asset_type: "ocf" }],
+  ],
+  "cj-2": [
+    [
+      skip("Old/a.png"),
+      { ...skip("b.wav"), action: "copy", asset_type: "audio", target: "Audio/b.wav" },
+    ],
+    [skip("big.mov")],
+  ],
+};
+
+function planServer(
+  extra: (call: RecordedCall) => { status: number; data?: unknown } | null = () => null,
+) {
   return fakeServer((call) => {
     const handled = extra(call);
     if (handled) return handled;
-    if (call.path === "/api/v1/offloads") return { status: 201, data: OFFLOAD };
-    if (call.path.endsWith("/manifest")) return { status: 200, data: { staged: 1 } };
-    if (call.path.endsWith("/manifest/commit")) return { status: 200, data: COMMIT };
-    if (call.path.endsWith("/plan")) return { status: 200, data: PLAN[Number(call.query?.page)] };
-    if (call.path.endsWith("/cancel")) return { status: 200, data: OFFLOAD };
+    const plan = call.path.match(/copy-jobs\/(.+)\/plan$/);
+    if (plan) {
+      const page = Number(call.query?.page);
+      return { status: 200, data: { page, pages: 2, lines: PLANS[plan[1]][page - 1] } };
+    }
+    if (call.path.endsWith("/cancel")) return { status: 200, data: {} };
     return { status: 404 };
   });
 }
 
-const COMMIT: CommitOut = {
-  offload: OFFLOAD,
-  card_format: "red",
-  clip_count: 2,
-  files_by_plan_state: { planned: 2, in_place: 1 },
-  plan_pages: 2,
-};
+type Params = Record<string, unknown>;
 
-const PLAN: Record<number, unknown> = {
-  1: {
-    page: 1,
-    pages: 2,
-    lines: [
-      { path: "a.R3D", clip: "A", action: "copy", asset_type: "ocf", target_folder: "Footage/A" },
-      { path: "DCIM/x.JPG", clip: "x", action: "skip", asset_type: "ocf", target_folder: null },
-    ],
-  },
-  2: {
-    page: 2,
-    pages: 2,
-    lines: [
-      { path: "big.mov", clip: "b", action: "in_place", asset_type: "ocf", target_folder: null },
-    ],
-  },
-};
-
-function fakeCopyd(handler: (cmd: string, params: Record<string, unknown>) => unknown) {
-  const calls: Array<{ cmd: string; params: Record<string, unknown> }> = [];
+function fakeCopyd(handler: (cmd: string, params: Params) => unknown) {
+  const calls: Array<{ cmd: string; params: Params }> = [];
   return {
     calls,
-    request: vi.fn(async (cmd: string, params: Record<string, unknown> = {}) => {
+    request: vi.fn(async (cmd: string, params: Params = {}) => {
       calls.push({ cmd, params });
       if (cmd === "startJob") {
         // the helper reads the plan during startJob: capture it before the flow deletes it
-        params.planLines = fs.readFileSync(String(params.planPath), "utf8").trim().split("\n");
+        const text = fs.readFileSync(String(params.planPath), "utf8").trim();
+        params.planLines = text.split("\n").map((line) => JSON.parse(line) as unknown);
       }
       return handler(cmd, params);
     }) as never,
   };
 }
 
-const SCAN = {
-  manifestPath: "",
-  fileCount: 3,
-  totalBytes: 13,
-  clipCount: 2,
-  isCameraCard: true,
-  kinds: {},
-  vendor: "red",
-  reelName: "A001",
-};
+const flowWith = (copyd: ReturnType<typeof fakeCopyd>, server = planServer(), hold?: never) =>
+  createOffloadFlow({ copyd, server, planDir: dir, newKey: () => "k", holdUploads: hold });
 
-describe("offload flow", () => {
-  it("scans, registers in pages, writes the plan and starts copy + index jobs", async () => {
-    const manifest = writeNdjson("m.ndjson", [
-      { schema: "wah-manifest/1" },
-      { path: "a.R3D", size: 10 },
-      { path: "DCIM/x.JPG", size: 1 },
-      { path: "big.mov", size: 2 },
-      { summary: { files: 3 } },
-    ]);
-    const server = planServer(() => null);
-    const copyd = fakeCopyd((cmd, p) =>
-      cmd === "scan" ? { ...SCAN, manifestPath: manifest } : { jobId: `J-${p.mode}` },
-    );
-    const flow = createOffloadFlow({ copyd, server, planDir: dir, newKey: () => "key-1" });
-    const reg = {
-      project: "p",
-      roll_name: "A001",
-      source_root: "/Volumes/A001",
-      destinations: [{ label: "NAS", kind: "nas" as const }],
-    };
-    const { started } = await flow.offloadCard(reg, { verifyMode: "paranoid" });
+describe("starting an offload", () => {
+  it("starts one wah-copyd job per copy job, with its own plan, options and destinations", async () => {
+    const copyd = fakeCopyd((_cmd, p) => ({ jobId: `${p.externalRef}-${p.mode}` }));
+    const started = await flowWith(copyd).start(COMMIT);
 
-    const [create, page, commit] = server.calls.filter((c) => c.path !== "/api/v1/file-types");
-    expect(create).toMatchObject({ idempotencyKey: "key-1", body: { file_count: 3, bytes: 13 } });
-    expect(page.body).toEqual({
-      page: 1,
-      lines: [
-        { path: "a.R3D", size: 10 },
-        { path: "DCIM/x.JPG", size: 1 },
-        { path: "big.mov", size: 2 },
-      ],
-    });
-    expect(commit.body).toEqual({ pages: 1, file_count: 3, bytes: 13 });
-
-    const [, copy, index] = copyd.calls;
-    expect(copy.params).toMatchObject({
+    const [hand, index, audio] = copyd.calls.map((c) => c.params);
+    expect(hand).toMatchObject({
       source: "/Volumes/A001",
-      destinations: ["/Volumes/WAH-RAID/WAH-7", "/Volumes/SHUTTLE1/WAH-7-retry"],
+      destinations: ["/Volumes/NAS/WAH-7", "/Volumes/SHUTTLE1/WAH-7-retry"],
       label: "A001",
       mode: "offload",
-      externalRef: "off-1",
+      externalRef: "cj-1",
       verifyMode: "paranoid",
+      hashAlgos: ["xxh64"],
     });
-    expect((copy.params.planLines as string[]).map((l) => JSON.parse(l))).toEqual([
-      { path: "a.R3D", action: "copy", assetType: "ocf", targetFolder: "Footage/A", clip: "A" },
-      { path: "DCIM/x.JPG", action: "skip", assetType: "ocf", clip: "x" },
-      { path: "big.mov", action: "in_place", assetType: "ocf", clip: "b" },
+    // The full target: a file can lose its source folders.
+    expect(hand.planLines).toEqual([
+      { path: "Old/a.png", action: "copy", target: "GFX/a.png", assetType: "graphics" },
+      { path: "b.wav", action: "skip" },
+      { path: "big.mov", action: "in_place", assetType: "ocf" },
     ]);
-    expect(index.params).toMatchObject({ mode: "index", destinations: [], externalRef: "off-1" });
-    expect(started.copyJob.jobId).toBe("J-offload");
-    expect(started.indexJob?.jobId).toBe("J-index");
-    expect(fs.existsSync(started.planPath)).toBe(false);
+    expect(index).toMatchObject({ mode: "index", destinations: [], externalRef: "cj-1" });
+    expect(audio).toMatchObject({
+      label: "A001 Sound",
+      externalRef: "cj-2",
+      verifyMode: "none",
+      hashAlgos: ["xxh64", "md5"],
+    });
+    expect(started.jobs.map((j) => [j.copyJob?.jobId, j.indexJob?.jobId])).toEqual([
+      ["cj-1-offload", "cj-1-index"],
+      ["cj-2-offload", undefined],
+    ]);
+    expect(fs.readdirSync(dir)).toEqual([]); // the plan files are gone
   });
 
-  it("cancels the offload on the server when startJob fails", async () => {
-    const server = planServer(() => null);
+  it("cancels only the copy job that can't start, and starts the others", async () => {
+    const server = planServer();
+    const copyd = fakeCopyd((_cmd, p) => {
+      if (p.externalRef === "cj-1") throw new Error("drive is full");
+      return { jobId: "J" };
+    });
+    const started = await flowWith(copyd, server).start(COMMIT);
+    expect(started.jobs[0]).toMatchObject({ copyJobUuid: "cj-1", error: "drive is full" });
+    expect(started.jobs[1].copyJob?.jobId).toBe("J");
+    const cancels = server.calls.filter((c) => c.path.endsWith("/cancel"));
+    expect(cancels.map((c) => c.path)).toEqual(["/api/v1/copy-jobs/cj-1/cancel"]);
+  });
+
+  it("fails when no job could start", async () => {
     const copyd = fakeCopyd(() => {
-      throw Object.assign(new Error("source folder missing"), { code: "not_found" });
+      throw new Error("source folder missing");
     });
-    const flow = createOffloadFlow({ copyd, server, planDir: dir });
-    await expect(flow.start(COMMIT)).rejects.toThrow("source folder missing");
-    expect(server.calls.at(-1)?.path).toBe("/api/v1/offloads/off-1/cancel");
+    await expect(flowWith(copyd).start(COMMIT)).rejects.toThrow("source folder missing");
   });
-});
 
-describe("offload flow options", () => {
-  it("lets options add copy settings but never override the server's source or destinations", async () => {
-    const server = planServer(() => null);
+  it("asks wah-copyd to overwrite only when told to, never for the in-place job", async () => {
     const copyd = fakeCopyd(() => ({ jobId: "J" }));
-    const flow = createOffloadFlow({ copyd, server, planDir: dir });
-    const hostile = {
-      source: "/etc",
-      destinations: ["/tmp/evil"],
-      planPath: "/tmp/plan",
-      mode: "index",
-      externalRef: "other",
-      hashAlgos: ["md5", "../x"],
-      verifyMode: "paranoid",
-      ejectSourceWhenDone: true,
-    };
-    await flow.start(COMMIT, hostile as never);
-    const copy = copyd.calls.find((c) => c.cmd === "startJob")!.params;
-    expect(copy).toMatchObject({
-      source: "/Volumes/A001",
-      destinations: ["/Volumes/WAH-RAID/WAH-7", "/Volumes/SHUTTLE1/WAH-7-retry"],
-      mode: "offload",
-      externalRef: "off-1",
-      verifyMode: "paranoid",
-      planPath: path.join(dir, "off-1.plan.ndjson"),
-    });
-    expect(copy).not.toHaveProperty("hashAlgos"); // one bad algorithm drops the list
+    await flowWith(copyd).start(COMMIT);
+    expect(copyd.calls[0].params).not.toHaveProperty("overwrite");
+    copyd.calls.length = 0;
+    await flowWith(copyd).start(COMMIT, true);
+    expect(copyd.calls[0].params).toMatchObject({ mode: "offload", overwrite: true });
+    expect(copyd.calls[1].params).not.toHaveProperty("overwrite");
   });
 });
 
-describe("offload flow errors and actions", () => {
-  it("surfaces a server refusal with its code", async () => {
-    const server = planServer((call) =>
-      call.path === "/api/v1/offloads"
-        ? { status: 409, data: { error: { code: "roll_already_offloaded", message: "A001" } } }
-        : null,
-    );
-    const flow = createOffloadFlow({ copyd: fakeCopyd(() => ({})), server, planDir: dir });
-    const reg = { project: "p", roll_name: "A001", source_root: "/V", destinations: [] };
-    await expect(flow.register(reg, SCAN)).rejects.toMatchObject({
-      code: "roll_already_offloaded",
-      status: 409,
-    });
-  });
+describe("retry and cancel", () => {
+  const refused = { status: 409, data: { error: { code: "not_retryable", message: "" } } };
 
   it("retries in the helper, then opens a new attempt, with uploads held", async () => {
     const server = planServer((call) =>
-      call.path.endsWith("/retry") ? { status: 200, data: OFFLOAD } : null,
+      call.path.endsWith("/retry") ? { status: 200, data: HAND } : null,
     );
     const copyd = fakeCopyd(() => ({ jobId: "J", state: "running" }));
-    const holdUploads = vi.fn((fn: () => Promise<unknown>) => fn()) as never;
-    const flow = createOffloadFlow({ copyd, server, planDir: dir, holdUploads, newKey: () => "k" });
-    await flow.retry("off-1", "J", "Shuttle 1");
-    expect(holdUploads).toHaveBeenCalledOnce();
+    const hold = vi.fn((fn: () => Promise<unknown>) => fn());
+    await flowWith(copyd, server, hold as never).retry("cj-1", "J", "Shuttle 1");
+    expect(hold).toHaveBeenCalledOnce();
     expect(copyd.calls).toEqual([{ cmd: "retry", params: { jobId: "J" } }]);
     expect(server.calls[0]).toMatchObject({
-      path: "/api/v1/offloads/off-1/retry",
+      path: "/api/v1/copy-jobs/cj-1/retry",
       body: { destination_label: "Shuttle 1" },
       idempotencyKey: "k",
     });
   });
 
-  it("treats not_retryable as success when the retried run already settled the offload", async () => {
-    const server = planServer((call) => {
-      if (call.path.endsWith("/retry"))
-        return { status: 409, data: { error: { code: "not_retryable", message: "" } } };
-      if (call.method === "GET" && call.path === "/api/v1/offloads/off-1")
-        return { status: 200, data: { ...OFFLOAD, status: "completed" } };
-      return null;
-    });
-    const copyd = fakeCopyd(() => ({ jobId: "J", state: "completed" }));
-    const flow = createOffloadFlow({ copyd, server, planDir: dir, newKey: () => "k" });
-    const { offload } = await flow.retry("off-1", "J");
-    expect(offload.status).toBe("completed");
-  });
-
-  it("still fails not_retryable when the offload isn't settled", async () => {
-    const server = planServer((call) => {
-      if (call.path.endsWith("/retry"))
-        return { status: 409, data: { error: { code: "not_retryable", message: "" } } };
-      if (call.method === "GET") return { status: 200, data: { ...OFFLOAD, status: "canceled" } };
-      return null;
-    });
-    const copyd = fakeCopyd(() => ({ jobId: "J", state: "running" }));
-    const flow = createOffloadFlow({ copyd, server, planDir: dir, newKey: () => "k" });
-    await expect(flow.retry("off-1", "J")).rejects.toMatchObject({ code: "not_retryable" });
+  it.each([
+    ["completed", true],
+    ["canceled", false],
+  ])("not_retryable on a job that is %s", async (status, fine) => {
+    const server = planServer((call) =>
+      call.path.endsWith("/retry") ? refused : { status: 200, data: { ...HAND, status } },
+    );
+    const retried = flowWith(
+      fakeCopyd(() => ({ jobId: "J" })),
+      server,
+    ).retry("cj-1", "J");
+    if (fine) expect((await retried).copyJob.status).toBe("completed");
+    else await expect(retried).rejects.toMatchObject({ code: "not_retryable" });
   });
 
   it("cancel skips unknown jobs and tolerates an already-cancelled offload", async () => {
-    const server = planServer((call) =>
-      call.path.endsWith("/cancel")
-        ? { status: 409, data: { error: { code: "x", message: "" } } }
-        : null,
-    );
+    const server = planServer(() => ({ status: 409, data: { error: { code: "x", message: "" } } }));
     const copyd = fakeCopyd(() => {
       throw Object.assign(new Error("job J"), { code: "not_found" });
     });
-    const flow = createOffloadFlow({ copyd, server, planDir: dir });
-    await expect(flow.cancel("off-1", ["J"])).resolves.toBeUndefined();
+    await expect(flowWith(copyd, server).cancel("off-1", ["J"])).resolves.toBeUndefined();
+  });
+
+  it("withdraws all of a new offload, but only the jobs added to an existing one", async () => {
+    const server = planServer();
+    const flow = flowWith(
+      fakeCopyd(() => ({})),
+      server,
+    );
+    await flow.withdraw(COMMIT, false);
+    await flow.withdraw(commitOut(offloadOut({ jobs: [AUDIO] })), true);
+    expect(server.calls.map((c) => c.path)).toEqual([
+      "/api/v1/offloads/off-1/cancel",
+      "/api/v1/copy-jobs/cj-2/cancel",
+    ]);
   });
 });

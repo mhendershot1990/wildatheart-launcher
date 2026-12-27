@@ -1,14 +1,13 @@
 import type { ServerClient } from "./serverClient";
 import type { JsonObject } from "./types";
 
-// What the offload flow's steps share (copyd/offload.ts, copyd/register.ts).
+// What the offload flow's steps share (offload.ts, register.ts, startJobs.ts, jobActions.ts).
 
 export interface CopydClient {
   request<T = JsonObject>(cmd: string, params?: JsonObject, timeoutMs?: number): Promise<T>;
 }
 
-export type OffloadStep =
-  "scanning" | "registering" | "manifest" | "committing" | "planning" | "starting";
+export type OffloadStep = "scanning" | "registering" | "manifest" | "committing" | "starting";
 
 export interface Ctx {
   copyd: CopydClient;
@@ -22,6 +21,7 @@ export interface Ctx {
 const PAGE_ATTEMPTS = 3;
 
 export const base = (uuid: string) => `/api/v1/offloads/${uuid}`;
+export const jobBase = (uuid: string) => `/api/v1/copy-jobs/${uuid}`;
 
 /** Retries a call that failed for a transient reason (offline, 5xx); a 4xx is returned as is. */
 export async function withRetry<T extends { ok: boolean; status: number }>(fn: () => Promise<T>) {

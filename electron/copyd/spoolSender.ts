@@ -203,16 +203,16 @@ export class SpoolSender {
 
   private async uploadFor(envelope: SpoolEnvelope): Promise<void> {
     const p = envelope.payload;
-    const offload = text(p.externalRef);
+    const copyJob = text(p.externalRef);
     const jobId = text(p.jobId);
-    if (!offload || !jobId) return; // a job started outside the launcher: nothing to attach to
+    if (!copyJob || !jobId) return; // a job started outside the launcher: nothing to attach to
     if (envelope.type === "job.completed") {
       const log = await this.transferLogPath(jobId, text(p.transferLogPath));
-      await uploadPagedFile(this.deps.server, "transfer-log", offload, log, jobId);
+      await uploadPagedFile(this.deps.server, "transfer-log", copyJob, log, jobId);
     } else if (envelope.type === "metadata.ready") {
       const file = text(p.metadataPath);
       if (file && fs.existsSync(file)) {
-        await uploadPagedFile(this.deps.server, "clip-metadata", offload, file);
+        await uploadPagedFile(this.deps.server, "clip-metadata", copyJob, file);
       }
     }
   }

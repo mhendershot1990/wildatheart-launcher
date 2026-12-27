@@ -33,10 +33,15 @@ export interface PlannedFile {
 /** What the scan saw: size and mtime per card path. */
 export type SourceInfo = Map<string, { size: number; mtimeMs?: number }>;
 
-export interface CheckInput {
-  offloadUuid: string;
+/** One copy job: where it copies to, and its planned files. */
+export interface CheckJob {
   destinations: Array<{ label: string; root: string }>;
   files: AsyncIterable<PlannedFile[]>;
+}
+
+export interface CheckInput {
+  offloadUuid: string;
+  jobs: CheckJob[];
   source: SourceInfo;
 }
 
@@ -116,33 +121,41 @@ export async function mhlHistory(root: string, folders: Iterable<string>): Promi
 }
 
 interface Tally {
-  checks: DestinationCheck[];
+  /** By label and folder: jobs copying to the same place share one. */
+  places: Map<string, { check: DestinationCheck; folders: Set<string> }>;
   existing: ExistingTarget[];
   truncated: boolean;
-  folders: Set<string>;
   planned: number;
 }
 
+function placeFor(t: Tally, dest: { label: string; root: string }) {
+  const key = `${dest.label}|${dest.root}`;
+  const place = t.places.get(key) ?? {
+    check: emptyCheck(dest.label, dest.root),
+    folders: new Set<string>(),
+  };
+  t.places.set(key, place);
+  return place;
+}
+
 async function checkPage(
-  input: CheckInput,
-  list: ReturnType<typeof folderLister>,
+  places: Array<ReturnType<typeof placeFor>>,
+  look: (full: string, file: PlannedFile) => Promise<Found>,
   page: PlannedFile[],
   t: Tally,
 ) {
   t.planned += page.length;
   await inBatches(page, async (file) => {
-    t.folders.add(file.folder);
-    const seen = input.source.get(file.path);
     const on: ExistingOn[] = [];
-    for (const [i, dest] of input.destinations.entries()) {
-      const check = t.checks[i];
+    for (const { check, folders } of places) {
+      folders.add(file.folder);
       check.checked += 1;
-      const found = await lookUp(list, path.join(dest.root, file.target), seen);
+      const found = await look(path.join(check.root, file.target), file);
       if (found === null) continue;
       if (found.unreadable) check.unreadable += 1;
       if (found.state === "identical") check.identical += 1;
       else check.different += 1;
-      on.push({ label: dest.label, state: found.state, size: found.size });
+      on.push({ label: check.label, state: found.state, size: found.size });
     }
     if (on.length === 0) return;
     if (t.existing.length < MAX_LISTED)
@@ -151,33 +164,27 @@ async function checkPage(
   });
 }
 
-/** Looks up every planned target on every destination. */
+/** Looks up every job's planned targets on its destinations. */
 export async function checkTargets(input: CheckInput): Promise<TargetCheck> {
   const list = folderLister();
-  const t: Tally = {
-    checks: input.destinations.map((d) => emptyCheck(d.label, d.root)),
-    existing: [],
-    truncated: false,
-    folders: new Set(),
-    planned: 0,
-  };
-  for await (const page of input.files) await checkPage(input, list, page, t);
-  for (const [i, dest] of input.destinations.entries()) {
-    t.checks[i].history = await mhlHistory(dest.root, t.folders);
+  const look = (full: string, file: PlannedFile) => lookUp(list, full, input.source.get(file.path));
+  const t: Tally = { places: new Map(), existing: [], truncated: false, planned: 0 };
+  for (const job of input.jobs) {
+    const places = job.destinations.map((dest) => placeFor(t, dest));
+    for await (const page of job.files) await checkPage(places, look, page, t);
+  }
+  for (const { check, folders } of t.places.values()) {
+    check.history = await mhlHistory(check.root, folders);
   }
   t.existing.sort((a, b) => a.path.localeCompare(b.path));
   return {
     offloadUuid: input.offloadUuid,
     planned: t.planned,
-    destinations: t.checks,
+    destinations: [...t.places.values()].map((place) => place.check),
     existing: t.existing,
     truncated: t.truncated,
   };
 }
-
-/** Files that exist somewhere and differ (or can't be read) on at least one destination. */
-export const differing = (check: TargetCheck): number =>
-  check.destinations.reduce((n, d) => n + d.different, 0);
 
 /** Every existing target on every destination. */
 export const existingCount = (check: TargetCheck): number =>

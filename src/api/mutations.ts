@@ -33,9 +33,11 @@ export const useUpdateProject = (project: string) =>
     [keys.projects, keys.folderPreview, keys.planPreview],
   );
 
+const offloadKeys = (project: string) => [keys.offloads(project), ["offload"], ["copyd"]];
+
 /**
- * Cancels the offload's local copy jobs and then the offload on the server (copyd:cancel). With no
- * local job (a discarded preview, or a job on another workstation) only the server is told.
+ * Cancels an offload, or one of its copy jobs: the copies running here, then the server's record.
+ * With none here (or on another workstation) only the server is told.
  */
 export const useCancelOffload = (project: string) =>
   useAction(
@@ -44,19 +46,45 @@ export const useCancelOffload = (project: string) =>
       await api.offloads.cancel(uuid);
     },
     "Offload canceled",
-    [keys.offloads(project), ["offload"], keys.copydJobs],
+    offloadKeys(project),
+  );
+
+export const useCancelCopyJob = (project: string) =>
+  useAction(
+    async ({ uuid, jobIds }: { uuid: string; jobIds: string[] }) => {
+      if (jobIds.length > 0) return bridge().copyd.cancelJob(uuid, jobIds);
+      await api.offloads.cancelJob(uuid);
+    },
+    "Copy job canceled",
+    offloadKeys(project),
   );
 
 /**
- * Retry (dev-docs/03 Resolving issues): wah-copyd re-runs the failed files, then the server opens
- * the next destination attempt. One label retries that destination only.
+ * Retry one copy job (dev-docs/03 Resolving issues): wah-copyd re-runs the failed files, then the
+ * server opens the next destination attempt. One label retries that destination only.
  */
-export const useRetryOffload = (project: string) =>
+export const useRetryCopyJob = (project: string) =>
   useAction(
     ({ uuid, jobId, label }: { uuid: string; jobId: string; label?: string }) =>
       bridge().copyd.retry(uuid, jobId, label),
     "Retry started",
-    [keys.offloads(project), ["offload"], keys.copydJobs],
+    offloadKeys(project),
+  );
+
+/** The copy queue of this workstation. */
+export const useMoveCopyJob = () =>
+  useAction(
+    ({ jobId, direction }: { jobId: string; direction: "up" | "down" }) =>
+      bridge().copyd.moveJob(jobId, direction),
+    "Queue changed",
+    [keys.copyQueue],
+  );
+
+export const useMoveResolveJob = () =>
+  useAction(
+    ({ uuid, before }: { uuid: string; before: string | null }) => api.resolve.move(uuid, before),
+    "Queue changed",
+    [["resolve-jobs"]],
   );
 
 export const useSetAgentKey = () =>
