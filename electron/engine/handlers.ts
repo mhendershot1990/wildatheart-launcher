@@ -1,7 +1,12 @@
-import type { OffloadRegistration, SwapDecision, UpdaterStatus } from "../../shared/copyd";
+import type {
+  JobsAdded,
+  OffloadRegistration,
+  SwapDecision,
+  UpdaterStatus,
+} from "../../shared/copyd";
 import { readManifestFiles } from "../copyd/ndjson";
 import type { CopydService } from "../copyd/service";
-import type { CommitOut, JobDetail, OffloadOut } from "../copyd/types";
+import type { JobDetail, OffloadOut } from "../copyd/types";
 import { checkKept, requireConfirmed, scanAndKeep, scanInner } from "./checks";
 import type { EngineHolder } from "./holder";
 import { OffloadSessions, type KeptScan } from "./sessions";
@@ -10,7 +15,7 @@ import { OffloadSessions, type KeptScan } from "./sessions";
 // tested without Electron. electron/engine/index.ts registers them with ipcMain.
 //
 // The renderer is not trusted with paths: scans and registered offloads stay here and the
-// renderer passes ids (a scan id, an offload uuid, job ids checked against the offload).
+// renderer passes ids (a scan id, an offload or copy job uuid, job ids checked against them).
 
 export interface AgentKeyStore {
   save(key: string): void;
@@ -27,7 +32,7 @@ export interface HandlerDeps {
   engine: EngineHolder;
   agentKey: AgentKeyStore;
   updater: UpdaterAccess;
-  /** GET /offloads/{uuid} with the session: for starting an offload registered before a restart. */
+  /** GET /offloads/{uuid} with the session: which copy jobs are its own. */
   getOffload(uuid: string): Promise<OffloadOut>;
   sessions?: OffloadSessions;
 }
@@ -39,25 +44,17 @@ function requireString(value: unknown, what: string): string {
   return value;
 }
 
-/** The registered offload to start: the one kept at registration, else the server's if pending. */
-async function commitFor(deps: HandlerDeps, sessions: OffloadSessions, uuid: string) {
-  const kept = sessions.commit(uuid);
-  if (kept) return kept;
-  const offload = await deps.getOffload(uuid);
-  if (offload.status !== "pending") {
-    throw new Error(
-      `This offload is ${offload.status}; only a registered (pending) one can start.`,
-    );
+/** Rejects job ids that aren't jobs of these copy jobs in this workstation's helper. */
+async function checkJobs(svc: CopydService, copyJobs: string[], jobIds: unknown[]) {
+  for (const jobId of jobIds) {
+    const job = await svc.request<JobDetail>("job", {
+      jobId: requireString(jobId, "The copy job"),
+    });
+    if (!copyJobs.includes(job.externalRef ?? "")) {
+      throw new Error(`Job ${jobId} isn't part of this offload`);
+    }
   }
-  // plan_pages: the plan's first page says how many there are (copyd/plan.ts).
-  const commit: CommitOut = {
-    offload,
-    card_format: "",
-    clip_count: 0,
-    files_by_plan_state: {},
-    plan_pages: 1,
-  };
-  return commit;
+  return jobIds as string[];
 }
 
 /**
@@ -70,19 +67,9 @@ async function commitScan(svc: CopydService, kept: KeptScan, reg: OffloadRegistr
   return svc.offloads.commit(kept.staged, kept.scan);
 }
 
-/** Rejects job ids that aren't this offload's jobs in this workstation's helper. */
-async function checkJobs(svc: CopydService, offloadUuid: string, jobIds: unknown[]) {
-  for (const jobId of jobIds) {
-    const job = await svc.request<JobDetail>("job", {
-      jobId: requireString(jobId, "The copy job"),
-    });
-    if (job.externalRef !== offloadUuid) throw new Error(`Job ${jobId} isn't part of this offload`);
-  }
-  return jobIds as string[];
-}
+type Svc = () => Promise<CopydService>;
 
-function offloadHandlers(deps: HandlerDeps, sessions: OffloadSessions): Record<string, Handler> {
-  const svc = () => deps.engine.get();
+function wizardHandlers(svc: Svc, sessions: OffloadSessions): Record<string, Handler> {
   return {
     "copyd:scan": async (mountPath: string) =>
       scanAndKeep(svc, sessions, requireString(mountPath, "A source folder")),
@@ -99,46 +86,59 @@ function offloadHandlers(deps: HandlerDeps, sessions: OffloadSessions): Record<s
     },
     "copyd:register": async (reg: OffloadRegistration, scanId: string) => {
       const kept = sessions.scan(scanId);
-      const roll_name = reg.roll_name ?? kept.withdrawnRoll;
-      const body = { ...reg, source_root: kept.source, ...(roll_name ? { roll_name } : {}) };
-      const commit = await commitScan(await svc(), kept, body);
+      const commit = await commitScan(await svc(), kept, { ...reg, source_root: kept.source });
       // Committed: the scan stays (until the copy starts) so a withdrawn registration can be
-      // made again, e.g. with the existing targets excluded; it stages afresh then.
+      // made again, e.g. with the existing targets skipped; it stages afresh then.
       kept.staged = undefined;
-      sessions.keepCommit(commit, scanId);
+      sessions.keepCommit({ commit, scanId, added: false });
       return commit;
     },
-    "copyd:discard": async (scanId: string, keepScan?: boolean) => {
-      const kept = keepScan === true ? sessions.scan(scanId) : sessions.dropScan(scanId);
-      const staged = kept?.staged;
-      if (!kept || !staged) return;
-      kept.staged = undefined;
-      await (await svc()).offloads.cancel(staged.offload.uuid);
+    "copyd:add-jobs": async (offloadUuid: string, body: JobsAdded, scanId: string) => {
+      const uuid = requireString(offloadUuid, "The offload");
+      sessions.scan(scanId); // the source must have been scanned here
+      const commit = await (await svc()).offloads.addJobs(uuid, body);
+      sessions.keepCommit({ commit, scanId, added: true });
+      return commit;
+    },
+    "copyd:discard": async (scanId: string) => {
+      const staged = sessions.dropScan(scanId)?.staged;
+      if (staged) await (await svc()).offloads.cancel(staged.offload.uuid);
+    },
+    "copyd:withdraw": async (offloadUuid: string) => {
+      const kept = sessions.waiting(offloadUuid);
+      await (await svc()).offloads.withdraw(kept.commit, kept.added);
+      sessions.forget(offloadUuid);
     },
     "copyd:start": async (offloadUuid: string, options?: unknown) => {
-      const uuid = requireString(offloadUuid, "The offload");
-      const commit = await commitFor(deps, sessions, uuid);
-      const overwrite = await requireConfirmed(svc, sessions, commit, options);
-      // offloads.start keeps only the copy settings from options (copyd/offload.ts copyOptions);
+      const { commit, scanId } = sessions.waiting(offloadUuid);
       // wah-copyd may replace existing targets only when the user confirmed it.
-      const started = await (await svc()).offloads.start(commit, options as never, overwrite);
-      sessions.dropScan(sessions.kept(uuid)?.scanId);
-      sessions.forget(uuid);
+      const overwrite = await requireConfirmed(svc, sessions, commit, options);
+      const started = await (await svc()).offloads.start(commit, overwrite);
+      sessions.dropScan(scanId);
+      sessions.forget(offloadUuid);
       return started;
     },
-    "copyd:retry": async (offloadUuid: string, jobId: string, destinationLabel?: string) => {
-      const uuid = requireString(offloadUuid, "The offload");
+  };
+}
+
+function jobHandlers(svc: Svc, deps: HandlerDeps): Record<string, Handler> {
+  return {
+    "copyd:retry": async (copyJobUuid: string, jobId: string, destinationLabel?: string) => {
+      const uuid = requireString(copyJobUuid, "The copy job");
       const service = await svc();
-      await checkJobs(service, uuid, [jobId]);
+      await checkJobs(service, [uuid], [jobId]);
       return service.offloads.retry(uuid, jobId, destinationLabel);
     },
     "copyd:cancel": async (offloadUuid: string, jobIds: string[] = []) => {
-      const uuid = requireString(offloadUuid, "The offload");
+      const offload = await deps.getOffload(requireString(offloadUuid, "The offload"));
       const service = await svc();
-      await service.offloads.cancel(uuid, await checkJobs(service, uuid, jobIds));
-      const scan = sessions.scanOf(uuid);
-      if (scan) scan.withdrawnRoll = sessions.commit(uuid)?.offload.roll_name;
-      sessions.forget(uuid);
+      const mine = offload.jobs.map((job) => job.uuid);
+      await service.offloads.cancel(offload.uuid, await checkJobs(service, mine, jobIds));
+    },
+    "copyd:cancel-job": async (copyJobUuid: string, jobIds: string[] = []) => {
+      const uuid = requireString(copyJobUuid, "The copy job");
+      const service = await svc();
+      await service.offloads.cancelCopyJob(uuid, await checkJobs(service, [uuid], jobIds));
     },
   };
 }
@@ -151,6 +151,11 @@ function engineControl({ engine, agentKey }: HandlerDeps): Record<string, Handle
     "copyd:resume": async (jobId: string) => (await svc()).request("resume", { jobId }),
     "copyd:jobs": async (limit = 50) =>
       (await svc()).request<{ jobs: unknown[] }>("jobs", { limit }).then((r) => r.jobs),
+    /** Waiting jobs in the order they run. */
+    "copyd:queue": async () =>
+      (await svc()).request<{ queue: string[] }>("status").then((r) => r.queue),
+    "copyd:move-job": async (jobId: string, direction: "up" | "down") =>
+      (await svc()).request("moveJob", { jobId, direction }),
     "copyd:set-agent-key": async (key: string) => {
       agentKey.save(requireString(key, "The key"));
       // Events spooled while there was no key can go out now (if the helper is up).
@@ -170,5 +175,11 @@ function updaterHandlers({ updater }: HandlerDeps): Record<string, Handler> {
 
 export function engineHandlers(deps: HandlerDeps): Record<string, Handler> {
   const sessions = deps.sessions ?? new OffloadSessions();
-  return { ...offloadHandlers(deps, sessions), ...engineControl(deps), ...updaterHandlers(deps) };
+  const svc = () => deps.engine.get();
+  return {
+    ...wizardHandlers(svc, sessions),
+    ...jobHandlers(svc, deps),
+    ...engineControl(deps),
+    ...updaterHandlers(deps),
+  };
 }

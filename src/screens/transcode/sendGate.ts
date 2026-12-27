@@ -1,4 +1,4 @@
-import { useRecipes, useWorkstations } from "@/api/resolveQueries";
+import { useWorkstations } from "@/api/resolveQueries";
 import type { JobTargetKind } from "@/api/resolveTypes";
 import { useResolveReadiness } from "@/api/useResolveReadiness";
 import { useSession } from "@/state/session";
@@ -21,10 +21,7 @@ export interface TargetOption {
 /** Null when the user may open the send dialog, else why not. */
 export function useSendBlocked(): string | null {
   const role = useSession().info?.user.role;
-  const recipes = useRecipes();
   if (role && !SENDERS.has(role)) return "Viewers can't send jobs to Resolve.";
-  if (recipes.isError) return "Couldn't load the job recipes from the server.";
-  if (recipes.data?.length === 0) return "The server has no job recipes yet; a producer adds one.";
   return null;
 }
 

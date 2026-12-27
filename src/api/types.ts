@@ -5,8 +5,25 @@
 // Replace with openapi-typescript output once the server's schema settles.
 
 import type { CardFormat, SessionUser } from "../../shared/bridge";
+import type {
+  ExtraChecksum,
+  JobsAdded,
+  PlanState,
+  RegisteredDestination,
+  RegisteredOffload,
+  VerifyMode,
+} from "../../shared/copyd";
 
 export type { CardFormat, SessionUser };
+export type {
+  CopyJob,
+  CopyRow,
+  ExtraChecksum,
+  FileTag,
+  KeepFolders,
+  OffloadStatus,
+  VerifyMode,
+} from "../../shared/copyd";
 export type Uuid = string;
 export type Role = SessionUser["role"];
 
@@ -48,7 +65,6 @@ export interface Project {
   /** Rational, e.g. "25" or "24000/1001". */
   default_fps: string | null;
   required_copies: number;
-  destination_template: string;
   fields: Record<string, string>;
   /** Files have been registered: the folder is fixed and the code can't change. Until then the
    *  folder follows code/name/fields and the server renames it on disk. */
@@ -74,8 +90,6 @@ export interface ProjectCreate {
   root_path?: string | null;
   default_fps?: string | null;
   required_copies: number;
-  /** Deprecated on the server (the global ocf profile decides); the form doesn't send it. */
-  destination_template?: string;
   /** Project field values by key (GET /project-fields says which exist). */
   fields?: Record<string, string | number>;
 }
@@ -188,77 +202,63 @@ export interface ClipDetail extends Clip {
   proxies: ClipProxy[];
 }
 
-export type OffloadStatus =
-  | "registering"
-  | "pending"
-  | "queued"
-  | "not_started"
-  | "copying"
-  | "suspended"
-  | "stalled"
-  | "reconciling"
-  | "completed"
-  | "completed_with_warnings"
-  | "failed"
-  | "canceled";
+/** OffloadOut (GET /offloads, GET /offloads/{uuid}), with its copy jobs. */
+export type Offload = RegisteredOffload;
+export type OffloadDestination = RegisteredDestination;
 
-/** DestinationOut: one attempt at one destination. */
-export interface OffloadDestination {
-  label: string;
-  destination_path: string;
-  absolute_destination_path: string;
-  attempt: number;
-  state: "completed" | "failed" | "canceled" | null;
-  copy_destination_id: string | null;
-}
-
-/** OffloadOut (GET /offloads, GET /offloads/{uuid}). */
-export interface Offload {
+/** AssetTypeOut (GET /asset-types): what a file can be tagged as. */
+export interface AssetType {
   uuid: Uuid;
-  project_uuid: Uuid;
-  roll_uuid: Uuid;
-  roll_name: string;
-  camera_uuid: Uuid | null;
-  shoot_day_uuid: Uuid | null;
-  status: OffloadStatus;
-  layout: OffloadLayout;
-  /** as_is only: the folder under the project root the source's tree lands in. */
-  as_is_folder: string | null;
-  /** Card-relative files or folders registered but not copied. */
-  exclude: string[];
-  /** Card-relative file or folder → path profile key chosen for this offload only. */
-  profile_overrides: Record<string, string>;
-  source_root: string;
-  is_reoffload: boolean;
-  expected_file_count: number;
-  expected_bytes: number;
-  planned_file_count: number;
-  planned_bytes: number;
-  /** The wah-copyd job copying it (set once the helper's first event reaches the server). */
-  copy_job_id: string | null;
-  started_at: string | null;
-  completed_at: string | null;
-  created_at: string;
-  destinations: OffloadDestination[];
+  key: string;
+  label: string;
+  description: string | null;
+  is_system: boolean;
+  archived_at: string | null;
+  version: number;
 }
 
-export type PlanAction = "copy" | "skip" | "in_place";
+/** PathTemplateOut (GET /projects/{uuid}/path-templates). */
+export interface PathTemplate {
+  uuid: Uuid;
+  /** null: studio-wide. */
+  project_uuid: Uuid | null;
+  key: string;
+  label: string;
+  type: "copy" | "render" | "folder";
+  storage_root_key: string;
+  folder: string;
+  file_name: string | null;
+  create_on_project_start: boolean;
+  archived_at: string | null;
+  version: number;
+}
 
-/** `rules`: sorted by the project's copy rules; `as_is`: the source's own folder structure. */
-export type OffloadLayout = "rules" | "as_is";
+/** WorkflowOut (GET /projects/{uuid}/workflows): the project's own, then the studio's. */
+export interface Workflow {
+  uuid: Uuid;
+  project_uuid: Uuid | null;
+  key: string;
+  /** ingest: tag and copy; resolve: Resolve steps; full: both; null: no steps yet. */
+  kind: "ingest" | "resolve" | "full" | null;
+  label: string;
+  filter: Record<string, unknown> | null;
+  steps: Array<{ type: string } & Record<string, unknown>>;
+  /** Destination labels to select at the start, e.g. NAS. */
+  destinations: string[];
+  verify_mode: VerifyMode;
+  extra_checksums: ExtraChecksum[];
+  archived_at: string | null;
+  version: number;
+}
 
-/** PlanPreviewRequest (POST /projects/{uuid}/copy-rules/preview): `offload` or `lines`. */
-export interface PlanPreviewRequest {
+/** PlanPreviewRequest (POST /projects/{uuid}/copy-plan/preview): `offload` or `lines`. */
+export interface PlanPreviewRequest extends Omit<JobsAdded, "jobs"> {
   offload?: Uuid;
   lines?: Array<{ path: string; size: number; mtime?: string }>;
-  layout?: OffloadLayout;
-  as_is_folder?: string | null;
+  workflows: Uuid[];
   roll_name?: string;
   camera_uuid?: Uuid | null;
   shoot_day_uuid?: Uuid | null;
-  exclude?: string[];
-  /** Card path → path profile key; replaces the offload's own. rules layout only. */
-  profile_overrides?: Record<string, string>;
 }
 
 export interface VariableOption {
@@ -270,85 +270,58 @@ export interface VariableOption {
 export interface MissingVariable {
   name: string;
   label: string;
-  source: "roll" | "camera" | "shoot_day" | "project_field" | "other";
-  profiles: string[];
+  source: "roll" | "camera" | "shoot_day" | "lang" | "project_field" | "other";
+  path_templates: string[];
+  /** The tagged or source folders it is for; empty: the whole offload. */
+  paths: string[];
   /** The project field's key, for source project_field. */
   field: string | null;
   /** null: free text, or the record has to be edited. */
   options: VariableOption[] | null;
 }
 
-/** One path profile of the project (PathProfileOut), as the "Send to…" dropdown lists it. */
-export interface PathProfile {
-  uuid: Uuid;
-  key: string;
-  label: string;
-  asset_type_key: string | null;
-  app: "launcher" | "resolve" | "any";
-  folder_template: string;
-}
-
-/** Who chose a plan row's profile: the user's override, a copy rule, or the default. */
-export type PlanSource = "override" | "rule" | "default";
-
-/** What one `profile_overrides` entry did: the clips it governs and where they go. */
-export interface PlanOverride {
-  /** The override's card path (the clip's first file in the wizard). */
-  path: string;
-  profile: string;
-  /** null: a value the profile needs is missing. */
-  target_folder: string | null;
-  clip_count: number;
-  file_count: number;
-  bytes: number;
-}
-
-/** One target folder of the plan, per action and asset type. */
+/** One target folder of the plan, per action, asset type and workflow. */
 export interface PlanFolder {
-  action: PlanAction;
-  asset_type: string;
-  profile: string | null;
-  source: PlanSource;
+  /** wait: no copy job takes it yet. */
+  action: "copy" | "skip" | "in_place" | "wait";
+  /** null: untagged. */
+  asset_type: string | null;
+  path_template: string | null;
+  /** null: by hand, or no job. */
+  workflow: Uuid | null;
+  /** What gave the asset type. */
+  source: "tag" | "workflow" | "automatic" | null;
   /** "": the project root itself; null: not copied, or a value it needs is missing. */
   target_folder: string | null;
   file_count: number;
   bytes: number;
 }
 
+/** PlanPreview. Every `paths` lists files, or whole folders. */
 export interface PlanPreview {
-  layout: OffloadLayout;
   roll_name: string | null;
   card_format: CardFormat | string;
   clip_count: number;
   file_count: number;
   bytes: number;
-  files_by_plan_state: Partial<Record<"planned" | "not_planned" | "in_place", number>>;
+  files_by_plan_state: Partial<Record<PlanState, number>>;
+  /** What each picked workflow takes, and (workflow null) what is placed by hand, if anything. */
+  jobs: Array<{ workflow: Uuid | null; file_count: number; bytes: number }>;
   folders: PlanFolder[];
-  overrides: PlanOverride[];
+  tags: Array<{ path: string; target_folders: string[]; file_count: number; bytes: number }>;
+  /** Files a job takes that have no tag. */
+  untagged: string[];
+  /** Files no job takes; they don't stop the others. */
+  waiting: Array<{ asset_type: string | null; paths: string[] }>;
+  /** Files several workflows want. */
+  clashes: Array<{ workflows: Uuid[]; paths: string[] }>;
+  /** Tagged files without a path. */
+  unplaced: Array<{ asset_type: string; paths: string[] }>;
   missing_variables: MissingVariable[];
-  /** Planned targets another roll's files already use (max 20). */
+  /** Targets another file of the plan or project has too (max 20). */
   conflicts: string[];
-  /** Nothing missing and no conflicts: the commit would succeed. */
+  /** A commit with exactly these jobs would succeed. */
   ready: boolean;
-}
-
-/** PlanLine: one card file in the committed plan (GET /offloads/{uuid}/plan). */
-export interface PlanLine {
-  /** Card-relative path. */
-  path: string;
-  /** The clip the file belongs to. The server sends null for now (files aren't grouped yet). */
-  clip: string | null;
-  action: PlanAction;
-  asset_type: string;
-  target_folder: string | null;
-  target: string | null;
-}
-
-/** PlanPage */
-export interface PlanPage {
-  page: number;
-  pages: number;
-  lines: PlanLine[];
 }
 
 /** IssueOut (GET /issues?offload=…). */

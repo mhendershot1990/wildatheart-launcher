@@ -1,5 +1,6 @@
 import { vi } from "vitest";
-import type { CommitOut, OffloadOut, PlanLineOut, ScanResult } from "../copyd/types";
+import { commitOut, copyJob, offloadOut, registration } from "../copyd/testing";
+import type { CommitOut, CopyJob, PlanLineOut, ScanResult } from "../copyd/types";
 import { engineHandlers } from "./handlers";
 import type { EngineHolder } from "./holder";
 
@@ -16,42 +17,35 @@ export const SCAN: ScanResult = {
   reelName: null,
 };
 
-export const OFFLOAD: OffloadOut = {
+export const OFFLOAD = offloadOut({
   uuid: "o-1",
-  project_uuid: "p",
-  roll_uuid: "r",
-  roll_name: "A001",
-  status: "pending",
-  source_root: "/Volumes/A001",
-  copy_job_id: null,
-  destinations: [],
-};
-export const COMMIT: CommitOut = {
-  offload: OFFLOAD,
-  card_format: "red",
-  clip_count: 1,
-  files_by_plan_state: { planned: 3 },
-  plan_pages: 1,
-};
+  jobs: [copyJob({ offload_uuid: "o-1" }), copyJob({ uuid: "cj-2", offload_uuid: "o-1" })],
+});
+export const COMMIT = commitOut(OFFLOAD);
 
-export const STAGED = { offload: { ...OFFLOAD, status: "registering" }, pages: 1 };
+export const STAGED = {
+  offload: { ...OFFLOAD, status: "registering" as const },
+  pages: 1,
+};
 
 export function setup(
   jobs: Record<string, { externalRef?: string }> = {},
-  opts: { scan?: ScanResult; commit?: CommitOut; plan?: PlanLineOut[] } = {},
+  opts: { scan?: ScanResult; commit?: CommitOut; plans?: Record<string, PlanLineOut[]> } = {},
 ) {
   const offloads = {
     scan: vi.fn(async (source: string) => (source ? (opts.scan ?? SCAN) : SCAN)),
-    register: vi.fn(async () => opts.commit ?? COMMIT),
     stage: vi.fn(async () => STAGED),
     commit: vi.fn(async () => opts.commit ?? COMMIT),
     commitStaged: vi.fn(async () => opts.commit ?? COMMIT),
-    planPages: vi.fn(async function* () {
-      yield opts.plan ?? [];
+    addJobs: vi.fn(async () => opts.commit ?? COMMIT),
+    planPages: vi.fn(async function* (job: CopyJob) {
+      yield opts.plans?.[job.uuid] ?? [];
     }),
     start: vi.fn(async (commit: CommitOut) => ({ offloadUuid: commit.offload.uuid })),
     retry: vi.fn(async () => ({})),
     cancel: vi.fn(async () => {}),
+    cancelCopyJob: vi.fn(async () => {}),
+    withdraw: vi.fn(async () => {}),
   };
   const request = vi.fn(async (cmd: string, params: { jobId: string }) => {
     if (cmd === "job" && jobs[params.jobId]) return { jobId: params.jobId, ...jobs[params.jobId] };
@@ -69,12 +63,8 @@ export function setup(
   return { handlers, offloads, getOffload };
 }
 
-export const REG = {
-  project: "p",
-  roll_name: "A001",
-  source_root: "/etc", // ignored: the scanned folder wins
-  destinations: [{ label: "NAS", kind: "nas" }],
-};
+/** source_root is ignored: the scanned folder wins. */
+export const REG = registration({ source_root: "/etc" });
 
 export type Handlers = ReturnType<typeof setup>["handlers"];
 

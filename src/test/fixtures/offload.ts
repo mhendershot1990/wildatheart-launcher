@@ -1,5 +1,11 @@
 import type { MountedVolume } from "../../../shared/bridge";
-import type { Offload, OffloadIssue, PlanLine, WorkstationMount } from "@/api/types";
+import type {
+  CopyJob,
+  Offload,
+  OffloadDestination,
+  OffloadIssue,
+  WorkstationMount,
+} from "@/api/types";
 import type { CommitOut, JobDetail, ScanSummary, TargetCheck } from "../../../shared/copyd";
 
 export const volumes: MountedVolume[] = [
@@ -29,96 +35,98 @@ export const volumes: MountedVolume[] = [
 
 const T = "2026-12-06T21:10:00Z";
 
-export const offloads: Offload[] = [
-  {
-    uuid: "o-3",
-    project_uuid: "p-001",
-    roll_uuid: "r-c001",
-    roll_name: "C001",
-    camera_uuid: null,
-    shoot_day_uuid: null,
-    layout: "rules",
-    as_is_folder: null,
-    exclude: [],
-    profile_overrides: {},
-    source_root: "/Volumes/C001",
-    status: "failed",
-    is_reoffload: false,
-    expected_file_count: 64,
-    expected_bytes: 198e9,
-    planned_file_count: 64,
-    planned_bytes: 198e9,
-    copy_job_id: "job-3",
-    started_at: T,
+const NAS = "/Volumes/WAH-RAID/Projects/WAH-2026-014";
+
+const destination = (label: string, root: string, state: OffloadDestination["state"] = null) => ({
+  label,
+  destination_path: root.slice(root.lastIndexOf("/") + 1),
+  absolute_destination_path: root,
+  attempt: 1,
+  state,
+  copyd_destination_id: null,
+});
+
+export function copyJob(over: Partial<CopyJob> = {}): CopyJob {
+  return {
+    uuid: "cj-9",
+    offload_uuid: "o-9",
+    workflow: null,
+    label: "By hand",
+    status: "pending",
+    verify_mode: "verified_with_source",
+    extra_checksums: [],
+    copyd_options: { verifyMode: "paranoid", hashAlgos: ["xxh64"] },
+    planned_file_count: 8,
+    planned_bytes: 800,
+    copyd_job_id: null,
+    started_at: null,
     completed_at: null,
-    created_at: T,
-    destinations: [
-      {
-        label: "NAS",
-        destination_path: "Footage/D02/C/C001",
-        absolute_destination_path: "/Volumes/WAH-RAID/Projects/WAH-2026-014/Footage/D02/C/C001",
-        attempt: 1,
-        state: "completed",
-        copy_destination_id: "d-1",
-      },
-      {
-        label: "SHUTTLE_07",
-        destination_path: "Footage/D02/C/C001",
-        absolute_destination_path: "/Volumes/SHUTTLE_07/WAH-2026-014/Footage/D02/C/C001",
-        attempt: 1,
-        state: "failed",
-        copy_destination_id: "d-2",
-      },
-    ],
-  },
-  {
-    uuid: "o-2",
+    destinations: [destination("NAS", NAS)],
+    ...over,
+  };
+}
+
+function offload(over: Partial<Offload>): Offload {
+  return {
+    uuid: "o-9",
     project_uuid: "p-001",
-    roll_uuid: "r-a002",
-    roll_name: "A002",
+    roll_uuid: "r-a003",
+    roll_name: "A003",
     camera_uuid: null,
     shoot_day_uuid: null,
-    layout: "rules",
-    as_is_folder: null,
+    status: "pending",
+    copy_rows: [],
     exclude: [],
-    profile_overrides: {},
-    source_root: "/Volumes/A002",
-    status: "completed",
-    is_reoffload: false,
-    expected_file_count: 188,
-    expected_bytes: 421e9,
-    planned_file_count: 188,
-    planned_bytes: 421e9,
-    copy_job_id: "job-2",
-    started_at: "2026-12-06T19:02:00Z",
-    completed_at: "2026-12-06T19:40:00Z",
-    created_at: "2026-12-06T19:02:00Z",
-    destinations: [],
-  },
-  {
-    uuid: "o-4",
-    project_uuid: "p-001",
-    roll_uuid: "r-b001",
-    roll_name: "B001",
-    camera_uuid: null,
-    shoot_day_uuid: null,
-    layout: "rules",
-    as_is_folder: null,
-    exclude: [],
-    profile_overrides: {},
-    source_root: "/Volumes/B001",
-    status: "copying",
+    tags: {},
+    source_root: "/Volumes/A003",
     is_reoffload: false,
     expected_file_count: 10,
     expected_bytes: 1000,
     planned_file_count: 10,
     planned_bytes: 1000,
-    copy_job_id: "job-4",
-    started_at: T,
-    completed_at: null,
+    waiting_file_count: 0,
     created_at: T,
-    destinations: [],
-  },
+    jobs: [copyJob()],
+    ...over,
+  };
+}
+
+export const offloads: Offload[] = [
+  offload({
+    uuid: "o-3",
+    roll_uuid: "r-c001",
+    roll_name: "C001",
+    status: "failed",
+    jobs: [
+      copyJob({
+        uuid: "cj-3",
+        status: "failed",
+        copyd_job_id: "job-3",
+        destinations: [
+          destination("NAS", NAS, "completed"),
+          destination("SHUTTLE_07", "/Volumes/SHUTTLE_07/WAH-2026-014", "failed"),
+        ],
+      }),
+    ],
+  }),
+  offload({ uuid: "o-2", roll_uuid: "r-a002", roll_name: "A002", status: "completed", jobs: [] }),
+  offload({
+    uuid: "o-4",
+    roll_uuid: "r-b001",
+    roll_name: "B001",
+    status: "copying",
+    jobs: [copyJob({ uuid: "cj-4", status: "copying", label: "Camera card" })],
+  }),
+  // Two documents were never given a copy job.
+  offload({
+    uuid: "o-5",
+    roll_uuid: "r-a001",
+    roll_name: "A001",
+    status: "completed",
+    planned_file_count: 8,
+    waiting_file_count: 2,
+    jobs: [copyJob({ uuid: "cj-5", status: "completed" })],
+  }),
 ];
 
 export const issues: Record<string, OffloadIssue[]> = {
@@ -157,7 +165,7 @@ export function job(overrides: Partial<JobDetail> = {}): JobDetail {
     verifyMode: "standard",
     maxRetries: 3,
     createdAt: T,
-    externalRef: "o-9",
+    externalRef: "cj-9",
     destinations: [],
     ...overrides,
   };
@@ -195,49 +203,9 @@ export const noExisting = (offloadUuid: string): TargetCheck => ({
 });
 
 export const commit: CommitOut = {
-  offload: {
-    uuid: "o-9",
-    project_uuid: "p-001",
-    roll_uuid: "r-a003",
-    roll_name: "A003",
-    status: "pending",
-    source_root: "/Volumes/A003",
-    copy_job_id: null,
-    destinations: [
-      {
-        label: "NAS",
-        destination_path: "Footage/D01/A/A003",
-        absolute_destination_path: "/Volumes/WAH-RAID/Projects/WAH-2026-014/Footage/D01/A/A003",
-        attempt: 1,
-        state: null,
-        copy_destination_id: null,
-      },
-    ],
-  },
+  offload: offload({ planned_file_count: 8, waiting_file_count: 2 }),
   card_format: "red",
-  clip_count: 2,
-  files_by_plan_state: { planned: 8, not_planned: 2 },
+  clip_count: 4,
+  files_by_plan_state: { planned: 8, waiting: 2 },
   plan_pages: 1,
 };
-
-/** GET /offloads/o-9/plan: the committed plan behind `commit` (8 to copy, 2 skipped). */
-export const planLines: PlanLine[] = [
-  ...[1, 2, 3, 4].flatMap((i) =>
-    ["R3D", "RMD"].map((ext): PlanLine => ({
-      path: `A003/A003_C00${i}_1201XQ.RDC/A003_C00${i}_1201XQ_001.${ext}`,
-      clip: null,
-      action: "copy",
-      asset_type: ext === "R3D" ? "red_r3d" : "red_rmd",
-      target_folder: "Footage/D01/A/A003",
-      target: null,
-    })),
-  ),
-  ...["._DS_Store", "System/index.db"].map((path): PlanLine => ({
-    path,
-    clip: null,
-    action: "skip",
-    asset_type: "junk",
-    target_folder: null,
-    target: null,
-  })),
-];

@@ -11,10 +11,11 @@ import type {
   StartedOffload,
   TargetCheck,
 } from "../../../shared/copyd";
+import type { OffloadSource } from "./registration";
 import { useStartActions } from "./startActions";
 
 // The offload wizard's engine half (dev-docs/03 §1-3): scan the source with wah-copyd and read
-// its file list, optionally stage it on the server (a big card, so it can be previewed there),
+// its file list, stage it on the server if it is big (so it can be previewed there),
 // then register (commit) and start the copy in one go once everything is chosen.
 
 export type FlowBusy = "scanning" | "staging" | "starting" | "checking" | "withdrawing";
@@ -23,7 +24,7 @@ export interface FlowState {
   busy?: FlowBusy;
   scan?: ScanSummary;
   files?: ManifestFile[];
-  /** The registering offload of a big card (previewed with `{offload}`). */
+  /** The registering offload of a big source (previewed with `{offload}`). */
   staged?: RegisteredOffload;
   commit?: CommitOut;
   /** Planned targets already at the destinations: the copy waits for the user's choice. */
@@ -32,7 +33,7 @@ export interface FlowState {
   error?: string;
 }
 
-export function useOffloadFlow(project: string, sourcePath: string) {
+export function useOffloadFlow(project: string, source: OffloadSource) {
   const client = useQueryClient();
   const [state, setState] = useState<FlowState>({});
   const patch = (next: Partial<FlowState>) => setState((prev) => ({ ...prev, ...next }));
@@ -66,16 +67,17 @@ export function useOffloadFlow(project: string, sourcePath: string) {
       return null;
     }
   };
-  const scan = () => scanWith(() => bridge().copyd.scan(sourcePath));
+  const scan = () => scanWith(() => bridge().copyd.scan(source.path));
   /** "Use the inner folder instead": the main process finds it from the kept scan. */
   const scanInner = () => {
     const id = state.scan?.scanId;
     return id ? scanWith(() => bridge().copyd.scanInner(id)) : Promise.resolve(null);
   };
 
-  /** Big cards: POST /offloads + manifest pages, so the server can preview the whole card. */
+  /** Big sources: POST /offloads + manifest pages, so the server can preview all of it. */
   const stage = async (reg: OffloadRegistration): Promise<boolean> => {
     if (!state.scan) return false;
+    if (state.staged) return true; // later changes go along with the commit
     patch({ busy: "staging", error: undefined });
     try {
       const staged = await bridge().copyd.stage(reg, state.scan.scanId);
@@ -89,17 +91,8 @@ export function useOffloadFlow(project: string, sourcePath: string) {
     }
   };
 
-  /** Back past the destinations of a big card: withdraw the staged offload, keep the scan. */
-  const unstage = async () => {
-    if (!state.scan || !state.staged) return;
-    patch({ staged: undefined });
-    await bridge()
-      .copyd.discard(state.scan.scanId, true)
-      .catch(() => undefined);
-    refresh();
-  };
-
   const { run, overwrite, withdraw } = useStartActions({
+    addTo: source.offload?.uuid,
     state,
     patch,
     refresh,
@@ -114,10 +107,10 @@ export function useOffloadFlow(project: string, sourcePath: string) {
     const uuid = state.commit?.offload.uuid;
     if (uuid)
       void bridge()
-        .copyd.cancel(uuid)
+        .copyd.withdraw(uuid)
         .catch(() => undefined);
     discard();
   };
 
-  return { state, scan, scanInner, stage, unstage, run, overwrite, withdraw, close };
+  return { state, scan, scanInner, stage, run, overwrite, withdraw, close };
 }

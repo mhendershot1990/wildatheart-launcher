@@ -14,8 +14,8 @@ import type { ApiRequest, ApiResult } from "../../shared/bridge";
 import { App } from "@/App";
 import { installFakeBridge } from "@/test/fakeBridge";
 import { clips } from "@/test/fixtures/media";
-import { offloads, planLines } from "@/test/fixtures/offload";
-import { useOffloadPlan, useOffloads } from "./queries";
+import { offloads } from "@/test/fixtures/offload";
+import { useOffloads } from "./queries";
 
 afterEach(cleanup);
 
@@ -95,21 +95,5 @@ describe("other paged lists", () => {
     paged(/^\/offloads$/, many);
     const { result } = renderHook(() => useOffloads("p-001"), { wrapper });
     await waitFor(() => expect(result.current.data).toHaveLength(620));
-  });
-
-  it("fetches every page of an offload's plan", async () => {
-    const bridge = installFakeBridge();
-    bridge.api.request = vi.fn(async (req: ApiRequest) => {
-      const page = Number(req.query?.page);
-      return ok({
-        page,
-        pages: 3,
-        lines: planLines.map((l) => ({ ...l, path: `${page}/${l.path}` })),
-      });
-    });
-    const { result } = renderHook(() => useOffloadPlan("o-9"), { wrapper });
-    await waitFor(() => expect(result.current.data).toHaveLength(planLines.length * 3));
-    expect(result.current.data?.[0].path.startsWith("1/")).toBe(true);
-    expect(result.current.data?.at(-1)?.path.startsWith("3/")).toBe(true);
   });
 });

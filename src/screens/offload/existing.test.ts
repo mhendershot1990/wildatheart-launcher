@@ -16,11 +16,11 @@ function check(): TargetCheck {
     existing: [
       { path: C1, target: C1, on: [{ label: "NAS", state: "different", size: 1 }] },
       {
-        path: "System/index.db",
+        path: "Docs/scan.pdf",
         target: "x",
         on: [{ label: "NAS", state: "identical", size: 96 }],
       },
-      { path: "._DS_Store", target: "y", on: [{ label: "NAS", state: "identical", size: 4 }] },
+      { path: "Docs/notes.pdf", target: "y", on: [{ label: "NAS", state: "identical", size: 4 }] },
     ],
   };
 }
@@ -39,7 +39,7 @@ describe("existing targets", () => {
     expect(overwriteLabel(s)).toBe("Overwrite 3 files on NAS");
   });
 
-  it("adds the rows holding existing files to the exclusions, a clip whole", () => {
+  it("skips the rows holding existing files, a clip whole", () => {
     const items = planItems(manifestFiles);
     const next = excludeExisting(
       items,
@@ -47,10 +47,10 @@ describe("existing targets", () => {
       check(),
     );
     expect([...next].sort()).toEqual([
-      "._DS_Store",
       "A003/A003_C001_1201XQ.RDC/A003_C001_1201XQ",
       "A003/A003_C004_1201XQ.RDC/A003_C004_1201XQ",
-      "System/index.db",
+      "Docs/notes.pdf",
+      "Docs/scan.pdf",
     ]);
   });
 });

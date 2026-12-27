@@ -25,7 +25,7 @@ function spoolEvent(type: string, payload: object = {}, id = `s-${ms}`): string 
     type,
     occurred_at: "2026-12-10T10:00:00.000Z",
     source: "wah-copyd/0.1.0",
-    payload: { jobId: "J", externalRef: "off-1", ...payload },
+    payload: { jobId: "J", externalRef: "cj-1", ...payload },
   };
   fs.writeFileSync(file, JSON.stringify(envelope));
   return file;
@@ -136,7 +136,7 @@ describe("SpoolSender uploads", () => {
     );
     const sender = createSpoolSender({ server, spoolDir: () => spool });
     await sender.kick();
-    const pages = server.calls.filter((c) => c.path === "/api/v1/offloads/off-1/transfer-log");
+    const pages = server.calls.filter((c) => c.path === "/api/v1/copy-jobs/cj-1/transfer-log");
     expect(pages).toHaveLength(1);
     expect(pages[0].body).toMatchObject({ job_id: "J", page: 1 });
     expect((pages[0].body as { lines: unknown[] }).lines).toHaveLength(5);
@@ -180,7 +180,7 @@ describe("SpoolSender uploads", () => {
     const sender = createSpoolSender({ server, spoolDir: () => spool });
     await sender.kick();
     const uploads = server.calls.filter((c) => !c.path.startsWith("/hooks"));
-    expect(uploads.map((c) => c.path)).toEqual(["/api/v1/offloads/off-1/clip-metadata"]);
+    expect(uploads.map((c) => c.path)).toEqual(["/api/v1/copy-jobs/cj-1/clip-metadata"]);
     expect(uploads[0].body).not.toHaveProperty("job_id");
     expect(sender.current.sent).toBe(2);
     fs.rmSync(meta);

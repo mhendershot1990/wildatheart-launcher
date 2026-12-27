@@ -1,20 +1,17 @@
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useCopydStatus } from "@/api/copyd";
+import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { useProjectId } from "@/state/project";
-import { DetailsStep } from "./DetailsStep";
-import { ModeStep } from "./ModeStep";
-import { CopyingStep } from "./PlanPreview";
-import type { OffloadSource } from "./registration";
 import type { ScanSummary } from "../../../shared/copyd";
+import { CopyingStep } from "./CopyingStep";
+import { DestinationsStep } from "./DestinationsStep";
+import { FilesStep } from "./FilesStep";
+import type { OffloadSource } from "./registration";
 import { ReviewStep } from "./ReviewStep";
-import type { SendToProps } from "./SendTo";
+import { StepBar } from "./StepBar";
+import { nextStep, previousStep, STEP_LABELS, STEPS, type StepId } from "./stepFlow";
 import { useWizard, type Wizard } from "./useWizard";
-import { DestinationsStep, StepBar } from "./WizardSteps";
-import { WizardFooter } from "./WizardFooter";
-import { nextStep, previousStep, STEP_LABELS, stepsFor, type StepId } from "./stepFlow";
-import { needsStaging } from "./usePlanPreview";
-import { Button } from "@/components/ui/Button";
 import {
   CheckingNotice,
   ExistingBody,
@@ -22,9 +19,11 @@ import {
   useExistingDecision,
   type ExistingDecision,
 } from "./WizardChecks";
+import { WizardFooter } from "./WizardFooter";
 
-// Offload a card or folder (dev-docs/03 §1-3): mode → scan → (camera card: missing values) →
-// review the plan → destinations → copy. Big sources pick destinations before the plan.
+// Offload a card, drive or folder (dev-docs/03 §1-3): scan → tag and place its files →
+// destinations per copy job → review the plan → copy. With an offload as the source, the files
+// it still has waiting get their copy jobs.
 
 function Notices({ w }: { w: Wizard }) {
   const engine = useCopydStatus().data;
@@ -40,125 +39,44 @@ function Notices({ w }: { w: Wizard }) {
   );
 }
 
-type BodyProps = { w: Wizard; projectId: string };
-
-function DetailsBody({ w, projectId }: BodyProps) {
-  const props = { form: w.form, set: w.set, cameras: w.cameras, days: w.days };
-  return (
-    <DetailsStep {...props} existing={w.existing} preview={w.preview.data} project={projectId} />
-  );
-}
-
-function useSendTo(w: Wizard): SendToProps | undefined {
-  const { chosen, setChosen } = w;
-  const onChoose = useCallback(
-    (key: string, profile: string | null) =>
-      setChosen((prev) => {
-        const next = { ...prev };
-        delete next[key];
-        if (profile) next[key] = profile;
-        return next;
-      }),
-    [setChosen],
-  );
-  const overrides = w.preview.data?.overrides;
-  const targets = useMemo(
-    () => new Map((overrides ?? []).map((o) => [o.path, o.target_folder])),
-    [overrides],
-  );
-  if (w.form.layout !== "rules") return undefined;
-  return { profiles: w.profiles, chosen, targets, onChoose };
-}
-
-function ReviewBody({ w }: BodyProps) {
-  const { form, flow } = w;
-  const sendTo = useSendTo(w);
-  const rollName =
-    form.layout === "rules" ? form.roll.trim() : (flow.state.staged?.roll_name ?? null);
-  return (
-    <ReviewStep
-      preview={w.preview.data}
-      rollName={rollName}
-      items={w.items}
-      excluded={w.excluded}
-      onExcludedChange={w.setExcluded}
-      sendTo={sendTo}
-    />
-  );
-}
-
-function DestinationsBody({ w }: BodyProps) {
-  if (!w.project) return null;
-  const registersNext = w.big && !w.flow.state.staged;
-  const props = { form: w.form, set: w.set, project: w.project, choices: w.choices };
-  return <DestinationsStep {...props} nasHint={w.nasHint} registersNext={registersNext} />;
-}
-
-function ModeBody({ w }: BodyProps) {
-  return w.project ? <ModeStep form={w.form} set={w.set} project={w.project} /> : null;
-}
-
-function CopyBody({ w }: BodyProps) {
-  const { started, commit } = w.flow.state;
-  return started ? <CopyingStep started={started} commit={commit} /> : null;
-}
-
-const BODIES: Record<StepId, (props: BodyProps) => ReactNode> = {
-  mode: ModeBody,
-  details: DetailsBody,
-  review: ReviewBody,
-  destinations: DestinationsBody,
-  copy: CopyBody,
-};
-
-function StepBody({ step, ...props }: BodyProps & { step: StepId }) {
-  const Body = BODIES[step];
-  return <Body {...props} />;
-}
-
 function useNavigation(w: Wizard, step: StepId, setStep: (s: StepId) => void) {
   const { flow } = w;
-  const next = nextStep(w.steps, step);
   const run = async () => {
     const reg = w.registration();
     if (reg && (await flow.run(reg))) setStep("copy");
   };
   const afterScan = (result: ScanSummary | null) => {
-    // A source that only wraps one folder waits on the Mode step for the user's choice.
-    if (result && !result.nested)
-      setStep(nextStep(stepsFor(w.form.layout, needsStaging(result)), "mode"));
+    // A source that only wraps one folder waits on the first step for the user's choice.
+    if (result && (!result.nested || w.rest)) setStep("files");
   };
   const scan = async () => afterScan(await flow.scan());
   const scanInner = async () => afterScan(await flow.scanInner());
-  const keep = () => setStep(nextStep(w.steps, "mode"));
   const stage = async () => {
     const reg = w.registration();
-    if (reg && (await flow.stage(reg))) setStep(next);
+    if (reg && (await flow.stage(reg))) setStep("review");
   };
   const onNext = async () => {
-    if (step === "mode" && !flow.state.scan) return scan();
-    if (step === "destinations" && w.big && !flow.state.staged) return stage();
-    if (next === "copy") return run();
-    setStep(next);
+    if (step === "source" && !flow.state.scan) return scan();
+    if (step === "destinations" && w.registersNext) return stage();
+    if (step === "review") return run();
+    setStep(nextStep(step));
   };
-  const onBack = async () => {
-    const back = previousStep(w.steps, step);
-    // Going back to a big source's destinations withdraws its registered file list.
-    if (back === "destinations" && flow.state.staged) await flow.unstage();
-    setStep(back);
-  };
-  return { next, onNext, onBack, scanInner, keep };
+  const onBack = () => setStep(previousStep(step));
+  return { onNext, onBack, scanInner, keep: () => setStep("files") };
 }
 
 type Navigation = ReturnType<typeof useNavigation>;
 
-function WizardBody({ nav, ...props }: BodyProps & { step: StepId; nav: Navigation }) {
-  const { step, w } = props;
+function SourceStep({ w, nav }: { w: Wizard; nav: Navigation }) {
   const scan = w.flow.state.scan;
   return (
     <>
-      <StepBody {...props} />
-      {step === "mode" && scan && (
+      <p className="text-xs text-muted">
+        {w.rest
+          ? "Reads the source again and lists the files that still wait for a copy job."
+          : "Lists every file on the source. Nothing is copied yet: you tag the files, pick where they go and see the plan first."}
+      </p>
+      {scan && !w.rest && (
         <NestedNotice
           scan={scan}
           busy={Boolean(w.flow.state.busy)}
@@ -166,11 +84,16 @@ function WizardBody({ nav, ...props }: BodyProps & { step: StepId; nav: Navigati
           onKeep={nav.keep}
         />
       )}
-      {w.block && step !== "mode" && step !== "copy" && (
-        <p className="mt-2 text-[11px] text-faint">{w.block}</p>
-      )}
     </>
   );
+}
+
+function StepBody({ step, w, nav }: { step: StepId; w: Wizard; nav: Navigation }) {
+  if (step === "source") return <SourceStep w={w} nav={nav} />;
+  if (step === "files") return <FilesStep w={w} />;
+  if (step === "destinations") return <DestinationsStep w={w} />;
+  if (step === "review") return <ReviewStep w={w} />;
+  return w.flow.state.started ? <CopyingStep started={w.flow.state.started} /> : null;
 }
 
 function DecisionFooter({ d, busy }: { d: ExistingDecision; busy: boolean }) {
@@ -181,9 +104,12 @@ function DecisionFooter({ d, busy }: { d: ExistingDecision; busy: boolean }) {
   );
 }
 
+const titleOf = ({ name, offload }: OffloadSource) =>
+  offload ? `Copy the rest of ${name}` : `Offload ${name}`;
+
 export function OffloadWizard({ source, onClose }: { source: OffloadSource; onClose: () => void }) {
   const projectId = useProjectId();
-  const [step, setStep] = useState<StepId>("mode");
+  const [step, setStep] = useState<StepId>("source");
   const w = useWizard(projectId, source, step);
   const nav = useNavigation(w, step, setStep);
   // Every way out (Cancel, X, backdrop) withdraws an offload that never started.
@@ -193,34 +119,36 @@ export function OffloadWizard({ source, onClose }: { source: OffloadSource; onCl
   };
   const decision = useExistingDecision(w, setStep);
   const deciding = Boolean(decision.check) && step !== "copy";
-  const busy = Boolean(w.flow.state.busy);
+  const { busy: busyWith, scan } = w.flow.state;
+  const busy = Boolean(busyWith);
   const footer = deciding ? (
     <DecisionFooter d={decision} busy={busy} />
   ) : (
     <WizardFooter
       step={step}
-      next={nav.next}
-      busy={w.flow.state.busy}
-      scanned={Boolean(w.flow.state.scan)}
-      stagesNext={w.big && !w.flow.state.staged}
+      next={nextStep(step)}
+      busy={busyWith}
+      scanned={Boolean(scan)}
+      stagesNext={w.registersNext}
       block={w.block}
-      onBack={() => void nav.onBack()}
+      onBack={nav.onBack}
       onNext={() => void nav.onNext()}
       onClose={dismiss}
     />
   );
   return (
-    <Modal title={`Offload ${source.name}`} onClose={dismiss} width="max-w-3xl" footer={footer}>
-      <StepBar steps={w.steps.map((s) => STEP_LABELS[s])} current={w.steps.indexOf(step)} />
+    <Modal title={titleOf(source)} onClose={dismiss} width="max-w-5xl" footer={footer}>
+      <StepBar steps={STEPS.map((s) => STEP_LABELS[s])} current={STEPS.indexOf(step)} />
       <p className="mb-3 truncate font-mono text-[11px] text-faint">
-        {w.flow.state.scan?.source ?? source.path}
+        {scan?.source ?? source.path}
       </p>
       <Notices w={w} />
       {deciding ? (
         <ExistingBody d={decision} busy={busy} />
       ) : (
-        <WizardBody step={step} w={w} projectId={projectId} nav={nav} />
+        <StepBody step={step} w={w} nav={nav} />
       )}
+      {!deciding && w.block && <p className="mt-3 text-[11px] text-faint">{w.block}</p>}
     </Modal>
   );
 }

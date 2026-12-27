@@ -25,7 +25,7 @@ export interface FooterProps {
 
 export function nextLabel({ step, next, busy, scanned, stagesNext }: FooterProps): string {
   if (busy) return BUSY[busy];
-  if (step === "mode") return scanned ? "Continue" : "Scan";
+  if (step === "source") return scanned ? "Continue" : "Scan";
   if (step === "destinations" && stagesNext) return "Register files";
   return next === "copy" ? "Start copy" : "Continue";
 }
@@ -41,8 +41,12 @@ export function WizardFooter(props: FooterProps) {
   }
   return (
     <>
-      <Button variant="ghost" onClick={step === "mode" ? onClose : onBack} disabled={Boolean(busy)}>
-        {step === "mode" ? "Cancel" : "Back"}
+      <Button
+        variant="ghost"
+        onClick={step === "source" ? onClose : onBack}
+        disabled={Boolean(busy)}
+      >
+        {step === "source" ? "Cancel" : "Back"}
       </Button>
       <Button variant="primary" onClick={onNext} disabled={Boolean(busy) || block !== null}>
         {nextLabel(props)}

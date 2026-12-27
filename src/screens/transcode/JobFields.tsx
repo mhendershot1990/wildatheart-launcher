@@ -1,24 +1,44 @@
-import { useRecipes, useResolveProjects } from "@/api/resolveQueries";
+import { useResolveProjects } from "@/api/resolveQueries";
 import type { AudioSources, JobTargetKind } from "@/api/resolveTypes";
 import { Field, Input, Select } from "@/components/ui/Field";
+import type { Workflow } from "@/api/types";
 import { useProjectId } from "@/state/project";
-import { syncsAudio, type JobForm } from "./jobForm";
+import { HAND_STEPS, syncsAudio, type JobForm } from "./jobForm";
 import type { TargetOption } from "./sendGate";
+import { RenderFields, SyncFields } from "./StepFields";
 
 export type SetForm = (patch: Partial<JobForm>) => void;
 
-function RecipeField({ form, set }: { form: JobForm; set: SetForm }) {
-  const recipes = useRecipes().data ?? [];
-  const recipe = recipes.find((r) => r.key === form.recipe);
-  const steps = recipe?.steps.map((s) => s.type.replaceAll("_", " ")).join(" → ");
+interface FieldsProps {
+  form: JobForm;
+  set: SetForm;
+  /** The project's workflows with Resolve steps. */
+  workflows: Workflow[];
+}
+
+function RunField({ form, set, workflows }: FieldsProps) {
+  const workflow = workflows.find((w) => w.uuid === form.run);
+  const steps = workflow?.steps.map((s) => s.type.replaceAll("_", " ")).join(" → ");
   return (
-    <Field label="Recipe" hint={recipe?.description ?? steps}>
-      <Select value={form.recipe} onChange={(e) => set({ recipe: e.target.value })}>
-        {recipes.map((r) => (
-          <option key={r.uuid} value={r.key}>
-            {r.label}
-          </option>
-        ))}
+    <Field label="Run" hint={steps}>
+      <Select value={form.run} onChange={(e) => set({ run: e.target.value })}>
+        <option value="">Choose…</option>
+        <optgroup label="By hand">
+          {Object.entries(HAND_STEPS).map(([type, label]) => (
+            <option key={type} value={type}>
+              {label}
+            </option>
+          ))}
+        </optgroup>
+        {workflows.length > 0 && (
+          <optgroup label="Workflows">
+            {workflows.map((w) => (
+              <option key={w.uuid} value={w.uuid}>
+                {w.label}
+              </option>
+            ))}
+          </optgroup>
+        )}
       </Select>
     </Field>
   );
@@ -69,9 +89,8 @@ function ResolveProjectField({ form, set }: { form: JobForm; set: SetForm }) {
   );
 }
 
-function AudioFields({ form, set }: { form: JobForm; set: SetForm }) {
-  const recipe = (useRecipes().data ?? []).find((r) => r.key === form.recipe);
-  if (!syncsAudio(recipe)) return null;
+function AudioFields({ form, set, workflows }: FieldsProps) {
+  if (!syncsAudio(form, workflows)) return null;
   return (
     <div className="grid grid-cols-2 gap-3">
       <Field label="Sync audio from">
@@ -79,7 +98,7 @@ function AudioFields({ form, set }: { form: JobForm; set: SetForm }) {
           value={form.audioSources}
           onChange={(e) => set({ audioSources: e.target.value as AudioSources | "" })}
         >
-          <option value="">Recipe default</option>
+          <option value="">Default</option>
           <option value="all">Every recorder that day</option>
           <option value="primary">One primary recorder</option>
         </Select>
@@ -96,28 +115,16 @@ function AudioFields({ form, set }: { form: JobForm; set: SetForm }) {
   );
 }
 
-export function JobFields({
-  form,
-  set,
-  targets,
-}: {
-  form: JobForm;
-  set: SetForm;
-  targets: TargetOption[];
-}) {
+export function JobFields({ targets, ...props }: FieldsProps & { targets: TargetOption[] }) {
+  const { form, set } = props;
   return (
     <>
-      <RecipeField form={form} set={set} />
+      <RunField {...props} />
+      {form.run === "render" && <RenderFields form={form} set={set} />}
+      {form.run === "sync_audio" && <SyncFields form={form} set={set} />}
       <TargetField form={form} set={set} targets={targets} />
       <ResolveProjectField form={form} set={set} />
-      <AudioFields form={form} set={set} />
-      <Field label="Priority">
-        <Select value={form.priority} onChange={(e) => set({ priority: Number(e.target.value) })}>
-          <option value={5}>High</option>
-          <option value={0}>Normal</option>
-          <option value={-5}>Low</option>
-        </Select>
-      </Field>
+      <AudioFields {...props} />
     </>
   );
 }

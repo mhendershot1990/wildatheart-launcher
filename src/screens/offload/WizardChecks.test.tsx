@@ -1,31 +1,13 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { App } from "@/App";
-import { installFakeBridge } from "@/test/fakeBridge";
 import { noExisting, scanSummary } from "@/test/fixtures/offload";
 import type { TargetCheck } from "../../../shared/copyd";
+import { button, click, goOn, openVolumes as open, scan, toReview } from "./wizardTesting";
 
 // The wizard's safety checks: a source that only wraps one folder, and planned files that are
 // already at a destination before the copy starts.
 
 afterEach(cleanup);
-
-const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
-const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
-
-function open(setup?: (bridge: ReturnType<typeof installFakeBridge>) => void) {
-  const bridge = installFakeBridge();
-  setup?.(bridge);
-  window.location.hash = "#/p/p-001/volumes";
-  render(<App />);
-  return bridge;
-}
-
-async function scanAsIs() {
-  fireEvent.click(await screen.findByRole("button", { name: "Offload…" }));
-  fireEvent.click(await screen.findByRole("radio", { name: /As-is/ }));
-  click("Scan");
-}
 
 describe("nested same-name source", () => {
   it("warns and rescans the inner folder in one click", async () => {
@@ -42,11 +24,11 @@ describe("nested same-name source", () => {
         source: "/Volumes/ocn/C004R25P/C004R25P",
       }));
     });
-    await scanAsIs();
+    await scan();
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toMatch(/lands one folder deeper.*C004R25P\/C004R25P/);
     click("Use the inner folder instead");
-    expect(await screen.findByText(/8 to copy/)).toBeTruthy(); // on to the review
+    expect(await screen.findByText("Roll name")).toBeTruthy(); // on to the files
     expect(bridge.copyd.scanInner).toHaveBeenCalledWith("scan-1");
     expect(screen.getByText("/Volumes/ocn/C004R25P/C004R25P")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
@@ -60,10 +42,10 @@ describe("nested same-name source", () => {
         nested: { inner: "DCIM", sameName: false },
       }));
     });
-    await scanAsIs();
+    await scan();
     expect((await screen.findByRole("note")).textContent).toMatch(/only holds one folder, DCIM/);
     click("Keep as is");
-    expect(await screen.findByText(/8 to copy/)).toBeTruthy();
+    expect(await screen.findByText("Roll name")).toBeTruthy();
     expect(bridge.copyd.scanInner).not.toHaveBeenCalled();
   });
 });
@@ -91,11 +73,8 @@ async function toExisting(bridge: ReturnType<typeof open>) {
     .fn()
     .mockImplementationOnce(async (uuid: string) => found(uuid))
     .mockImplementation(async (uuid: string) => noExisting(uuid));
-  await scanAsIs();
-  expect(await screen.findByText(/8 to copy/)).toBeTruthy();
-  click("Continue");
-  fireEvent.click(await screen.findByRole("checkbox", { name: /^NAS/ }));
-  click("Start copy");
+  await toReview();
+  await goOn("Start copy");
   expect(
     await screen.findByText(/2 planned files are already on NAS: 1 identical, 1 different/),
   ).toBeTruthy();
@@ -120,12 +99,12 @@ describe("existing files at the destinations", () => {
     );
   });
 
-  it("excludes the existing clips by registering again without them", async () => {
+  it("skips the existing clips by registering again without them", async () => {
     const bridge = open();
     await toExisting(bridge);
-    click("Exclude 2 existing files");
+    click("Skip 2 existing files");
     await vi.waitFor(() => expect(bridge.copyd.start).toHaveBeenCalledWith("o-9"));
-    expect(bridge.copyd.cancel).toHaveBeenCalledWith("o-9");
+    expect(bridge.copyd.withdraw).toHaveBeenCalledWith("o-9");
     const second = vi.mocked(bridge.copyd.register).mock.calls[1][0];
     expect(second.exclude).toEqual(["A003/A003_C001_1201XQ.RDC", "A003/A003_C002_1201XQ.RDC"]);
   });
@@ -134,7 +113,7 @@ describe("existing files at the destinations", () => {
     const bridge = open();
     await toExisting(bridge);
     click(/Cancel — don't copy/);
-    await vi.waitFor(() => expect(bridge.copyd.cancel).toHaveBeenCalledWith("o-9"));
+    await vi.waitFor(() => expect(bridge.copyd.withdraw).toHaveBeenCalledWith("o-9"));
     expect(await screen.findByRole("button", { name: "Start copy" })).toBeTruthy();
     expect(bridge.copyd.start).not.toHaveBeenCalled();
   });

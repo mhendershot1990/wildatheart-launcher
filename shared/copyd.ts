@@ -27,7 +27,7 @@ export type ScanSummary = Omit<ScanResult, "manifestPath"> & {
 /**
  * The source holds exactly one folder and nothing else (hidden files aside): often a card picked
  * one level too high. `sameName`: that folder is called like the source (case-insensitive), as in
- * `…/C004R25P/C004R25P/…`, which Camera card mode would copy as `…/C004R25P/C004R25P/…` too.
+ * `…/C004R25P/C004R25P/…`, which keeping all folders would copy one folder deeper.
  */
 export interface NestedSource {
   inner: string;
@@ -55,7 +55,7 @@ export interface JobDetail {
   filesTotal: number;
   filesDone: number;
   hashAlgos: string[];
-  verifyMode: "standard" | "paranoid";
+  verifyMode: "none" | "standard" | "paranoid";
   maxRetries: number;
   /** wah-copyd after 0.1.0: whether the job may replace files already at a target path. */
   overwrite?: boolean;
@@ -63,7 +63,7 @@ export interface JobDetail {
   startedAt?: string;
   finishedAt?: string;
   errorSummary?: string;
-  /** The offload uuid for jobs the launcher started. */
+  /** The server copy job's uuid for jobs the launcher started. */
   externalRef?: string;
   metadata?: unknown;
   destinations: JobDestination[];
@@ -77,62 +77,129 @@ export interface OffloadDestinationRequest {
   volume_path?: string;
 }
 
-/** `rules`: sorted by the project's copy rules; `as_is`: the source's own folder structure. */
-export type OffloadLayout = "rules" | "as_is";
+export type KeepFolders = "all" | "together";
+export type VerifyMode = "none" | "verified" | "verified_with_source";
+/** Made as well as xxh64, which is always on. */
+export type ExtraChecksum = "xxh3_64" | "md5" | "sha1" | "sha256" | "c4";
+
+/** What a source file or folder is, and what its place in the project needs. */
+export interface FileTag {
+  asset_type?: string;
+  /** A path template of type `copy`: where it goes. */
+  path_template?: string;
+  keep?: KeepFolders;
+  shoot_day_uuid?: string;
+  camera_uuid?: string;
+  roll?: string;
+  lang?: string;
+  /** Which of the picked workflows takes it, when several want it. */
+  workflow?: string;
+}
+
+/** Which files → where they go, or left in place. */
+export interface CopyRow {
+  match: { asset_type?: string; path?: string; card_format?: string; role?: string };
+  path_template?: string | null;
+  in_place?: boolean;
+  keep?: KeepFolders;
+}
+
+/** One copy job: what a workflow takes, or (`workflow: null`) the files placed by hand. */
+export interface CopyJobRequest {
+  workflow: string | null;
+  destinations: OffloadDestinationRequest[];
+  verify_mode?: VerifyMode;
+  extra_checksums?: ExtraChecksum[];
+}
+
+/** POST /offloads/{uuid}/copy-jobs: jobs for files that still wait for one. */
+export interface JobsAdded {
+  jobs: CopyJobRequest[];
+  /** Source-relative file or folder → tag. */
+  tags: Record<string, FileTag>;
+  copy_rows: CopyRow[];
+  /** Source-relative files or folders to register but not copy (max 10,000). */
+  exclude: string[];
+}
 
 /** POST /offloads body minus file_count/bytes, which come from the scan. */
-export interface OffloadRegistration {
+export interface OffloadRegistration extends JobsAdded {
   project: string;
-  /** Required for `rules`; `as_is` without one gets a name the server derives. */
   roll_name?: string;
-  layout?: OffloadLayout;
-  /** as_is only: a folder under the project root (default: the root itself). */
-  as_is_folder?: string;
-  /** Card-relative files or folders to register but not copy (max 10,000). */
-  exclude?: string[];
-  /** rules only: card path → path profile key, for this offload (the server checks both). */
-  profile_overrides?: Record<string, string>;
   camera_uuid?: string;
   shoot_day_uuid?: string;
   source_root: string;
   volume_name?: string;
   volume_uuid?: string;
-  destinations: OffloadDestinationRequest[];
   reoffload?: boolean;
 }
 
-export interface CopyOptions {
-  /** Extra algorithms besides xxh64 (always on). */
-  hashAlgos?: string[];
-  verifyMode?: "standard" | "paranoid";
-  ejectSourceWhenDone?: boolean;
-}
-
+/** One try at one destination. */
 export interface RegisteredDestination {
   label: string;
   destination_path: string;
   absolute_destination_path: string;
   attempt: number;
-  state: string | null;
-  copy_destination_id: string | null;
+  state: "completed" | "failed" | "canceled" | null;
+  copyd_destination_id: string | null;
 }
 
+export type OffloadStatus =
+  | "registering"
+  | "pending"
+  | "queued"
+  | "not_started"
+  | "copying"
+  | "suspended"
+  | "stalled"
+  | "reconciling"
+  | "completed"
+  | "completed_with_warnings"
+  | "failed"
+  | "canceled";
+
+/** CopyJobOut: `uuid` is the wah-copyd job's `externalRef`. */
+export interface CopyJob {
+  uuid: string;
+  offload_uuid: string;
+  /** null: the files placed by hand. */
+  workflow: string | null;
+  label: string;
+  status: OffloadStatus;
+  verify_mode: VerifyMode;
+  extra_checksums: ExtraChecksum[];
+  /** Passed to wah-copyd's `startJob` as they are. */
+  copyd_options: { verifyMode: string; hashAlgos: string[] };
+  planned_file_count: number;
+  planned_bytes: number;
+  copyd_job_id: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  destinations: RegisteredDestination[];
+}
+
+/** OffloadOut (GET /offloads/{uuid}). */
 export interface RegisteredOffload {
   uuid: string;
   project_uuid: string;
   roll_uuid: string;
   roll_name: string;
-  status: string;
+  camera_uuid: string | null;
+  shoot_day_uuid: string | null;
+  status: OffloadStatus;
+  copy_rows: CopyRow[];
+  exclude: string[];
+  tags: Record<string, FileTag>;
   source_root: string;
-  copy_job_id: string | null;
-  destinations: RegisteredDestination[];
-  layout?: OffloadLayout;
-  as_is_folder?: string | null;
-  exclude?: string[];
-  profile_overrides?: Record<string, string>;
-  camera_uuid?: string | null;
-  shoot_day_uuid?: string | null;
-  [key: string]: unknown;
+  is_reoffload: boolean;
+  expected_file_count: number;
+  expected_bytes: number;
+  planned_file_count: number;
+  planned_bytes: number;
+  /** Files no copy job has taken yet. */
+  waiting_file_count: number;
+  created_at: string;
+  jobs: CopyJob[];
 }
 
 /** One file line of a scan's manifest, as the wizard lists it. */
@@ -144,25 +211,35 @@ export interface ManifestFile {
   clip?: string;
 }
 
+export type PlanState = "planned" | "not_planned" | "in_place" | "waiting";
+
 /** POST /offloads/{uuid}/manifest/commit: the plan preview shown before starting. */
 export interface CommitOut {
   offload: RegisteredOffload;
   card_format: string;
   clip_count: number;
-  files_by_plan_state: Partial<Record<"planned" | "not_planned" | "in_place", number>>;
+  files_by_plan_state: Partial<Record<PlanState, number>>;
   plan_pages: number;
+}
+
+/** One copy job as started: its wah-copyd job, or why it didn't start. */
+export interface StartedJob {
+  copyJobUuid: string;
+  label: string;
+  copyJob?: JobDetail;
+  /** The in-place index job, when the plan has `in_place` files. */
+  indexJob?: JobDetail;
+  indexError?: string;
+  error?: string;
 }
 
 export interface StartedOffload {
   offloadUuid: string;
-  planPath: string;
-  copyJob: JobDetail;
-  indexJob?: JobDetail;
-  indexError?: string;
+  jobs: StartedJob[];
 }
 
-/** `copyd:start` options: the copy settings, plus the overwrite confirmation. */
-export interface StartOptions extends CopyOptions {
+/** `copyd:start` options. */
+export interface StartOptions {
   /**
    * The user confirmed replacing the files the target check found. Without it, the main process
    * refuses to start an offload whose planned targets already exist on a destination.
@@ -181,7 +258,7 @@ export interface ExistingOn {
 export interface ExistingTarget {
   /** Card-relative path (what `exclude` takes). */
   path: string;
-  /** Path under the destination root: target_folder/path (As-is: the card path). */
+  /** Path under the destination root. */
   target: string;
   on: ExistingOn[];
 }
@@ -216,9 +293,9 @@ export interface TargetCheck {
   truncated: boolean;
 }
 
-export interface RetriedOffload {
+export interface RetriedJob {
   job: JobDetail;
-  offload: RegisteredOffload;
+  copyJob: CopyJob;
 }
 
 export type HelperState =

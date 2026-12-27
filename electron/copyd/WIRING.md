@@ -75,17 +75,20 @@ These replace the `offshoot:*` and `card:scan` stubs in `electron/integrations.t
 | `copyd:status` | `copyd.status()` | `{helper, version, protocol, spool, sender}` |
 | `copyd:scan` | `copyd.offloads.scan(mountPath)` | returns the summary under a `scanId`, with `source` and `nested` (the folder holds only one folder, `engine/sourceShape.ts`); the scan (manifest path, counts) stays in main |
 | `copyd:scan-inner` | `copyd.offloads.scan(keptScan.source/nested.inner)` | takes `scanId`; "use the inner folder instead": scans the kept scan's only folder and forgets the outer scan |
-| `copyd:offload` | `copyd.offloads.offloadCard(reg, options)` | scan → register → plan → startJob; or call `register` + `start` separately to show the plan preview in between |
 | `copyd:manifest` | `readManifestFiles(keptScan.manifestPath)` | takes `scanId`; the scan's files (`path`, `size`, `kind`, `clip` hint) for the wizard's list and inline plan preview |
 | `copyd:stage` | `copyd.offloads.stage(reg, keptScan)` | takes `(reg, scanId)`; POST /offloads + manifest pages, no commit, once per scan: a big source is previewed by offload uuid |
 | `copyd:register` | `offloads.stage` + `offloads.commit`, or `offloads.commitStaged` | takes `(reg, scanId)`; a staged offload is PATCHed to `reg` first; a refused commit keeps it staged (refusals become actionable messages, `copyd/register.ts`); returns the server's `CommitOut` (kept in main) |
-| `copyd:discard` | `copyd.offloads.cancel(stagedUuid)` | takes `(scanId, keepScan?)`; the wizard closed (or went back past destinations): cancels the scan's staged offload |
+| `copyd:discard` | `copyd.offloads.cancel(stagedUuid)` | takes `scanId`; the wizard closed: forgets the scan and cancels its staged offload |
+| `copyd:add-jobs` | `copyd.offloads.addJobs(...)` | takes `(offloadUuid, {jobs, tags, copy_rows, exclude}, scanId)`; copy jobs for the files of a registered offload that still wait; kept like a registration, with the new jobs only |
+| `copyd:withdraw` | `copyd.offloads.withdraw(keptCommit, added)` | takes `offloadUuid`; takes back what `register` or `add-jobs` made before it starts; the scan stays |
 | `copyd:check-targets` | `engine/targetCheck.ts` over `offloads.planPages(keptCommit)` | takes `offloadUuid` (registered here, not started); per destination: planned targets already on disk, identical (size + mtime) or different, and any `ascmhl/` history |
-| `copyd:start` | `copyd.offloads.start(keptCommit, options, overwrite)` | takes `(offloadUuid, options)`; the kept commit, else `GET /offloads/{uuid}` if `pending`; only `hashAlgos`/`verifyMode`/`ejectSourceWhenDone` from options. Refused while planned targets exist (checked again now) unless `options.overwrite` confirms a check the user saw; only then is `overwrite: true` passed to wah-copyd's `startJob`. Without it wah-copyd after 0.1.0 refuses each existing target itself (`failureKind: "target_exists"`, file untouched); with it the old file is kept aside until the new copy verifies. The pinned 0.1.0 ignores the field and replaces targets, so the launcher's check is the only guard until the pin moves |
-| `copyd:retry` | `copyd.offloads.retry(offloadUuid, jobId, destinationLabel?)` | replaces `offshoot:restart-transfer`; the job must be this offload's (`externalRef`) in this helper |
-| `copyd:cancel` | `copyd.offloads.cancel(offloadUuid, jobIds)` | same job check; a registration withdrawn before starting keeps its scan, and registering again reuses its roll |
+| `copyd:start` | `copyd.offloads.start(keptCommit, overwrite)` | takes `(offloadUuid, {overwrite?})`, only for registrations kept here. One wah-copyd job per copy job, with that job's own `verifyMode` and `hashAlgos` (`copyd/startJobs.ts`); one that can't start is cancelled on the server and the others go on. Refused while planned targets exist (checked again now) unless `overwrite` confirms a check the user saw; only then is `overwrite: true` passed to `startJob`. The pinned 0.1.0 ignores that field and replaces targets, so the launcher's check is the only guard until the pin moves |
+| `copyd:retry` | `copyd.offloads.retry(copyJobUuid, jobId, destinationLabel?)` | the job must be this copy job's (`externalRef`) in this helper |
+| `copyd:cancel` | `copyd.offloads.cancel(offloadUuid, jobIds)` | the whole offload; same job check |
+| `copyd:cancel-job` | `copyd.offloads.cancelCopyJob(copyJobUuid, jobIds)` | one copy job: its files wait for another one |
 | `copyd:pause` / `copyd:resume` | `copyd.request("pause"/"resume", {jobId})` | |
 | `copyd:jobs` | `copyd.request("jobs", {limit})` | |
+| `copyd:queue` / `copyd:move-job` | `status().queue` / `copyd.request("moveJob", {jobId, direction})` | this workstation's waiting copies, next one first; one runs at a time |
 | `copyd:set-agent-key` | `saveAgentKey(key)` then `copyd.sender.kick()` | replaces `offshoot:set-hook-key`; key never returns to the renderer |
 | `copyd:has-agent-key` | `hasAgentKey()` | |
 | events `copyd:event` | `copyd.onEvent(e => win.webContents.send("copyd:event", e))` | `progress`, `fileFinished`, `jobState`, `jobCompleted`, `volumeRemoved`, `metadataReady`, `memoryPressure`, `internalError` |
@@ -97,9 +100,9 @@ Types for the bridge: copy `ScanResult`, `JobDetail`, `OffloadRegistration`, `Co
 `updater/updater.ts`. Remove `OffloadStartRequest` and the `offshoot` bridge group.
 
 `OffloadRegistration` is the `POST /offloads` body minus `file_count`/`bytes` (filled in from the
-scan): `project, roll_name, camera_uuid?, shoot_day_uuid?, source_root, volume_name?,
-volume_uuid?, destinations: [{label, kind: "nas"|"shuttle", volume_path?}], reoffload?`.
-`CopyOptions` (`hashAlgos`, `verifyMode`) come from the project settings.
+scan): `project, roll_name?, camera_uuid?, shoot_day_uuid?, source_root, volume_name?,
+volume_uuid?, reoffload?, jobs, tags, copy_rows, exclude`. Each of `jobs` has its own
+`destinations`, `verify_mode` and `extra_checksums`; `workflow: null` is the files placed by hand.
 
 ## Packaging
 

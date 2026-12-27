@@ -1,9 +1,9 @@
 import { Button } from "@/components/ui/Button";
-import type { ScanSummary } from "../../../shared/copyd";
+import type { CommitOut, ScanSummary } from "../../../shared/copyd";
 import { excludeExisting } from "./existing";
 import { ExistingFiles } from "./ExistingFiles";
 import { excludePaths } from "./planItems";
-import { MAX_EXCLUDED } from "./registration";
+import { MAX_PATHS } from "./registration";
 import type { StepId } from "./stepFlow";
 import type { Wizard } from "./useWizard";
 
@@ -64,19 +64,19 @@ export function NestedNotice({ scan, busy, onInner, onKeep }: NestedProps) {
   );
 }
 
-/** The existing-files decision: exclude them, confirm the overwrite, or don't copy. */
+/** The existing-files decision: skip them, confirm the overwrite, or don't copy. */
 export function useExistingDecision(w: Wizard, setStep: (s: StepId) => void) {
   const { flow } = w;
   const check = flow.state.check;
-  const withExisting = check ? excludeExisting(w.items, w.excluded, check) : w.excluded;
-  const tooMany = excludePaths(w.items, withExisting).length > MAX_EXCLUDED;
+  const withExisting = check ? excludeExisting(w.items, w.form.skipped, check) : w.form.skipped;
+  const tooMany = excludePaths(w.items, withExisting).length > MAX_PATHS;
   const excludeBlock = check?.truncated
-    ? "Too many files are already there to exclude one by one: go back and deselect whole folders on the Review step."
+    ? "Too many files are already there to exclude one by one: cancel, then skip whole folders on the Files step."
     : tooMany
-      ? `That would be more than ${MAX_EXCLUDED} separate exclusions: deselect whole folders on the Review step instead.`
+      ? `That would be more than ${MAX_PATHS} separate skips: cancel, then skip whole folders on the Files step.`
       : null;
   const exclude = async () => {
-    w.setExcluded(withExisting);
+    w.set({ skipped: withExisting });
     const reg = w.registration(withExisting);
     if (reg && (await flow.withdraw()) && (await flow.run(reg))) setStep("copy");
   };
@@ -105,12 +105,15 @@ export function ExistingBody({ d, busy }: { d: ExistingDecision; busy: boolean }
   );
 }
 
+const labels = (commit: CommitOut) =>
+  new Set(commit.offload.jobs.flatMap((job) => job.destinations.map((d) => d.label)));
+
 /** "Checking 1,234 planned files on 2 destinations…" while the main process looks. */
 export function CheckingNotice({ w }: { w: Wizard }) {
   const { busy, commit } = w.flow.state;
   if (busy !== "checking") return null;
   const planned = commit?.files_by_plan_state.planned ?? 0;
-  const where = commit ? new Set(commit.offload.destinations.map((d) => d.label)).size : 0;
+  const where = commit ? labels(commit).size : 0;
   return (
     <p className="mb-3 animate-pulse text-xs text-muted">
       Checking {planned.toLocaleString()} planned files on {where} destination

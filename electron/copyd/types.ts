@@ -60,7 +60,7 @@ export interface JobDetail {
   filesTotal: number;
   filesDone: number;
   hashAlgos: string[];
-  verifyMode: "standard" | "paranoid";
+  verifyMode: "none" | "standard" | "paranoid";
   maxRetries: number;
   /** wah-copyd after 0.1.0: whether the job may replace files already at a target path. */
   overwrite?: boolean;
@@ -83,9 +83,8 @@ export interface StartJobParams {
   externalRef?: string;
   metadata?: JsonObject;
   hashAlgos?: string[];
-  verifyMode?: "standard" | "paranoid";
+  verifyMode?: string;
   maxRetries?: number;
-  ejectSourceWhenDone?: boolean;
   /**
    * Replace files already at a target path (wah-copyd keeps the old file until the new copy
    * verifies). Without it wah-copyd refuses them per file (`failureKind: "target_exists"`).
@@ -110,70 +109,140 @@ export interface SpoolEnvelope {
 export interface OffloadDestinationRequest {
   label: string;
   kind: "nas" | "shuttle";
-  /** Shuttles only: the mounted volume on this workstation. */
+  /** Shuttles only: the mounted volume (or folder) on this workstation. */
   volume_path?: string;
 }
 
-/** `rules`: sorted by the project's copy rules; `as_is`: the source's own folder structure. */
-export type OffloadLayout = "rules" | "as_is";
+export type KeepFolders = "all" | "together";
+export type VerifyMode = "none" | "verified" | "verified_with_source";
+/** Made as well as xxh64, which is always on. */
+export type ExtraChecksum = "xxh3_64" | "md5" | "sha1" | "sha256" | "c4";
 
-/** POST /offloads body minus the counts, which come from the scan. */
-export interface OffloadRegistration {
+/** What a source file or folder is, and what its place in the project needs. */
+export interface FileTag {
+  asset_type?: string;
+  /** A path template of type `copy`: where it goes. */
+  path_template?: string;
+  keep?: KeepFolders;
+  shoot_day_uuid?: string;
+  camera_uuid?: string;
+  roll?: string;
+  lang?: string;
+  /** Which of the picked workflows takes it, when several want it. */
+  workflow?: string;
+}
+
+/** Which files → where they go, or left in place. */
+export interface CopyRow {
+  match: { asset_type?: string; path?: string; card_format?: string; role?: string };
+  path_template?: string | null;
+  in_place?: boolean;
+  keep?: KeepFolders;
+}
+
+/** One copy job: what a workflow takes, or (`workflow: null`) the files placed by hand. */
+export interface CopyJobRequest {
+  workflow: string | null;
+  destinations: OffloadDestinationRequest[];
+  verify_mode?: VerifyMode;
+  extra_checksums?: ExtraChecksum[];
+}
+
+/** POST /offloads/{uuid}/copy-jobs: jobs for files that still wait for one. */
+export interface JobsAdded {
+  jobs: CopyJobRequest[];
+  /** Source-relative file or folder → tag. */
+  tags: Record<string, FileTag>;
+  copy_rows: CopyRow[];
+  /** Source-relative files or folders to register but not copy (max 10,000). */
+  exclude: string[];
+}
+
+/** POST /offloads body minus file_count/bytes, which come from the scan. */
+export interface OffloadRegistration extends JobsAdded {
   project: string;
-  /** Required for `rules`; `as_is` without one gets a name the server derives. */
   roll_name?: string;
-  layout?: OffloadLayout;
-  /** as_is only: a folder under the project root (default: the root itself). */
-  as_is_folder?: string;
-  /** Card-relative files or folders to register but not copy (max 10,000). */
-  exclude?: string[];
-  /** rules only: card path → path profile key, for this offload (the server checks both). */
-  profile_overrides?: Record<string, string>;
   camera_uuid?: string;
   shoot_day_uuid?: string;
   source_root: string;
   volume_name?: string;
   volume_uuid?: string;
-  destinations: OffloadDestinationRequest[];
   reoffload?: boolean;
 }
 
+/** One try at one destination. */
 export interface OffloadDestinationOut {
   label: string;
   destination_path: string;
   absolute_destination_path: string;
   attempt: number;
-  state: string | null;
-  copy_destination_id: string | null;
+  state: "completed" | "failed" | "canceled" | null;
+  copyd_destination_id: string | null;
 }
 
+export type OffloadStatus =
+  | "registering"
+  | "pending"
+  | "queued"
+  | "not_started"
+  | "copying"
+  | "suspended"
+  | "stalled"
+  | "reconciling"
+  | "completed"
+  | "completed_with_warnings"
+  | "failed"
+  | "canceled";
+
+/** CopyJobOut: `uuid` is the wah-copyd job's `externalRef`. */
+export interface CopyJob {
+  uuid: string;
+  offload_uuid: string;
+  /** null: the files placed by hand. */
+  workflow: string | null;
+  label: string;
+  status: OffloadStatus;
+  verify_mode: VerifyMode;
+  extra_checksums: ExtraChecksum[];
+  /** Passed to wah-copyd's `startJob` as they are. */
+  copyd_options: { verifyMode: string; hashAlgos: string[] };
+  planned_file_count: number;
+  planned_bytes: number;
+  copyd_job_id: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  destinations: OffloadDestinationOut[];
+}
+
+/** OffloadOut (GET /offloads/{uuid}). */
 export interface OffloadOut {
   uuid: string;
   project_uuid: string;
   roll_uuid: string;
   roll_name: string;
-  status: string;
+  camera_uuid: string | null;
+  shoot_day_uuid: string | null;
+  status: OffloadStatus;
+  copy_rows: CopyRow[];
+  exclude: string[];
+  tags: Record<string, FileTag>;
   source_root: string;
-  copy_job_id: string | null;
-  destinations: OffloadDestinationOut[];
-  layout?: OffloadLayout;
-  as_is_folder?: string | null;
-  exclude?: string[];
-  profile_overrides?: Record<string, string>;
-  camera_uuid?: string | null;
-  shoot_day_uuid?: string | null;
-  [key: string]: unknown;
+  is_reoffload: boolean;
+  expected_file_count: number;
+  expected_bytes: number;
+  planned_file_count: number;
+  planned_bytes: number;
+  /** Files no copy job has taken yet. */
+  waiting_file_count: number;
+  created_at: string;
+  jobs: CopyJob[];
 }
 
 /** PATCH /offloads/{uuid} (registering only): only the keys sent change; null clears. */
-export interface OffloadEdit {
+export interface OffloadEdit extends JobsAdded {
   roll_name?: string;
   camera_uuid?: string | null;
   shoot_day_uuid?: string | null;
-  layout?: OffloadLayout;
-  as_is_folder?: string | null;
-  exclude?: string[];
-  profile_overrides?: Record<string, string>;
 }
 
 /** One file line of a scan's manifest (wah-manifest/1), as the wizard lists it. */
@@ -185,11 +254,13 @@ export interface ManifestFile {
   clip?: string;
 }
 
+export type PlanState = "planned" | "not_planned" | "in_place" | "waiting";
+
 export interface CommitOut {
   offload: OffloadOut;
   card_format: string;
   clip_count: number;
-  files_by_plan_state: Partial<Record<"planned" | "not_planned" | "in_place", number>>;
+  files_by_plan_state: Partial<Record<PlanState, number>>;
   plan_pages: number;
 }
 
@@ -197,8 +268,10 @@ export interface PlanLineOut {
   path: string;
   clip: string | null;
   action: "copy" | "skip" | "in_place";
-  asset_type: string;
-  target_folder: string | null;
+  /** null only for skipped files. */
+  asset_type: string | null;
+  /** The file's path under each destination root. */
+  target: string | null;
 }
 
 export interface PlanPageOut {

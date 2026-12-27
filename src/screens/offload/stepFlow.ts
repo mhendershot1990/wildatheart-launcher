@@ -1,67 +1,85 @@
-import type { OffloadLayout, PlanPreview } from "@/api/types";
-import { MAX_EXCLUDED } from "./registration";
+import type { PlanPreview, Workflow } from "@/api/types";
+import { HAND, MAX_PATHS, rollProblem, type JobSettings, type WizardForm } from "./registration";
 
-// Which steps the wizard shows, and what keeps each one's Continue disabled. Pure, for tests.
+// The wizard's steps, and what keeps each one's Continue disabled. Pure, for tests.
 
-export type StepId = "mode" | "details" | "review" | "destinations" | "copy";
+export const STEPS = ["source", "files", "destinations", "review", "copy"] as const;
+export type StepId = (typeof STEPS)[number];
 
 export const STEP_LABELS: Record<StepId, string> = {
-  mode: "Mode",
-  details: "Details",
-  review: "Review",
+  source: "Source",
+  files: "Files",
   destinations: "Destinations",
+  review: "Review",
   copy: "Copy",
 };
 
-/**
- * Camera card asks for the values the rules need (Details); As-is never does. A source too big to
- * preview inline is registered first, which needs its destinations, so they come before the plan.
- */
-export function stepsFor(layout: OffloadLayout, big: boolean): StepId[] {
-  const plan: StepId[] = layout === "rules" ? ["details", "review"] : ["review"];
-  return big
-    ? ["mode", "destinations", ...plan, "copy"]
-    : ["mode", ...plan, "destinations", "copy"];
+export const nextStep = (step: StepId): StepId =>
+  STEPS[Math.min(STEPS.indexOf(step) + 1, STEPS.length - 1)];
+
+export const previousStep = (step: StepId): StepId => STEPS[Math.max(STEPS.indexOf(step) - 1, 0)];
+
+export interface StepContext {
+  form: WizardForm;
+  /** Copying the rest of an offload: it has its roll already. */
+  rest: boolean;
+  preview?: PlanPreview;
+  /** The preview shown is for values that have changed since. */
+  checking: boolean;
+  /** Too many files to preview before they are registered. */
+  big: boolean;
+  excluded: number;
+  jobs: Array<{ key: string; settings: JobSettings }>;
+  workflows: Workflow[];
 }
 
-export const nextStep = (steps: StepId[], step: StepId): StepId =>
-  steps[Math.min(steps.indexOf(step) + 1, steps.length - 1)];
+const jobLabel = (key: string, workflows: Workflow[]) =>
+  key === HAND ? "the files placed by hand" : (workflows.find((w) => w.uuid === key)?.label ?? key);
 
-export const previousStep = (steps: StepId[], step: StepId): StepId =>
-  steps[Math.max(steps.indexOf(step) - 1, 0)];
-
-/** Why Details can't continue: a value the rules need is still missing. */
-export function detailsBlock(preview: PlanPreview | undefined): string | null {
-  if (!preview) return "Checking the project's folder rules…";
-  const missing = preview.missing_variables;
-  if (missing.length > 0) return `Still needed: ${missing.map((m) => m.label).join(", ")}.`;
+function tooMany(ctx: StepContext): string | null {
+  const max = MAX_PATHS.toLocaleString("en-US");
+  if (ctx.excluded > MAX_PATHS) return `Too many separate skips (at most ${max}): skip folders.`;
+  if (Object.keys(ctx.form.tags).length > MAX_PATHS)
+    return `Too many separate tags (at most ${max}): tag folders instead.`;
   return null;
 }
 
-/** Why Review can't continue: more "Send to…" choices than the server takes. */
-export function overridesBlock(overrides: number): string | null {
-  if (overrides <= MAX_EXCLUDED) return null;
-  return `Too many separate "Send to…" choices (${overrides}; at most ${MAX_EXCLUDED}).`;
+/** Every job has files, and there is one (or only skips are left to save). */
+function jobsBlock(preview: PlanPreview, ctx: StepContext): string | null {
+  const empty = preview.jobs.find((job) => job.file_count === 0);
+  if (empty) {
+    return `${jobLabel(empty.workflow ?? HAND, ctx.workflows)} takes none of these files: unpick it.`;
+  }
+  if (preview.jobs.length > 0 || (ctx.rest && preview.ready)) return null;
+  return "Nothing to copy yet: pick a path for some files, or a workflow.";
 }
 
-/** Why Review can't continue: nothing to copy, a conflict, or too many separate exclusions. */
-export function reviewBlock(
-  preview: PlanPreview | undefined,
-  excluded: number,
-  overrides = 0,
-): string | null {
-  return overridesBlock(overrides) ?? planBlock(preview, excluded);
+function filesBlock(ctx: StepContext): string | null {
+  const problem = (ctx.rest ? null : rollProblem(ctx.form)) ?? tooMany(ctx);
+  if (problem) return problem;
+  if (ctx.preview && !ctx.checking) return jobsBlock(ctx.preview, ctx);
+  return ctx.big && !ctx.checking ? null : "Checking the plan…";
 }
 
-function planBlock(preview: PlanPreview | undefined, excluded: number): string | null {
-  if (excluded > MAX_EXCLUDED) {
-    return `Too many separate deselections (${excluded}; at most ${MAX_EXCLUDED}). Deselect whole folders instead.`;
+function destinationsBlock({ jobs, workflows }: StepContext): string | null {
+  for (const { key, settings } of jobs) {
+    const count = settings.destinations.length;
+    if (count === 0) return `Choose at least one destination for ${jobLabel(key, workflows)}.`;
+    if (count > 8) return `At most 8 destinations for ${jobLabel(key, workflows)}.`;
   }
-  if (!preview) return "Waiting for the plan…";
-  if (preview.missing_variables.length > 0) return detailsBlock(preview);
-  if (preview.conflicts.length > 0) {
-    return "Some files would land where another roll's files already are: deselect them first.";
-  }
-  if (!preview.files_by_plan_state.planned) return "Nothing is selected to copy.";
-  return preview.ready ? null : "The plan isn't ready yet.";
+  return null;
+}
+
+function reviewBlock(ctx: StepContext): string | null {
+  const { preview } = ctx;
+  if (!preview || ctx.checking) return "Checking the plan…";
+  const block = tooMany(ctx) ?? jobsBlock(preview, ctx) ?? destinationsBlock(ctx);
+  if (block) return block;
+  return preview.ready ? null : "Settle the points marked above first.";
+}
+
+export function blockFor(step: StepId, ctx: StepContext): string | null {
+  if (step === "files") return filesBlock(ctx);
+  if (step === "destinations") return destinationsBlock(ctx);
+  return step === "review" ? reviewBlock(ctx) : null;
 }

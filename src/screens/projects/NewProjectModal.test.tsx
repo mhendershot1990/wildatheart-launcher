@@ -37,7 +37,6 @@ async function openModal(setup?: (bridge: ReturnType<typeof installFakeBridge>) 
 describe("New project", () => {
   it("asks for the admin-defined project fields and sends them", async () => {
     const bridge = await openModal();
-    expect(screen.queryByText("Destination template")).toBeNull();
     type("Program", "WAHR");
     type("Publish date", "2026-03-01");
     type("Short title", "Grace-Interview");
@@ -49,7 +48,6 @@ describe("New project", () => {
       publish_date: "2026-03-01",
       short_title: "Grace-Interview",
     });
-    expect(body).not.toHaveProperty("destination_template");
   });
 
   it("labels the code and name as the project's", async () => {

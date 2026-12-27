@@ -13,15 +13,11 @@ export interface PlanItem {
   paths: string[];
   bytes: number;
   kind: string;
-  /** The top-level folder, for the folder filter. */
-  folder: string;
   /** Strings the text filter searches: clip, paths and file names. */
   search: string[];
 }
 
-const dirname = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0));
-const topFolder = (path: string) =>
-  path.includes("/") ? path.slice(0, path.indexOf("/")) : "(top level)";
+export const dirname = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0));
 
 function fileItem(file: ManifestFile): PlanItem {
   return {
@@ -30,7 +26,6 @@ function fileItem(file: ManifestFile): PlanItem {
     paths: [file.path],
     bytes: file.size,
     kind: file.kind ?? "other",
-    folder: topFolder(file.path),
     search: [file.path, basename(file.path)],
   };
 }
@@ -60,7 +55,8 @@ export function planItems(files: readonly ManifestFile[]): PlanItem[] {
   return items;
 }
 
-function ancestors(path: string): string[] {
+/** `a/b/c.mov` → `a`, `a/b`. */
+export function ancestors(path: string): string[] {
   const out: string[] = [];
   for (let i = path.indexOf("/"); i !== -1; i = path.indexOf("/", i + 1))
     out.push(path.slice(0, i));
@@ -77,8 +73,8 @@ function folderCounts(paths: Iterable<string>): Map<string, number> {
 }
 
 /**
- * The deselected rows as the server's `exclude` list: card-relative paths, with a folder whose
- * files are all deselected sent as that one folder (the server takes 10,000 entries at most).
+ * The skipped rows as the server's `exclude` list: card-relative paths, with a folder whose
+ * files are all skipped sent as that one folder (the server takes 10,000 entries at most).
  */
 export function excludePaths(items: readonly PlanItem[], excluded: ReadonlySet<string>): string[] {
   if (excluded.size === 0) return [];
@@ -90,25 +86,4 @@ export function excludePaths(items: readonly PlanItem[], excluded: ReadonlySet<s
   const result = new Set<string>();
   for (const path of out) result.add(ancestors(path).find(full) ?? path);
   return [...result];
-}
-
-/** Row key → path profile key, the user's "Send to…" choices (a row left out follows the rules). */
-export type RowOverrides = Readonly<Record<string, string>>;
-
-/**
- * The choices as the server's `profile_overrides`: each row's first file path (a clip is governed
- * when any of its files is covered, so one path per row is exact) → profile key. Rows that are
- * deselected or gone are left out: the server skips them anyway, and a stale path is a 422.
- */
-export function profileOverrides(
-  items: readonly PlanItem[],
-  overrides: RowOverrides,
-  excluded: ReadonlySet<string>,
-): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const item of items) {
-    const profile = overrides[item.key];
-    if (profile && !excluded.has(item.key)) out[item.paths[0]] = profile;
-  }
-  return out;
 }

@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { useLookups } from "@/api/lookups";
 import { useSendResolveJob } from "@/api/mutations";
-import { useClips, useRolls } from "@/api/queries";
-import { useRecipes } from "@/api/resolveQueries";
+import { useClips, useRolls, useWorkflows } from "@/api/queries";
 import type { Clip, Uuid } from "@/api/types";
 import { Button } from "@/components/ui/Button";
 import { Field, Select } from "@/components/ui/Field";
@@ -14,8 +13,8 @@ import {
   blockedReason,
   body,
   emptyForm,
+  forResolve,
   renderable,
-  resolved,
   syncsAudio,
   type JobForm,
   type Scope,
@@ -87,7 +86,36 @@ function sendLabel(form: JobForm, count: number, skipped: number): string {
   return `Send ${count} ${what}${skipped ? ` (${skipped} not secured left out)` : ""}`;
 }
 
-// POST /api/v1/resolve-jobs {project, recipe, clips[] | rolls[], target, …}, with an
+/** The form with its default target filled in, what it would send and why it can't yet. */
+function useJobForm(selection: Uuid[]) {
+  const projectId = useProjectId();
+  const workflows = forResolve(useWorkflows(projectId).data ?? []);
+  const targets = useTargets();
+  const clips = useClips(projectId).data ?? NO_CLIPS;
+  const [selected, setSelected] = useState<ReadonlySet<Uuid>>(() => new Set(selection));
+  const [raw, setForm] = useState<JobForm>(() =>
+    emptyForm(selection.length ? "selection" : "rolls"),
+  );
+  const target = raw.target || (targets.find((t) => !t.disabled)?.kind ?? "");
+  const form: JobForm = { ...raw, target };
+  const chosen = clips.filter((c) => selected.has(c.uuid) && renderable(c)).map((c) => c.uuid);
+  const count = form.scope === "rolls" ? form.rolls.length : chosen.length;
+  const skipped = form.scope === "selection" ? selected.size - chosen.length : 0;
+  return {
+    fields: {
+      form,
+      set: (patch: Partial<JobForm>) => setForm((f) => ({ ...f, ...patch })),
+      workflows,
+      targets,
+    },
+    picked: { clips, selected, onChange: setSelected },
+    blocked: blockedReason(form, targets, count),
+    label: sendLabel(form, count, skipped),
+    body: () => body(form, projectId, chosen, syncsAudio(form, workflows)),
+  };
+}
+
+// POST /api/v1/resolve-jobs {project, workflow | steps[], clips[] | rolls[], target, …}, with an
 // Idempotency-Key. Jobs are claimed by a Resolve worker; nothing renders in the launcher.
 export function NewJobModal({
   selection = [],
@@ -96,23 +124,9 @@ export function NewJobModal({
   selection?: Uuid[];
   onClose: () => void;
 }) {
-  const projectId = useProjectId();
-  const recipes = useRecipes().data ?? [];
-  const targets = useTargets();
-  const clips = useClips(projectId).data ?? NO_CLIPS;
-  const [picked, setPicked] = useState<ReadonlySet<Uuid>>(() => new Set(selection));
+  const job = useJobForm(selection);
   const send = useSendResolveJob();
-  const [raw, setForm] = useState<JobForm>(() =>
-    emptyForm(selection.length ? "selection" : "rolls"),
-  );
-  const set: SetForm = (patch) => setForm((f) => ({ ...f, ...patch }));
-  const form = resolved(raw, recipes, targets);
-  const chosen = clips.filter((c) => picked.has(c.uuid) && renderable(c)).map((c) => c.uuid);
-  const count = form.scope === "rolls" ? form.rolls.length : chosen.length;
-  const skipped = form.scope === "selection" ? picked.size - chosen.length : 0;
-  const blocked = blockedReason(form, targets, count);
-  const sync = syncsAudio(recipes.find((r) => r.key === form.recipe));
-  const submit = () => send.mutate(body(form, projectId, chosen, sync), { onSuccess: onClose });
+  const { form, set } = job.fields;
   return (
     <Modal
       title="Send to Resolve"
@@ -120,23 +134,23 @@ export function NewJobModal({
       onClose={onClose}
       footer={
         <>
-          {blocked && <span className="mr-auto text-xs text-warn">{blocked}</span>}
+          {job.blocked && <span className="mr-auto text-xs text-warn">{job.blocked}</span>}
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={submit} disabled={blocked !== null || send.isPending}>
-            {sendLabel(form, count, skipped)}
+          <Button
+            variant="primary"
+            onClick={() => send.mutate(job.body(), { onSuccess: onClose })}
+            disabled={job.blocked !== null || send.isPending}
+          >
+            {job.label}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-4">
-        <JobFields form={form} set={set} targets={targets} />
-        <ScopeFields
-          form={form}
-          set={set}
-          picked={{ clips, selected: picked, onChange: setPicked }}
-        />
+        <JobFields {...job.fields} />
+        <ScopeFields form={form} set={set} picked={job.picked} />
       </div>
     </Modal>
   );

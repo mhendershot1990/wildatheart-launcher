@@ -47,7 +47,10 @@ function onCopydEvent(client: QueryClient, event: CopydEvent): void {
   const current = client.getQueryData<JobDetail[]>(keys.copydJobs);
   const { jobs, refetch } = applyCopydEvent(current, event);
   if (jobs !== current) client.setQueryData(keys.copydJobs, jobs);
-  if (refetch) void client.invalidateQueries({ queryKey: keys.copydJobs });
+  if (refetch) {
+    void client.invalidateQueries({ queryKey: keys.copydJobs });
+    void client.invalidateQueries({ queryKey: keys.copyQueue });
+  }
   // A settled job's log goes to the server via the spool sender; the server then updates the
   // offload and announces it over SSE. Refetching here as well covers a slow stream.
   if (event.event === "jobCompleted") {
@@ -84,14 +87,18 @@ export const useCopydJobs = () =>
     retry: false,
   });
 
-/** The helper's jobs for one offload (externalRef = offload uuid), newest first. */
-export function jobsFor(jobs: JobDetail[] | undefined, offloadUuid: string): JobDetail[] {
-  return (jobs ?? []).filter((j) => j.externalRef === offloadUuid);
+/** The ids of the jobs waiting in this workstation's copy queue, next one first. */
+export const useCopyQueue = () =>
+  useQuery({ queryKey: keys.copyQueue, queryFn: () => bridge().copyd.queue(), retry: false });
+
+/** The helper's jobs for one server copy job (externalRef), newest first. */
+export function jobsFor(jobs: JobDetail[] | undefined, copyJobUuid: string): JobDetail[] {
+  return (jobs ?? []).filter((j) => j.externalRef === copyJobUuid);
 }
 
-/** The offload's copy job on this workstation (the newest `offload`-mode job), if any. */
-export function copyJobFor(jobs: JobDetail[] | undefined, offloadUuid: string) {
-  return jobsFor(jobs, offloadUuid).find((j) => j.mode === "offload");
+/** The newest copy (not in-place index) of a server copy job on this workstation, if any. */
+export function copyJobFor(jobs: JobDetail[] | undefined, copyJobUuid: string) {
+  return jobsFor(jobs, copyJobUuid).find((j) => j.mode === "offload");
 }
 
 export const isActiveJob = (job: JobDetail) => !SETTLED_JOB_STATES.has(job.state);

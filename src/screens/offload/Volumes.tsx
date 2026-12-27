@@ -32,7 +32,7 @@ const ICONS: Record<VolumeKind, ReactNode> = {
 
 const GROUPS: Array<{ kind: VolumeKind[]; title: string; hint: string }> = [
   { kind: ["card"], title: "Camera cards", hint: "Detected camera media ready to offload" },
-  { kind: ["shuttle", "nas"], title: "Destinations", hint: "Shuttle drives and the NAS" },
+  { kind: ["shuttle", "nas"], title: "Drives", hint: "Shuttle drives and the NAS" },
   { kind: ["internal"], title: "Other volumes", hint: "" },
 ];
 
@@ -67,16 +67,14 @@ function VolumeCard({ v, onOffload }: { v: MountedVolume; onOffload: () => void 
         <ProgressBar value={used} tone={used > 0.9 ? "bg-err" : "bg-line-strong"} />
       </div>
       <div className="flex gap-2">
-        {v.kind === "card" && (
-          <Button
-            variant="primary"
-            size="sm"
-            icon={<ArrowUpFromLine size={13} />}
-            onClick={onOffload}
-          >
-            Offload…
-          </Button>
-        )}
+        <Button
+          variant={v.kind === "card" ? "primary" : "secondary"}
+          size="sm"
+          icon={<ArrowUpFromLine size={13} />}
+          onClick={onOffload}
+        >
+          Offload…
+        </Button>
         {v.kind !== "internal" && (
           <Button
             size="sm"
@@ -103,7 +101,7 @@ export function Volumes() {
     <div className="flex-1 overflow-auto">
       <PageHeader
         title="Volumes"
-        subtitle="Everything mounted on this workstation. Insert a card to offload it."
+        subtitle="Everything mounted on this workstation. Offload a card, a drive or any folder."
         actions={
           <>
             <Button icon={<FolderInput size={14} />} onClick={() => void chooseFolder()}>

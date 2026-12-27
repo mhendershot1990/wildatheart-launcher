@@ -1,4 +1,5 @@
-import { usePresets, useRecipes } from "@/api/resolveQueries";
+import { useStudioWorkflows } from "@/api/queries";
+import { usePresets } from "@/api/resolveQueries";
 import { QueryState } from "@/components/ui/QueryState";
 import { Table, Td, Th, Tr } from "@/components/ui/Table";
 import { ResolveChecks } from "./ResolveChecks";
@@ -15,8 +16,6 @@ function PresetTable() {
               <tr>
                 <Th>Preset</Th>
                 <Th>Resolve preset</Th>
-                <Th>Output</Th>
-                <Th>Linked as proxy</Th>
               </tr>
             </thead>
             <tbody>
@@ -24,10 +23,6 @@ function PresetTable() {
                 <Tr key={p.uuid}>
                   <Td>{p.label}</Td>
                   <Td className="font-mono text-[11px] text-muted">{p.resolve_preset_name}</Td>
-                  <Td className="text-muted">
-                    {p.asset_type_key} → {p.path_profile}
-                  </Td>
-                  <Td className="text-muted">{p.link_as_proxy ? "Yes" : "No"}</Td>
                 </Tr>
               ))}
             </tbody>
@@ -38,10 +33,10 @@ function PresetTable() {
   );
 }
 
-function RecipeList() {
-  const recipes = useRecipes();
+function WorkflowList() {
+  const workflows = useStudioWorkflows();
   return (
-    <QueryState query={recipes}>
+    <QueryState query={workflows}>
       {(rows) => (
         <ul className="flex flex-col gap-2">
           {rows.map((r) => (
@@ -71,8 +66,11 @@ export function ResolveSettings() {
       <Section title="Render presets" body="Managed by producers on the server. Read-only here.">
         <PresetTable />
       </Section>
-      <Section title="Job recipes" body="What a Resolve job does, step by step. Set on the server.">
-        <RecipeList />
+      <Section
+        title="Workflows"
+        body="Saved steps for offloads and Resolve jobs. Optional: everything also works by hand. Set on the server."
+      >
+        <WorkflowList />
       </Section>
     </>
   );

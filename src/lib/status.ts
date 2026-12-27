@@ -69,6 +69,7 @@ const FORMAT_LABELS: Record<string, string> = {
   sony_xocn: "Sony X-OCN",
   braw: "BRAW",
   canon: "Canon",
+  arri: "ARRI",
   generic: "Generic",
 };
 
@@ -76,8 +77,8 @@ export function formatLabel(format: string): string {
   return FORMAT_LABELS[format] ?? format;
 }
 
-// Offload actions, mirroring server/src/wah_server/services/offload_status.py (ALLOWED) and
-// offload_actions.py (RETRYABLE).
+// Offload actions, mirroring server/src/wah_server/services/copy_job_status.py (ALLOWED,
+// RETRYABLE).
 
 /** Statuses the server lets move to `canceled`. */
 export const CANCELLABLE_OFFLOAD: ReadonlySet<string> = new Set([
