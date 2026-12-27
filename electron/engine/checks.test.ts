@@ -91,24 +91,32 @@ function scenario() {
     ].join("\n"),
   );
   write("nas/Footage/A001/A001/same.R3D", "abcd", MTIME);
+  write("shuttle/A001/same.R3D", "abcd", MTIME);
   write("nas/Footage/A001/A001/changed.R3D", "abcdef", MTIME);
   write("nas/Footage/A001/ascmhl/0001_A001_2026-12-01.mhl");
-  const line = (name: string, target: string | null): PlanLineOut => ({
+  const [onNas, onShuttle] = ["nas", "shuttle"].map((name) => path.join(tmp, name));
+  const line = (name: string, targets: Record<string, string>): PlanLineOut => ({
     path: `A001/${name}`,
     clip: null,
-    action: target ? "copy" : "skip",
+    action: Object.keys(targets).length > 0 ? "copy" : "skip",
     asset_type: "ocf",
-    target,
+    targets,
   });
-  const kept = (name: string) => line(name, `Footage/A001/A001/${name}`);
+  // The shuttle has its own path.
+  const kept = (name: string) =>
+    line(name, { [onNas]: `Footage/A001/A001/${name}`, [onShuttle]: `A001/${name}` });
   const plans = {
-    "cj-1": [kept("same.R3D"), kept("changed.R3D"), line("new.R3D", null)],
+    "cj-1": [kept("same.R3D"), kept("changed.R3D"), line("new.R3D", {})],
     // Without its source folder, to the NAS as well.
-    "cj-2": [line("same.R3D", null), line("changed.R3D", null), line("new.R3D", "Stills/new.R3D")],
+    "cj-2": [
+      line("same.R3D", {}),
+      line("changed.R3D", {}),
+      line("new.R3D", { [onNas]: "Stills/new.R3D" }),
+    ],
   };
-  const nas = destination("NAS", path.join(tmp, "nas"));
+  const nas = destination("NAS", onNas);
   const jobs = [
-    copyJob({ destinations: [nas, destination("SHUTTLE", path.join(tmp, "shuttle"))] }),
+    copyJob({ destinations: [nas, destination("SHUTTLE", onShuttle)] }),
     copyJob({ uuid: "cj-2", destinations: [nas] }),
   ];
   const commit = commitOut({ ...OFFLOAD, jobs });
@@ -132,17 +140,20 @@ describe("copyd:check-targets", () => {
     const [nas, shuttle] = check.destinations;
     expect(nas).toMatchObject({ label: "NAS", checked: 3, identical: 1, different: 1 });
     expect(nas.history).toEqual([{ folder: "Footage/A001", generations: 1 }]);
-    expect(shuttle).toMatchObject({ checked: 2, identical: 0, different: 0, history: [] });
+    expect(shuttle).toMatchObject({ checked: 2, identical: 1, different: 0, history: [] });
     expect(check.existing).toEqual([
       {
         path: "A001/changed.R3D",
-        target: "Footage/A001/A001/changed.R3D",
-        on: [{ label: "NAS", state: "different", size: 6 }],
+        on: [
+          { label: "NAS", target: "Footage/A001/A001/changed.R3D", state: "different", size: 6 },
+        ],
       },
       {
         path: "A001/same.R3D",
-        target: "Footage/A001/A001/same.R3D",
-        on: [{ label: "NAS", state: "identical", size: 4 }],
+        on: [
+          { label: "NAS", target: "Footage/A001/A001/same.R3D", state: "identical", size: 4 },
+          { label: "SHUTTLE", target: "A001/same.R3D", state: "identical", size: 4 },
+        ],
       },
     ]);
   });
@@ -158,7 +169,7 @@ describe("copyd:start never overwrites silently", () => {
     const s = scenario();
     await registered(s);
     await expect(s.handlers["copyd:start"]("o-1")).rejects.toThrow(
-      /2 planned files already exist on NAS/,
+      /3 planned files already exist on NAS, SHUTTLE/,
     );
     expect(s.offloads.start).not.toHaveBeenCalled();
     await s.handlers["copyd:start"]("o-1", { overwrite: true });
@@ -176,7 +187,7 @@ describe("copyd:start never overwrites silently", () => {
 
   it("starts straight away when nothing is there", async () => {
     const s = scenario();
-    fs.rmSync(path.join(tmp, "nas"), { recursive: true });
+    for (const name of ["nas", "shuttle"]) fs.rmSync(path.join(tmp, name), { recursive: true });
     await registered(s);
     await s.handlers["copyd:start"]("o-1");
     // Nothing confirmed: wah-copyd refuses any target that appears meanwhile on its own.

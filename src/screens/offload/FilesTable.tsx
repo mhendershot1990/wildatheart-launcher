@@ -62,13 +62,13 @@ function tagText({ form, setup }: Wizard, path: string): string {
   const camera = setup.cameras.find((c) => c.uuid === tag.camera_uuid);
   return [
     tag.asset_type && setup.typeLabel(tag.asset_type),
-    tag.path_template && `→ ${setup.pathLabel(tag.path_template)}`,
+    tag.path_templates && `→ ${tag.path_templates.map(setup.pathLabel).join(" + ")}`,
     tag.keep === "together" && "without its folders",
     day && dayName(day),
     camera && `Cam ${camera.label}`,
     tag.roll && `Roll ${tag.roll}`,
     tag.lang,
-    tag.workflow && setup.workflowLabel(tag.workflow),
+    tag.workflows?.map(setup.workflowLabel).join(" + "),
   ]
     .filter(Boolean)
     .join(" · ");

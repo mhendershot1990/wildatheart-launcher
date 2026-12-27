@@ -3,18 +3,33 @@ import {
   useAssetTypes,
   useCameras,
   usePathTemplates,
-  useProject,
   useShootDays,
+  useStorageRoots,
   useWorkflows,
 } from "@/api/queries";
-import type { AssetType, Camera, PathTemplate, ShootDay, Uuid, Workflow } from "@/api/types";
+import type {
+  AssetType,
+  Camera,
+  PathTemplate,
+  ShootDay,
+  StorageRoot,
+  Uuid,
+  Workflow,
+} from "@/api/types";
 
 // What the project offers the wizard: tags, paths, workflows, cameras and days.
 
+export interface PathOption {
+  key: string;
+  label: string;
+  /** The storage root it is on. */
+  location: string;
+}
+
 export interface Setup {
   types: AssetType[];
-  /** Paths an offload can use: `copy` paths inside the project folder. */
-  paths: PathTemplate[];
+  /** Paths of type `copy`, named with their location when there are several. */
+  paths: PathOption[];
   /** Workflows that copy. */
   workflows: Workflow[];
   cameras: Camera[];
@@ -27,18 +42,23 @@ export interface Setup {
 export const dayName = (d: ShootDay) =>
   [`Day ${d.day_number}`, d.label, d.date].filter(Boolean).join(" · ");
 
+function pathOptions(templates: PathTemplate[], roots: StorageRoot[]): PathOption[] {
+  const several = new Set(templates.map((p) => p.storage_root_key)).size > 1;
+  return templates.map(({ key, label, storage_root_key: location }) => {
+    const name = roots.find((r) => r.key === location)?.label ?? location;
+    return { key, label: several ? `${label} (${name})` : label, location };
+  });
+}
+
 export function useSetup(projectId: string): Setup {
-  const project = useProject(projectId).data;
   const types = useAssetTypes().data;
   const templates = usePathTemplates(projectId, "copy").data;
+  const roots = useStorageRoots().data;
   const workflows = useWorkflows(projectId).data;
   const cameras = useCameras(projectId).data;
   const days = useShootDays(projectId).data;
   return useMemo(() => {
-    const paths = (templates ?? []).filter(
-      (p) =>
-        p.storage_root_key === project?.storage_root_key && p.folder.startsWith("{project_path}"),
-    );
+    const paths = pathOptions(templates ?? [], roots ?? []);
     const copying = (workflows ?? []).filter((w) => w.kind === "ingest" || w.kind === "full");
     return {
       types: types ?? [],
@@ -47,8 +67,8 @@ export function useSetup(projectId: string): Setup {
       cameras: cameras ?? [],
       days: days ?? [],
       typeLabel: (key) => types?.find((t) => t.key === key)?.label ?? key,
-      pathLabel: (key) => templates?.find((p) => p.key === key)?.label ?? key,
+      pathLabel: (key) => paths.find((p) => p.key === key)?.label ?? key,
       workflowLabel: (uuid) => copying.find((w) => w.uuid === uuid)?.label ?? uuid,
     };
-  }, [project, types, templates, workflows, cameras, days]);
+  }, [types, templates, roots, workflows, cameras, days]);
 }

@@ -39,6 +39,7 @@ const NAS = "/Volumes/WAH-RAID/Projects/WAH-2026-014";
 
 const destination = (label: string, root: string, state: OffloadDestination["state"] = null) => ({
   label,
+  path_template: null,
   destination_path: root.slice(root.lastIndexOf("/") + 1),
   absolute_destination_path: root,
   attempt: 1,
@@ -59,6 +60,7 @@ export function copyJob(over: Partial<CopyJob> = {}): CopyJob {
     planned_file_count: 8,
     planned_bytes: 800,
     copyd_job_id: null,
+    to_locations: true,
     started_at: null,
     completed_at: null,
     destinations: [destination("NAS", NAS)],

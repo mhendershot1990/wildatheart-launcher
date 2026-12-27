@@ -23,6 +23,7 @@ import {
   manifestFiles,
   pathTemplates,
   previewFor,
+  storageRoots,
   workflows,
 } from "./fixtures/preview";
 import {
@@ -80,6 +81,7 @@ const ROUTES: Array<[RegExp, (m: RegExpMatchArray, req: ApiRequest) => unknown]>
   [/^\/projects\/[^/]+\/workflows$/, () => workflows],
   [/^\/workflows$/, () => workflows],
   [/^\/asset-types$/, () => assetTypes],
+  [/^\/storage-roots$/, () => storageRoots],
   [/^\/render-presets$/, () => presets],
   [/^\/resolve-jobs$/, () => page(resolveJobs)],
   [/^\/resolve-jobs\/queue$/, () => resolveJobs.filter((j) => j.status !== "completed")],

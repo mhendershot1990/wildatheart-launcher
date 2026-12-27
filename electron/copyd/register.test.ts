@@ -90,7 +90,7 @@ describe("editFor", () => {
       shoot_day_uuid: "d-1",
       camera_uuid: "c-1",
       exclude: ["B"],
-      tags: { A: { path_template: "gfx" } },
+      tags: { A: { path_templates: ["gfx"] } },
     });
     expect(editFor(reg, OFFLOAD)).toEqual({
       jobs: reg.jobs,

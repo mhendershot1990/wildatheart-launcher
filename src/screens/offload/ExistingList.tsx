@@ -14,7 +14,7 @@ const stateOf = (e: ExistingTarget) =>
   e.on.some((o) => o.state === "different") ? "Different" : "Identical";
 
 const FILTERS = {
-  text: (e: ExistingTarget) => [e.path, e.target, basename(e.path)],
+  text: (e: ExistingTarget) => [e.path, ...e.on.map((o) => o.target), basename(e.path)],
   facets: [
     { key: "state", allLabel: "Identical and different", value: stateOf },
     {
@@ -30,11 +30,11 @@ function Row({ entry }: { entry: ExistingTarget }) {
   return (
     <tr>
       <Td className="font-mono break-all">{entry.path}</Td>
-      <Td className="font-mono break-all text-muted">{entry.target}</Td>
       <Td className="text-muted">
         {entry.on.map((o) => (
           <div key={o.label} className={o.state === "different" ? "text-warn" : undefined}>
-            {o.label}: {o.state} · {formatBytes(o.size)}
+            {o.label}: <span className="font-mono break-all">{o.target}</span> · {o.state} ·{" "}
+            {formatBytes(o.size)}
           </div>
         ))}
       </Td>
@@ -53,7 +53,6 @@ export function ExistingList({ existing }: { existing: ExistingTarget[] }) {
           <thead>
             <tr>
               <Th>File on the card</Th>
-              <Th>At the destination</Th>
               <Th>Already there</Th>
             </tr>
           </thead>

@@ -31,14 +31,14 @@ export function effectiveTag(tags: Tags, path: string): FileTag {
 }
 
 export const handPlaced = (tags: Tags, rows: readonly CopyRow[]) =>
-  rows.length > 0 || Object.values(tags).some((tag) => tag.path_template);
+  rows.length > 0 || Object.values(tags).some((tag) => tag.path_templates?.length);
 
 const isRowFor = (row: CopyRow, assetType: string) =>
   row.match.asset_type === assetType && Object.values(row.match).filter(Boolean).length === 1;
 
-/** Where a type's files go: a path, or left where they are. */
+/** Where a type's files go: one or more paths, or left where they are. */
 export interface Place {
-  path_template?: string;
+  path_templates?: string[];
   in_place?: boolean;
   keep?: KeepFolders;
 }

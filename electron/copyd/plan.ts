@@ -4,19 +4,19 @@ import { unwrap, type ServerClient } from "./serverClient";
 import type { PlanLineOut, PlanPageOut } from "./types";
 
 // GET /copy-jobs/{uuid}/plan?page=N → the NDJSON plan file wah-copyd's `startJob` reads
-// (PlanStore: {"path", "action", "target"}). `target` is the file's full path under the
-// destination root, with or without the source's folders.
+// (PlanStore: {"path", "action", "targets"}). `targets` is the file's full path under each
+// destination root it goes to, with or without the source's folders.
 
 export interface PlanFileLine {
   path: string;
   action: PlanLineOut["action"];
-  target?: string;
+  targets?: Record<string, string>;
   assetType?: string;
 }
 
 export function toPlanFileLine(line: PlanLineOut): PlanFileLine {
   const out: PlanFileLine = { path: line.path, action: line.action };
-  if (line.target) out.target = line.target;
+  if (line.action === "copy") out.targets = line.targets;
   if (line.asset_type) out.assetType = line.asset_type;
   return out;
 }

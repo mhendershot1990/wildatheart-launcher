@@ -1,46 +1,44 @@
 import type { PlanFolder } from "@/api/types";
 import { Table, Td, Th } from "@/components/ui/Table";
-import { KEEP_OPTIONS, keyOptions, Pick } from "./Pick";
+import { PathsPick } from "./PathsPick";
+import { KEEP_OPTIONS, Pick } from "./Pick";
 import { placeOf, setPlace, type Place } from "./tagging";
 import type { Wizard } from "./useWizard";
 
-// Where each kind of file goes: one path per tag, for the whole offload. A path set on the
-// files themselves wins.
+// Where each kind of file goes, per tag, for the whole offload. Paths set on the files
+// themselves win.
 
 const IN_PLACE = " in_place"; // no path has a space in its key
 
 export function PlacePick({ w, assetType }: { w: Wizard; assetType: string }) {
   const { form, set, setup } = w;
   const row = placeOf(form.copyRows, assetType);
+  const picked = row?.path_templates ?? [];
   const change = (place: Place | null) =>
     set({ copyRows: setPlace(form.copyRows, assetType, place) });
-  const pick = (value: string) => {
-    if (value === "") return change(null);
-    if (value === IN_PLACE) return change({ in_place: true });
-    change({ path_template: value, keep: row?.keep ?? "all" });
+  const pick = (value: string[]) => {
+    if (value.length === 0) return change(null);
+    if (value.includes(IN_PLACE)) return change({ in_place: true });
+    change({ path_templates: value, keep: row?.keep ?? "all" });
   };
   const label = setup.typeLabel(assetType);
   return (
     <div className="grid min-w-80 grid-cols-2 gap-2">
-      <Pick
+      <PathsPick
         label={`Path for ${label}`}
         empty="No path picked here"
-        value={row?.in_place ? IN_PLACE : row?.path_template}
-        options={[
-          ...keyOptions(setup.paths),
-          { value: IN_PLACE, label: "Leave in place (don't copy)" },
-        ]}
+        value={row?.in_place ? [IN_PLACE] : picked}
+        paths={setup.paths}
+        extra={[{ value: IN_PLACE, label: "Leave in place (don't copy)" }]}
         onChange={pick}
       />
-      {row?.path_template && (
+      {picked.length > 0 && (
         <Pick
           label={`Folders to keep for ${label}`}
           empty="Keep all folders"
-          value={row.keep === "together" ? row.keep : ""}
+          value={row?.keep === "together" ? row.keep : ""}
           options={KEEP_OPTIONS.slice(1)}
-          onChange={(v) =>
-            change({ path_template: row.path_template!, keep: v === "together" ? v : "all" })
-          }
+          onChange={(v) => change({ path_templates: picked, keep: v === "together" ? v : "all" })}
         />
       )}
     </div>
@@ -86,7 +84,7 @@ export function Places({ w }: { w: Wizard }) {
         </Table>
       </div>
       <p className="text-[11px] text-faint">
-        A path picked here also wins over a picked workflow's path.
+        Paths picked here also win over a picked workflow's paths.
       </p>
     </section>
   );

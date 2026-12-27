@@ -4,13 +4,18 @@ import type {
   Offload,
   PlanPreview,
   PlanPreviewRequest,
+  PreviewJob,
   Project,
   Uuid,
   VerifyMode,
   Workflow,
 } from "@/api/types";
 import type { MountedVolume } from "../../../shared/bridge";
-import type { CopyJobRequest, OffloadRegistration } from "../../../shared/copyd";
+import type {
+  CopyJobRequest,
+  OffloadDestinationRequest,
+  OffloadRegistration,
+} from "../../../shared/copyd";
 import type { DestinationChoice } from "./destinations";
 import { handPlaced, type Tags } from "./tagging";
 
@@ -29,6 +34,8 @@ export interface OffloadSource {
 export interface JobSettings {
   /** Keys of the chosen destinations. */
   destinations: string[];
+  /** A path of its own for a shuttle drive, by destination key. */
+  drivePaths: Record<string, string>;
   verify: VerifyMode;
   checksums: ExtraChecksum[];
 }
@@ -95,9 +102,19 @@ export const initialForm = (source: OffloadSource): WizardForm => ({
 /** server: at most this many `exclude` entries, and this many tags. */
 export const MAX_PATHS = 10_000;
 
+/** The copy jobs as far as the plan needs them: only the user sets paths for drives. */
+export const previewJobs = (form: WizardForm): PreviewJob[] =>
+  [...form.workflows, HAND].map((key) => {
+    const { destinations = [], drivePaths = {} } = form.jobs[key] ?? {};
+    return {
+      workflow: key === HAND ? null : key,
+      drive_paths: [...new Set(destinations.flatMap((d) => drivePaths[d] || []))],
+    };
+  });
+
 /** The values that decide the plan: what the preview and the registration both send. */
 export function planValues(form: WizardForm, exclude: string[], source: OffloadSource) {
-  const choices = { tags: form.tags, copy_rows: form.copyRows, workflows: form.workflows };
+  const choices = { tags: form.tags, copy_rows: form.copyRows, jobs: previewJobs(form) };
   if (source.offload) {
     return { ...choices, exclude: [...new Set([...source.offload.exclude, ...exclude])] };
   }
@@ -133,22 +150,32 @@ export function settingsFor(
   return (
     form.jobs[key] ?? {
       destinations: choices.filter((c) => labels.includes(c.label)).map((c) => c.key),
+      drivePaths: {},
       verify: workflow?.verify_mode ?? "verified_with_source",
       checksums: workflow?.extra_checksums ?? [],
     }
   );
 }
 
+const destinationRequest = (
+  c: DestinationChoice,
+  drivePaths: JobSettings["drivePaths"],
+): OffloadDestinationRequest =>
+  c.volumePath === undefined
+    ? { kind: "locations" }
+    : {
+        kind: "shuttle",
+        label: c.label,
+        volume_path: c.volumePath,
+        ...(drivePaths[c.key] && { path_template: drivePaths[c.key] }),
+      };
+
 function jobRequest(key: string, s: JobSettings, choices: DestinationChoice[]): CopyJobRequest {
   return {
     workflow: key === HAND ? null : key,
     destinations: choices
       .filter((c) => s.destinations.includes(c.key))
-      .map((c) =>
-        c.kind === "nas"
-          ? { label: c.label, kind: "nas" }
-          : { label: c.label, kind: "shuttle", volume_path: c.volumePath },
-      ),
+      .map((c) => destinationRequest(c, s.drivePaths)),
     verify_mode: s.verify,
     extra_checksums: s.checksums,
   };

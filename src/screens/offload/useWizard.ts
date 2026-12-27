@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import { useOffloads, useProject, useRolls, useVolumes, useWorkstationMounts } from "@/api/queries";
-import type { Project } from "@/api/types";
 import type { ManifestFile } from "../../../shared/copyd";
 import { destinationChoices } from "./destinations";
 import { ancestors, excludePaths, planItems } from "./planItems";
@@ -21,18 +20,16 @@ import { isBig, previewProblem, usePlanPreview, useWaitingPaths } from "./usePla
 // The offload wizard's state: the form, the scan and its file list, the server's plan preview
 // for the current values, and what keeps each step from continuing.
 
-function useChoices(project: Project | undefined, source: OffloadSource, folders: string[]) {
+function useChoices(source: OffloadSource, folders: string[]) {
   const mounts = useWorkstationMounts();
   const volumes = useVolumes().data ?? [];
-  if (!project) return { choices: [], nasHint: null };
-  const list = mounts.data ?? [];
-  const choices = destinationChoices({ project, source, mounts: list, volumes, folders });
-  const nasHint = choices.some((c) => c.kind === "nas")
-    ? null
-    : mounts.isError
-      ? "NAS unavailable: set this workstation's ID in Settings → Server."
-      : `NAS unavailable: no mount for storage root "${project.storage_root_key}" on this workstation (server admin → Workstations).`;
-  return { choices, nasHint };
+  const locationsHint = mounts.isError
+    ? "Locations unavailable: set this workstation's ID in Settings → Server."
+    : null;
+  return {
+    choices: destinationChoices({ source, mounts: mounts.data, volumes, folders }),
+    locationsHint,
+  };
 }
 
 function useRollState(projectId: string, roll: string) {
@@ -96,7 +93,7 @@ export function useWizard(projectId: string, source: OffloadSource, step: StepId
   const set = (f: Partial<WizardForm>) => setForm((prev) => ({ ...prev, ...f }));
   const plan = usePlan(projectId, source, form, step !== "source" && step !== "copy");
   const { flow, items, big, registersNext, problem } = plan;
-  const { choices, nasHint } = useChoices(project, source, form.folders);
+  const { choices, locationsHint } = useChoices(source, form.folders);
   const roll = useRollState(projectId, form.roll);
   const jobs = jobKeys(form, plan.preview.data).map((key) => ({
     key,
@@ -130,7 +127,7 @@ export function useWizard(projectId: string, source: OffloadSource, step: StepId
     set,
     items,
     choices,
-    nasHint,
+    locationsHint,
     existing: roll.existing,
     registration,
     /** Files must be registered before they can be previewed. */

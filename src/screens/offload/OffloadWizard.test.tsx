@@ -59,9 +59,9 @@ describe("offload wizard: by hand", () => {
     await goOn();
     expect(screen.getByRole("region", { name: "Placed by hand" })).toBeTruthy();
     expect(button("Continue").disabled).toBe(true);
-    fireEvent.click(await screen.findByRole("checkbox", { name: /^NAS/ }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: /^Locations/ }));
     await goOn();
-    expect(await screen.findByText("Footage/A/A003")).toBeTruthy();
+    expect(await screen.findByText("NAS/Footage/A/A003")).toBeTruthy();
     expect(screen.getByRole("note").textContent).toMatch(/2 files stay only on the source/);
     await goOn("Start copy");
     expect(await screen.findByText(/0 \/ 10 files/)).toBeTruthy();
@@ -69,11 +69,11 @@ describe("offload wizard: by hand", () => {
       roll_name: "A003",
       camera_uuid: "c-a",
       reoffload: false,
-      copy_rows: [{ match: { asset_type: "ocf" }, path_template: "originals", keep: "all" }],
+      copy_rows: [{ match: { asset_type: "ocf" }, path_templates: ["originals"], keep: "all" }],
       jobs: [
         {
           workflow: null,
-          destinations: [{ label: "NAS", kind: "nas" }],
+          destinations: [{ kind: "locations" }],
           verify_mode: "verified_with_source",
           extra_checksums: [],
         },
@@ -93,15 +93,15 @@ describe("offload wizard: by hand", () => {
     await choose("Tag", "document");
     await choose("Tag path", "documents");
     click("Tag selection");
-    expect(await screen.findByText("Documents · → Documents")).toBeTruthy();
+    expect(await screen.findByText("Documents · → Documents (NAS)")).toBeTruthy();
     click("Open Docs");
     fireEvent.click(screen.getByRole("checkbox", { name: "Select scan.pdf" }));
     click("Skip");
     await vi.waitFor(() =>
       expect(previews(bridge).at(-1)?.body).toMatchObject({
-        tags: { Docs: { asset_type: "document", path_template: "documents" } },
+        tags: { Docs: { asset_type: "document", path_templates: ["documents"] } },
         exclude: ["Docs/scan.pdf"],
-        workflows: [],
+        jobs: [{ workflow: null, drive_paths: [] }],
       }),
     );
     expect(screen.getByText("Skipped")).toBeTruthy();
@@ -121,7 +121,9 @@ describe("offload wizard: workflows", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Backup drive" }));
     await goOn();
     const block = within(await screen.findByRole("region", { name: "Camera card" }));
-    expect(block.getByRole<HTMLInputElement>("checkbox", { name: /^NAS/ }).checked).toBe(true);
+    expect(block.getByRole<HTMLInputElement>("checkbox", { name: /^Locations/ }).checked).toBe(
+      true,
+    );
     expect(screen.queryByRole("region", { name: "Placed by hand" })).toBeNull();
     await goOn();
     await goOn("Start copy");
@@ -129,11 +131,63 @@ describe("offload wizard: workflows", () => {
     expect(registered(bridge).jobs).toEqual([
       {
         workflow: "wf-card",
-        destinations: [{ label: "NAS", kind: "nas" }],
+        destinations: [{ kind: "locations" }],
         verify_mode: "verified",
         extra_checksums: ["md5"],
       },
     ]);
+  });
+});
+
+describe("offload wizard: several places", () => {
+  it("stops at a location that isn't mounted, and gives a drive its own path", async () => {
+    const bridge = open();
+    await scan();
+    await choose("Camera", "c-a");
+    await choose("Path for Original camera files", "originals");
+    const second = await screen.findByRole("combobox", { name: /camera files \(2\)/ });
+    // One path per location: the NAS is taken.
+    expect(within(second).queryByRole("option", { name: "Documents (NAS)" })).toBeNull();
+    fireEvent.change(second, { target: { value: "stock" } });
+    await goOn();
+    fireEvent.click(await screen.findByRole("checkbox", { name: /^Locations/ }));
+    expect(await screen.findByText(/no mount for Cloud/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: /^Locations/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /^SHUTTLE_07/ }));
+    await choose("Path on SHUTTLE_07", "documents");
+    await vi.waitFor(() =>
+      expect(previews(bridge).at(-1)?.body).toMatchObject({
+        copy_rows: [{ path_templates: ["originals", "stock"] }],
+        jobs: [{ workflow: null, drive_paths: ["documents"] }],
+      }),
+    );
+    await goOn();
+    await goOn("Start copy");
+    await vi.waitFor(() => expect(bridge.copyd.register).toHaveBeenCalled());
+    expect(registered(bridge).jobs[0].destinations).toEqual([
+      {
+        kind: "shuttle",
+        label: "SHUTTLE_07",
+        volume_path: "/Volumes/SHUTTLE_07",
+        path_template: "documents",
+      },
+    ]);
+  });
+
+  it("lets both workflows take the same files", async () => {
+    const bridge = open();
+    await scan();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Camera card" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Backup drive" }));
+    fireEvent.change(await screen.findByRole("combobox", { name: "Workflow for these files" }), {
+      target: { value: "all" },
+    });
+    await vi.waitFor(() => {
+      const { tags } = previews(bridge).at(-1)?.body as { tags: Record<string, object> };
+      const taken = Object.values(tags);
+      expect(taken).toHaveLength(8);
+      expect(taken[0]).toEqual({ workflows: ["wf-card", "wf-backup"] });
+    });
   });
 });
 
@@ -200,7 +254,7 @@ describe("offload wizard: registering", () => {
     await scan();
     expect(await screen.findByText(/too many files to check right away/)).toBeTruthy();
     await goOn();
-    fireEvent.click(await screen.findByRole("checkbox", { name: /^NAS/ }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: /^Locations/ }));
     expect(previews(bridge)).toHaveLength(0);
     click("Register files");
     // Now the plan is known, the camera files can still be placed here.

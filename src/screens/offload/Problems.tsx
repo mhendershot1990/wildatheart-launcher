@@ -12,6 +12,7 @@ import type { Wizard } from "./useWizard";
 // What still keeps the plan from being copied, each with its fix next to it.
 
 const SHOWN = 4;
+const ALL = "all";
 
 function Paths({ paths }: { paths: string[] }) {
   if (paths.length === 0) return null;
@@ -114,15 +115,18 @@ export function Problems({ w }: { w: Wizard }) {
       {preview.clashes.map((c) => (
         <Problem
           key={c.paths[0]}
-          text="Several workflows want these files. Pick the one that takes them."
+          text="Several workflows want these files. Pick the one that takes them, or all of them if they give the same tag and copy to different places."
           paths={c.paths}
         >
           <Pick
             label="Workflow for these files"
             empty="Choose…"
             value=""
-            options={c.workflows.map((u) => ({ value: u, label: setup.workflowLabel(u) }))}
-            onChange={(workflow) => workflow && tag(c.paths, { workflow })}
+            options={[
+              ...c.workflows.map((u) => ({ value: u, label: setup.workflowLabel(u) })),
+              { value: ALL, label: c.workflows.length === 2 ? "Both" : "All of them" },
+            ]}
+            onChange={(v) => v && tag(c.paths, { workflows: v === ALL ? c.workflows : [v] })}
           />
         </Problem>
       ))}

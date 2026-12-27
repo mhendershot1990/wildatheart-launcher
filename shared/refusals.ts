@@ -23,7 +23,8 @@ const MESSAGES: Record<string, (d: Details) => string> = {
     `Some files have no tag yet (${list(strings(d.paths))}). Tag them or skip them.`,
   path_needed: (d) =>
     `Pick a path for: ${list(each(d.unplaced, "asset_type"), 10)}. Or leave them in place, or skip them.`,
-  workflow_clash: () => "Several workflows want the same files. Pick one for them in Review.",
+  workflow_clash: () =>
+    "Several workflows want the same files. Pick one for them in Review, or both if they copy to different places.",
   empty_copy_job: (d) =>
     `Nothing to copy for: ${list(strings(d.copy_jobs), 10)}. Remove that workflow, or change the tags.`,
   plan_target_conflict: (d) =>
@@ -31,7 +32,9 @@ const MESSAGES: Record<string, (d: Details) => string> = {
   unknown_tag_path: (d) => gone("tagged", d),
   unknown_excluded_path: (d) => gone("skipped", d),
   path_not_offloadable: (d) =>
-    `This path can't be used for an offload yet${d.path_template ? ` (${String(d.path_template)})` : ""}: it isn't inside the project folder. Pick another one.`,
+    `This path can't be used for an offload${d.path_template ? ` (${String(d.path_template)})` : ""}: it isn't a copy path. Pick another one.`,
+  same_location_twice: (d) =>
+    `These paths are on the same location: ${list(strings(d.path_templates))}. One copy job writes a file to a location once. Pick one, or use a second workflow.`,
   nothing_waiting: () => "Every file of this offload already has its copy job.",
   offload_already_committed: () =>
     "This offload was already registered. Close the wizard and find it under Offloads.",
