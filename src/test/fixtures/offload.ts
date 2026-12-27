@@ -61,6 +61,8 @@ export function copyJob(over: Partial<CopyJob> = {}): CopyJob {
     planned_bytes: 800,
     copyd_job_id: null,
     to_locations: true,
+    resolve_part: null,
+    resolve_error: null,
     started_at: null,
     completed_at: null,
     destinations: [destination("NAS", NAS)],
@@ -116,7 +118,15 @@ export const offloads: Offload[] = [
     roll_uuid: "r-a002",
     roll_name: "A002",
     status: "completed",
-    jobs: [copyJob({ uuid: "cj-2", status: "completed", planned_file_count: 10 })],
+    jobs: [
+      copyJob({
+        uuid: "cj-2",
+        status: "completed",
+        planned_file_count: 10,
+        resolve_part: "not_sent",
+        resolve_error: "Some clips have no shoot day; set it first.",
+      }),
+    ],
   }),
   offload({
     uuid: "o-4",

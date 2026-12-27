@@ -41,6 +41,7 @@ describe("Transcode jobs", () => {
     // Producers may cancel any job that hasn't finished.
     expect(screen.getAllByRole("button", { name: "Cancel" })).toHaveLength(3);
     expect(screen.getByText("By hand")).toBeTruthy();
+    expect(await screen.findByText("Card to proxies")).toBeTruthy();
     expect(screen.getByText(/Only admins can list workstations/)).toBeTruthy();
   });
 

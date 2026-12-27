@@ -43,6 +43,7 @@ import {
   resolveJobs,
   resolveProjects,
   resolveReady,
+  resolveWaiting,
   workstations,
 } from "./fixtures/resolve";
 
@@ -85,6 +86,7 @@ const ROUTES: Array<[RegExp, (m: RegExpMatchArray, req: ApiRequest) => unknown]>
   [/^\/render-presets$/, () => presets],
   [/^\/resolve-jobs$/, () => page(resolveJobs)],
   [/^\/resolve-jobs\/queue$/, () => resolveJobs.filter((j) => j.status !== "completed")],
+  [/^\/resolve-jobs\/waiting$/, () => resolveWaiting],
   [/^\/resolve-jobs\/([^/]+)$/, (m) => jobDetails[m[1]]],
   [/^\/admin\/workstations$/, () => workstations],
 ];
@@ -96,6 +98,7 @@ const POSTS: Array<[RegExp, (req: ApiRequest) => unknown]> = [
   [/^\/projects\/[^/]+\/copy-plan\/preview$/, (req) => previewFor(req.body as never)],
   [/^\/(offloads|copy-jobs)\/([^/]+)\/cancel$/, () => ({})],
   [/^\/resolve-jobs\/[^/]+\/move$/, () => ({})],
+  [/^\/copy-jobs\/[^/]+\/resolve$/, () => ({})],
   [/^\/projects\/([^/]+)\/cameras$/, (req) => ({ uuid: "c-new", ...(req.body as object) })],
   [/^\/projects\/([^/]+)\/shoot-days$/, (req) => ({ uuid: "sd-new", ...(req.body as object) })],
   [/^\/resolve-jobs$/, () => ({ jobs: [resolveJobs[1]] })],

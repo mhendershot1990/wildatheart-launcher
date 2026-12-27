@@ -67,12 +67,14 @@ describe("copy jobs", () => {
       drivePaths: {},
       verify: "verified",
       checksums: ["md5"],
+      resolve: null,
     });
     expect(settingsFor(form(), HAND, workflows, choices)).toEqual({
       destinations: [],
       drivePaths: {},
       verify: "verified_with_source",
       checksums: [],
+      resolve: null,
     });
   });
 });
@@ -88,9 +90,10 @@ describe("buildRegistration", () => {
       source,
       form: form({ roll: " A003 ", camera: "c-a", tags }),
       choices,
+      workflows,
       jobs: [
-        { key: "wf-card", settings: { ...card, verify: "none" } },
-        { key: HAND, settings: { ...settings, verify: "verified" } },
+        { key: "wf-card", settings: { ...card, verify: "none", resolve: null } },
+        { key: HAND, settings: { ...settings, verify: "verified", resolve: null } },
       ],
       reoffload: false,
       exclude: ["A003/clip1"],
@@ -111,6 +114,7 @@ describe("buildRegistration", () => {
           destinations: [{ kind: "locations" }],
           verify_mode: "none",
           extra_checksums: ["md5"],
+          resolve: null,
         },
         {
           workflow: null,
@@ -119,6 +123,7 @@ describe("buildRegistration", () => {
           ],
           verify_mode: "verified",
           extra_checksums: [],
+          resolve: null,
         },
       ],
     });

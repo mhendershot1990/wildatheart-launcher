@@ -8,6 +8,7 @@ import { formatBytes } from "@/lib/format";
 import { jobLocations, type DestinationChoice } from "./destinations";
 import { keyOptions, Pick } from "./Pick";
 import { HAND, type JobSettings } from "./registration";
+import { ResolveFields } from "./ResolveFields";
 import type { PathOption } from "./setup";
 import type { Wizard } from "./useWizard";
 
@@ -127,6 +128,7 @@ function JobBlock({ w, job }: { w: Wizard; job: Wizard["jobs"][number] }) {
   const { form, set, setup, choices } = w;
   const { key, settings } = job;
   const name = key === HAND ? "Placed by hand" : setup.workflowLabel(key);
+  const workflow = setup.workflows.find((f) => f.uuid === key);
   const locations = jobLocations(w.preview, key).join(", ");
   const change: Change = (next) => set({ jobs: { ...form.jobs, [key]: { ...settings, ...next } } });
   const addFolder = async () => {
@@ -165,6 +167,13 @@ function JobBlock({ w, job }: { w: Wizard; job: Wizard["jobs"][number] }) {
         </Button>
       </div>
       <Verification settings={settings} change={change} />
+      {workflow?.kind === "full" && (
+        <ResolveFields
+          workflow={workflow}
+          value={settings.resolve}
+          onChange={(resolve) => change({ resolve })}
+        />
+      )}
     </section>
   );
 }

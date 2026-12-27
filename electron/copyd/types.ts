@@ -145,12 +145,22 @@ export interface CopyRow {
   keep?: KeepFolders;
 }
 
+/** Where Resolve jobs run, in which Resolve project (null: the main one), with which audio. */
+export interface ResolveOptions {
+  target: { kind: "workstation" | "any_render_node" | "session" };
+  resolve_project: string | null;
+  audio_sources: "all" | "primary" | null;
+  primary_recorder: string | null;
+}
+
 /** One copy job: what a workflow takes, or (`workflow: null`) the files placed by hand. */
 export interface CopyJobRequest {
   workflow: string | null;
   destinations: OffloadDestinationRequest[];
   verify_mode?: VerifyMode;
   extra_checksums?: ExtraChecksum[];
+  /** A Full workflow: send its clips to Resolve once this copy is verified. */
+  resolve?: ResolveOptions | null;
 }
 
 /** POST /offloads/{uuid}/copy-jobs: jobs for files that still wait for one. */
@@ -218,6 +228,10 @@ export interface CopyJob {
   copyd_job_id: string | null;
   /** The locations join `destinations` at the commit. */
   to_locations: boolean;
+  /** null: nothing goes to Resolve. */
+  resolve_part: "waiting" | "sent" | "not_sent" | null;
+  /** Why the Resolve part wasn't sent. */
+  resolve_error: string | null;
   started_at: string | null;
   completed_at: string | null;
   destinations: OffloadDestinationOut[];

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useOffloads, useProject, useRolls, useVolumes, useWorkstationMounts } from "@/api/queries";
 import type { ManifestFile } from "../../../shared/copyd";
-import { destinationChoices } from "./destinations";
+import { destinationChoices, type DestinationChoice } from "./destinations";
 import { ancestors, excludePaths, planItems } from "./planItems";
 import {
   buildRegistration,
@@ -9,10 +9,13 @@ import {
   jobKeys,
   planValues,
   settingsFor,
+  type JobSettings,
   type OffloadSource,
   type WizardForm,
 } from "./registration";
-import { useSetup } from "./setup";
+import type { SendChoices } from "../transcode/jobForm";
+import { useTargets } from "../transcode/sendGate";
+import { useSetup, type Setup } from "./setup";
 import { blockFor, type StepId } from "./stepFlow";
 import { useOffloadFlow } from "./useOffloadFlow";
 import { isBig, previewProblem, usePlanPreview, useWaitingPaths } from "./usePlanPreview";
@@ -86,6 +89,20 @@ function usePlan(projectId: string, source: OffloadSource, form: WizardForm, sho
   return { flow, items, exclude, preview, big, registersNext: big && !staged, problem };
 }
 
+/** Each copy job with its settings; the first machine that can run Resolve is picked. */
+function useJobs(form: WizardForm, keys: string[], setup: Setup, choices: DestinationChoice[]) {
+  const target = useTargets().find((t) => t.disabled === null)?.kind;
+  return keys.map((key): { key: string; settings: JobSettings } => {
+    const settings = settingsFor(form, key, setup.workflows, choices);
+    const { resolve } = settings;
+    const filled: SendChoices | null = resolve && {
+      ...resolve,
+      target: resolve.target || (target ?? ""),
+    };
+    return { key, settings: { ...settings, resolve: filled } };
+  });
+}
+
 export function useWizard(projectId: string, source: OffloadSource, step: StepId) {
   const project = useProject(projectId).data;
   const setup = useSetup(projectId);
@@ -95,10 +112,7 @@ export function useWizard(projectId: string, source: OffloadSource, step: StepId
   const { flow, items, big, registersNext, problem } = plan;
   const { choices, locationsHint } = useChoices(source, form.folders);
   const roll = useRollState(projectId, form.roll);
-  const jobs = jobKeys(form, plan.preview.data).map((key) => ({
-    key,
-    settings: settingsFor(form, key, setup.workflows, choices),
-  }));
+  const jobs = useJobs(form, jobKeys(form, plan.preview.data), setup, choices);
   /** The POST /offloads body; `skipped` replaces the skipped rows (e.g. plus existing). */
   const registration = (skipped = form.skipped) =>
     project &&
@@ -107,6 +121,7 @@ export function useWizard(projectId: string, source: OffloadSource, step: StepId
       source,
       form,
       choices,
+      workflows: setup.workflows,
       jobs,
       reoffload: roll.reoffload,
       exclude: excludePaths(items, skipped),

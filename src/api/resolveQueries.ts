@@ -34,6 +34,14 @@ export const useResolveQueue = () =>
     refetchInterval: JOB_POLL_MS,
   });
 
+/** Full workflows that join the queue once their own copy is verified. */
+export const useResolveWaiting = () =>
+  useQuery({
+    queryKey: keys.resolveWaiting,
+    queryFn: api.resolve.waiting,
+    refetchInterval: JOB_POLL_MS,
+  });
+
 /** How many recent jobs the Proxies screen reads items from. */
 export const ITEM_JOBS = 20;
 

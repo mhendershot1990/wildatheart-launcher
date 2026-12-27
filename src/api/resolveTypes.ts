@@ -2,6 +2,7 @@
 // (server/src/wah_server/schemas/resolve_jobs.py, resolve_config.py, resolve_projects.py,
 // admin.py). dev-docs/10-resolve-jobs.md has the design.
 
+import type { ResolveOptions } from "../../shared/copyd";
 import type { Uuid } from "./types";
 
 export type ResolveJobStatus =
@@ -81,17 +82,23 @@ export interface ResolveJobDetail extends ResolveJob {
 }
 
 /** JobSend (POST /resolve-jobs). Clips and/or whole rolls; the server splits by shoot day. */
-export interface ResolveJobSend {
+export interface ResolveJobSend extends ResolveOptions {
   project: Uuid;
   workflow: Uuid | null;
   /** Picked by hand; the server adds opening the project and importing. */
   steps?: Array<{ type: StepType } & Record<string, unknown>>;
   clips: Uuid[];
   rolls: Uuid[];
-  target: { kind: JobTargetKind; workstation?: Uuid; user?: Uuid };
-  resolve_project?: string | null;
-  audio_sources?: AudioSources | null;
-  primary_recorder?: string | null;
+}
+
+/** WaitingOut (GET /resolve-jobs/waiting): a Full workflow waiting for its own copy. */
+export interface WaitingPart {
+  copy_job_uuid: Uuid;
+  offload_uuid: Uuid;
+  roll: string;
+  project_uuid: Uuid;
+  project_code: string;
+  workflow_label: string;
 }
 
 /** PresetOut (GET /render-presets). */

@@ -6,6 +6,7 @@ import type {
   ResolveJobDetail,
   ResolveJobSend,
   ResolveProject,
+  WaitingPart,
   Workstation,
 } from "./resolveTypes";
 import type {
@@ -109,6 +110,9 @@ export const offloads = {
   /** Server-only cancel, for an offload with no copy running on this workstation. */
   cancel: (uuid: string) => post<Offload>(`/offloads/${uuid}/cancel`),
   cancelJob: (copyJob: string) => post<CopyJob>(`/copy-jobs/${copyJob}/cancel`),
+  /** A Full workflow's Resolve part: send it again after a refusal, or drop it. */
+  resolvePart: (copyJob: string, send: boolean) =>
+    post<CopyJob>(`/copy-jobs/${copyJob}/resolve`, { send }),
 };
 
 export const issues = {
@@ -131,6 +135,8 @@ export const resolve = {
   cancel: (uuid: string) => post<ResolveJob>(`/resolve-jobs/${uuid}/cancel`),
   /** Unfinished jobs of every project, in the order they run. */
   queue: () => get<ResolveJob[]>("/resolve-jobs/queue"),
+  /** Full workflows whose copy isn't verified yet. */
+  waiting: () => get<WaitingPart[]>("/resolve-jobs/waiting"),
   /** Puts a queued job in front of another one; null: at the end. */
   move: (uuid: string, before: string | null) =>
     post<ResolveJob>(`/resolve-jobs/${uuid}/move`, { before }),

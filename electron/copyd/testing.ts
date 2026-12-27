@@ -31,6 +31,8 @@ export function copyJob(over: Partial<CopyJob> = {}): CopyJob {
     planned_bytes: 12,
     copyd_job_id: null,
     to_locations: true,
+    resolve_part: null,
+    resolve_error: null,
     started_at: null,
     completed_at: null,
     destinations: [destination("NAS", "/Volumes/NAS/WAH-7")],
