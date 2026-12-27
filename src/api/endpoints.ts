@@ -33,6 +33,7 @@ import type {
   SessionUser,
   ShootDay,
   ShootDayCreate,
+  StorageRoot,
   Workflow,
   WorkstationMount,
 } from "./types";
@@ -88,6 +89,7 @@ export const projects = {
 
 /** The studio's setup, made in the server's admin pages. */
 export const pipeline = {
+  storageRoots: () => get<StorageRoot[]>("/storage-roots"),
   assetTypes: () => get<AssetType[]>("/asset-types"),
   workflows: () => get<Workflow[]>("/workflows"),
 };

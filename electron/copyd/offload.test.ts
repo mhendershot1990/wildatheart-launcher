@@ -86,12 +86,16 @@ const skip = (path: string) => ({
   clip: null,
   action: "skip",
   asset_type: null,
-  target: null,
+  targets: {},
 });
+const GRAPHICS = {
+  "/Volumes/NAS/WAH-7": "GFX/a.png",
+  "/Volumes/SHUTTLE1/WAH-7-retry": "NAS/GFX/a.png",
+};
 const PLANS: Record<string, object[][]> = {
   "cj-1": [
     [
-      { ...skip("Old/a.png"), action: "copy", asset_type: "graphics", target: "GFX/a.png" },
+      { ...skip("Old/a.png"), action: "copy", asset_type: "graphics", targets: GRAPHICS },
       skip("b.wav"),
     ],
     [{ ...skip("big.mov"), action: "in_place", asset_type: "ocf" }],
@@ -99,7 +103,12 @@ const PLANS: Record<string, object[][]> = {
   "cj-2": [
     [
       skip("Old/a.png"),
-      { ...skip("b.wav"), action: "copy", asset_type: "audio", target: "Audio/b.wav" },
+      {
+        ...skip("b.wav"),
+        action: "copy",
+        asset_type: "audio",
+        targets: { "/Volumes/NAS/WAH-7": "Audio/b.wav" },
+      },
     ],
     [skip("big.mov")],
   ],
@@ -157,9 +166,9 @@ describe("starting an offload", () => {
       verifyMode: "paranoid",
       hashAlgos: ["xxh64"],
     });
-    // The full target: a file can lose its source folders.
+    // Its own path per destination.
     expect(hand.planLines).toEqual([
-      { path: "Old/a.png", action: "copy", target: "GFX/a.png", assetType: "graphics" },
+      { path: "Old/a.png", action: "copy", targets: GRAPHICS, assetType: "graphics" },
       { path: "b.wav", action: "skip" },
       { path: "big.mov", action: "in_place", assetType: "ocf" },
     ]);

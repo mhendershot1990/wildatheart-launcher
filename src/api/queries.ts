@@ -41,6 +41,9 @@ export const useWorkflows = (uuid: string) =>
 export const useStudioWorkflows = () =>
   useQuery({ queryKey: keys.studioWorkflows, queryFn: api.pipeline.workflows });
 
+export const useStorageRoots = () =>
+  useQuery({ queryKey: keys.storageRoots, queryFn: api.pipeline.storageRoots });
+
 export const useAssetTypes = () =>
   useQuery({ queryKey: keys.assetTypes, queryFn: api.pipeline.assetTypes });
 

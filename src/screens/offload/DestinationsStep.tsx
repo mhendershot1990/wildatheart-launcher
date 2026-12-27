@@ -1,11 +1,14 @@
+import { Fragment } from "react";
 import { FolderPlus } from "lucide-react";
 import { bridge } from "@/api/client";
 import type { ExtraChecksum, VerifyMode } from "@/api/types";
 import { Button } from "@/components/ui/Button";
 import { Field, Select } from "@/components/ui/Field";
 import { formatBytes } from "@/lib/format";
-import type { DestinationChoice } from "./destinations";
+import { jobLocations, type DestinationChoice } from "./destinations";
+import { keyOptions, Pick } from "./Pick";
 import { HAND, type JobSettings } from "./registration";
+import type { PathOption } from "./setup";
 import type { Wizard } from "./useWizard";
 
 // One block per copy job: where it goes and how it is checked.
@@ -31,7 +34,15 @@ const CHECKSUMS: Array<{ value: ExtraChecksum; label: string }> = [
 const toggled = <T,>(list: T[], value: T) =>
   list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
 
-function ChoiceRow(props: { choice: DestinationChoice; checked: boolean; onToggle: () => void }) {
+interface ChoiceProps {
+  choice: DestinationChoice;
+  /** Where on it the files go, or its path on this workstation. */
+  detail: string;
+  checked: boolean;
+  onToggle: () => void;
+}
+
+function ChoiceRow(props: ChoiceProps) {
   const { choice } = props;
   return (
     <label className="flex items-start gap-3 rounded-md border border-line px-3 py-2">
@@ -45,13 +56,33 @@ function ChoiceRow(props: { choice: DestinationChoice; checked: boolean; onToggl
         <div className="flex items-center gap-2 text-[13px] font-medium">
           {choice.label}
           <span className="text-[11px] font-normal text-faint">
-            {choice.kind === "nas" ? "NAS" : "Shuttle"}
+            {choice.kind === "locations" ? "Where the paths say" : "Shuttle"}
             {choice.freeBytes !== undefined && ` · ${formatBytes(choice.freeBytes)} free`}
           </span>
         </div>
-        <div className="truncate font-mono text-[11px] text-muted">{choice.root}/…</div>
+        <div className="truncate font-mono text-[11px] text-muted">{props.detail}</div>
       </div>
     </label>
+  );
+}
+
+function DrivePath(props: {
+  choice: DestinationChoice;
+  settings: JobSettings;
+  paths: PathOption[];
+  change: Change;
+}) {
+  const { choice, settings, paths, change } = props;
+  return (
+    <div className="ml-8 w-80">
+      <Pick
+        label={`Path on ${choice.label}`}
+        empty="A folder per location"
+        value={settings.drivePaths[choice.key]}
+        options={keyOptions(paths)}
+        onChange={(v) => change({ drivePaths: { ...settings.drivePaths, [choice.key]: v } })}
+      />
+    </div>
   );
 }
 
@@ -96,6 +127,7 @@ function JobBlock({ w, job }: { w: Wizard; job: Wizard["jobs"][number] }) {
   const { form, set, setup, choices } = w;
   const { key, settings } = job;
   const name = key === HAND ? "Placed by hand" : setup.workflowLabel(key);
+  const locations = jobLocations(w.preview, key).join(", ");
   const change: Change = (next) => set({ jobs: { ...form.jobs, [key]: { ...settings, ...next } } });
   const addFolder = async () => {
     const folder = await bridge().shell.chooseFolder();
@@ -110,12 +142,17 @@ function JobBlock({ w, job }: { w: Wizard; job: Wizard["jobs"][number] }) {
     <section aria-label={name} className="flex flex-col gap-2 rounded-lg border border-line p-3">
       <h3 className="text-[13px] font-semibold">{name}</h3>
       {choices.map((c) => (
-        <ChoiceRow
-          key={c.key}
-          choice={c}
-          checked={settings.destinations.includes(c.key)}
-          onToggle={() => change({ destinations: toggled(settings.destinations, c.key) })}
-        />
+        <Fragment key={c.key}>
+          <ChoiceRow
+            choice={c}
+            detail={c.volumePath ?? locations}
+            checked={settings.destinations.includes(c.key)}
+            onToggle={() => change({ destinations: toggled(settings.destinations, c.key) })}
+          />
+          {c.kind === "shuttle" && settings.destinations.includes(c.key) && (
+            <DrivePath choice={c} settings={settings} paths={setup.paths} change={change} />
+          )}
+        </Fragment>
       ))}
       <div>
         <Button
@@ -135,9 +172,9 @@ function JobBlock({ w, job }: { w: Wizard; job: Wizard["jobs"][number] }) {
 export function DestinationsStep({ w }: { w: Wizard }) {
   return (
     <div className="flex flex-col gap-3">
-      {w.nasHint && <p className="text-[11px] text-warn">{w.nasHint}</p>}
+      {w.locationsHint && <p className="text-[11px] text-warn">{w.locationsHint}</p>}
       {w.choices.length === 0 && (
-        <p className="text-xs text-muted">No NAS or shuttle drives are mounted.</p>
+        <p className="text-xs text-muted">No shuttle drives are mounted.</p>
       )}
       {w.jobs.length === 0 && (
         <p className="text-xs text-muted">Nothing is copied: the files are only skipped.</p>

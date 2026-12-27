@@ -62,8 +62,8 @@ function found(offloadUuid: string): TargetCheck {
     ...base,
     destinations: [nas],
     existing: [
-      { path: C1, target: `Graded/${C1}`, on: [{ label: "NAS", state: "different", size: 90 }] },
-      { path: C2, target: `Graded/${C2}`, on: [{ label: "NAS", state: "identical", size: 100 }] },
+      { path: C1, on: [{ label: "NAS", target: `Graded/${C1}`, state: "different", size: 90 }] },
+      { path: C2, on: [{ label: "NAS", target: `Graded/${C2}`, state: "identical", size: 100 }] },
     ],
   };
 }

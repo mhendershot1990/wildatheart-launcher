@@ -35,13 +35,13 @@ export async function scan() {
   click("Scan");
 }
 
-/** Camera files placed by hand, on the NAS, up to the review. */
+/** Camera files placed by hand, on the locations, up to the review. */
 export async function toReview() {
   await scan();
   await choose("Path for Original camera files", "originals");
   await choose("Camera", "c-a");
   await goOn();
-  fireEvent.click(await screen.findByRole("checkbox", { name: /^NAS/ }));
+  fireEvent.click(await screen.findByRole("checkbox", { name: /^Locations/ }));
   await goOn();
   await screen.findByText(/8 to copy/);
 }

@@ -1,4 +1,5 @@
 import type { PlanPreview, Workflow } from "@/api/types";
+import { LOCATIONS_KEY, unmountedFor } from "./destinations";
 import { HAND, MAX_PATHS, rollProblem, type JobSettings, type WizardForm } from "./registration";
 
 // The wizard's steps, and what keeps each one's Continue disabled. Pure, for tests.
@@ -61,14 +62,18 @@ function filesBlock(ctx: StepContext): string | null {
   return ctx.big && !ctx.checking ? null : "Checking the plan…";
 }
 
-function destinationsBlock({ jobs, workflows }: StepContext): string | null {
-  for (const { key, settings } of jobs) {
-    const count = settings.destinations.length;
-    if (count === 0) return `Choose at least one destination for ${jobLabel(key, workflows)}.`;
-    if (count > 8) return `At most 8 destinations for ${jobLabel(key, workflows)}.`;
-  }
-  return null;
+function jobBlock(ctx: StepContext, { key, settings }: StepContext["jobs"][number]) {
+  const job = jobLabel(key, ctx.workflows);
+  const { destinations } = settings;
+  if (destinations.length === 0) return `Choose at least one destination for ${job}.`;
+  if (destinations.length > 8) return `At most 8 destinations for ${job}.`;
+  const unmounted = destinations.includes(LOCATIONS_KEY) ? unmountedFor(ctx.preview, key) : [];
+  if (unmounted.length === 0) return null;
+  return `This workstation has no mount for ${unmounted.join(", ")} (server admin → Workstations). Set it, or pick other destinations or paths for ${job}.`;
 }
+
+const destinationsBlock = (ctx: StepContext) =>
+  ctx.jobs.map((job) => jobBlock(ctx, job)).find((block) => block !== null) ?? null;
 
 function reviewBlock(ctx: StepContext): string | null {
   const { preview } = ctx;

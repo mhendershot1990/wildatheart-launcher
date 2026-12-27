@@ -3,6 +3,7 @@ import type { FileTag } from "@/api/types";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Field";
 import { itemKeys, tagPaths } from "./fileTree";
+import { PathsPick } from "./PathsPick";
 import { KEEP_OPTIONS, keyOptions, Pick, uuidOptions } from "./Pick";
 import { dayName } from "./setup";
 import { applyTag, clearTags } from "./tagging";
@@ -20,8 +21,8 @@ interface TagPanelProps {
 const filled = (tag: FileTag): FileTag =>
   Object.fromEntries(
     Object.entries(tag)
-      .map(([key, value]) => [key, value?.trim()])
-      .filter(([, value]) => value),
+      .map(([key, value]) => [key, typeof value === "string" ? value.trim() : value])
+      .filter(([, value]) => value?.length),
   );
 
 function TagFields({ w, tag, set }: { w: Wizard; tag: FileTag; set: (t: FileTag) => void }) {
@@ -44,12 +45,12 @@ function TagFields({ w, tag, set }: { w: Wizard; tag: FileTag; set: (t: FileTag)
         options={keyOptions(setup.types)}
         onChange={(v) => set({ asset_type: v })}
       />
-      <Pick
+      <PathsPick
         label="Tag path"
         empty="Path…"
-        value={tag.path_template}
-        options={keyOptions(setup.paths)}
-        onChange={(v) => set({ path_template: v })}
+        value={tag.path_templates ?? []}
+        paths={setup.paths}
+        onChange={(v) => set({ path_templates: v })}
       />
       <Pick
         label="Tag folders to keep"

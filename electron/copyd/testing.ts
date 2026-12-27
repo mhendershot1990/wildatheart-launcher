@@ -9,6 +9,7 @@ import type { CommitOut, CopyJob, OffloadOut, OffloadRegistration } from "./type
 /** One of a copy job's tries at a destination. */
 export const destination = (label: string, root: string, attempt = 1) => ({
   label,
+  path_template: null,
   destination_path: "x",
   absolute_destination_path: root,
   attempt,
@@ -29,6 +30,7 @@ export function copyJob(over: Partial<CopyJob> = {}): CopyJob {
     planned_file_count: 2,
     planned_bytes: 12,
     copyd_job_id: null,
+    to_locations: true,
     started_at: null,
     completed_at: null,
     destinations: [destination("NAS", "/Volumes/NAS/WAH-7")],
@@ -73,7 +75,7 @@ export const registration = (over: Partial<OffloadRegistration> = {}): OffloadRe
   project: "p",
   roll_name: "A001",
   source_root: "/Volumes/A001",
-  jobs: [{ workflow: null, destinations: [{ label: "NAS", kind: "nas" }] }],
+  jobs: [{ workflow: null, destinations: [{ kind: "locations" }] }],
   tags: {},
   copy_rows: [],
   exclude: [],

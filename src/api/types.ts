@@ -243,7 +243,7 @@ export interface Workflow {
   label: string;
   filter: Record<string, unknown> | null;
   steps: Array<{ type: string } & Record<string, unknown>>;
-  /** Destination labels to select at the start, e.g. NAS. */
+  /** Destinations to select at the start: "Locations", or a drive's name. */
   destinations: string[];
   verify_mode: VerifyMode;
   extra_checksums: ExtraChecksum[];
@@ -251,11 +251,19 @@ export interface Workflow {
   version: number;
 }
 
+/** A copy job as far as the preview needs it. */
+export interface PreviewJob {
+  /** null: the files placed by hand. */
+  workflow: Uuid | null;
+  /** The paths picked for its shuttle drives. */
+  drive_paths: string[];
+}
+
 /** PlanPreviewRequest (POST /projects/{uuid}/copy-plan/preview): `offload` or `lines`. */
 export interface PlanPreviewRequest extends Omit<JobsAdded, "jobs"> {
   offload?: Uuid;
   lines?: Array<{ path: string; size: number; mtime?: string }>;
-  workflows: Uuid[];
+  jobs: PreviewJob[];
   roll_name?: string;
   camera_uuid?: Uuid | null;
   shoot_day_uuid?: Uuid | null;
@@ -280,7 +288,7 @@ export interface MissingVariable {
   options: VariableOption[] | null;
 }
 
-/** One target folder of the plan, per action, asset type and workflow. */
+/** One target folder of the plan. A file with several places counts in each. */
 export interface PlanFolder {
   /** wait: no copy job takes it yet. */
   action: "copy" | "skip" | "in_place" | "wait";
@@ -291,7 +299,11 @@ export interface PlanFolder {
   workflow: Uuid | null;
   /** What gave the asset type. */
   source: "tag" | "workflow" | "automatic" | null;
-  /** "": the project root itself; null: not copied, or a value it needs is missing. */
+  /** The location's label; null: not copied, or `on_drive`. */
+  location: string | null;
+  /** On the shuttle drives that have this path. */
+  on_drive: boolean;
+  /** From the top of the location or drive; null: not copied, or a value it needs is missing. */
   target_folder: string | null;
   file_count: number;
   bytes: number;
@@ -318,8 +330,10 @@ export interface PlanPreview {
   /** Tagged files without a path. */
   unplaced: Array<{ asset_type: string; paths: string[] }>;
   missing_variables: MissingVariable[];
-  /** Targets another file of the plan or project has too (max 20). */
+  /** `<location>/<path>` that another file has too (max 20). */
   conflicts: string[];
+  /** Locations this workstation doesn't mount: a job can't copy to them. */
+  unmounted: string[];
   /** A commit with exactly these jobs would succeed. */
   ready: boolean;
 }
@@ -336,6 +350,16 @@ export interface OffloadIssue {
   resolved_at: string | null;
   resolution: "retried" | "accepted" | "ignored" | "auto_cleared" | null;
   resolution_note: string | null;
+}
+
+/** StorageRootOut (GET /storage-roots): a location. */
+export interface StorageRoot {
+  uuid: Uuid;
+  key: string;
+  label: string;
+  description: string | null;
+  archived_at: string | null;
+  version: number;
 }
 
 /** MountOut (GET /workstation/mounts): where a storage root is mounted on this workstation. */

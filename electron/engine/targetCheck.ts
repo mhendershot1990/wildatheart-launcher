@@ -24,10 +24,8 @@ const CONCURRENCY = 32;
 export interface PlannedFile {
   /** Card-relative path. */
   path: string;
-  /** Path under the destination root. */
-  target: string;
-  /** The folder the plan puts it in (wah-copyd's targetBase; "" for the root). */
-  folder: string;
+  /** Destination root → the path under it. */
+  targets: Record<string, string>;
 }
 
 /** What the scan saw: size and mtime per card path. */
@@ -43,6 +41,17 @@ export interface CheckInput {
   offloadUuid: string;
   jobs: CheckJob[];
   source: SourceInfo;
+}
+
+/** `target` without the part it shares with the end of `path`: where wah-copyd writes `ascmhl/`. */
+function targetFolder(file: string, target: string): string {
+  const from = file.split("/");
+  const to = target.split("/");
+  while (from.length > 0 && to.length > 0 && from.at(-1) === to.at(-1)) {
+    from.pop();
+    to.pop();
+  }
+  return to.join("/");
 }
 
 const fold = (name: string) => name.normalize("NFC").toLowerCase();
@@ -148,18 +157,19 @@ async function checkPage(
   await inBatches(page, async (file) => {
     const on: ExistingOn[] = [];
     for (const { check, folders } of places) {
-      folders.add(file.folder);
+      const target = file.targets[check.root];
+      if (target === undefined) continue;
+      folders.add(targetFolder(file.path, target));
       check.checked += 1;
-      const found = await look(path.join(check.root, file.target), file);
+      const found = await look(path.join(check.root, target), file);
       if (found === null) continue;
       if (found.unreadable) check.unreadable += 1;
       if (found.state === "identical") check.identical += 1;
       else check.different += 1;
-      on.push({ label: check.label, state: found.state, size: found.size });
+      on.push({ label: check.label, target, state: found.state, size: found.size });
     }
     if (on.length === 0) return;
-    if (t.existing.length < MAX_LISTED)
-      t.existing.push({ path: file.path, target: file.target, on });
+    if (t.existing.length < MAX_LISTED) t.existing.push({ path: file.path, on });
     else t.truncated = true;
   });
 }

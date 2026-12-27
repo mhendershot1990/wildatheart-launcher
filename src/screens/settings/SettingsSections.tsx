@@ -74,7 +74,7 @@ export function PathSettings() {
   return (
     <Section
       title="Storage paths"
-      body="How this machine reaches the NAS. Shuttle drives mirror the project folder under <drive>/<project code>, using the same paths as the NAS."
+      body="How this machine reaches the NAS. A shuttle drive gets one folder per location, unless an offload picks a path for the drive."
     >
       <SettingInput
         name="nasMountPath"

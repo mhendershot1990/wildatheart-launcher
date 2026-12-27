@@ -1,20 +1,27 @@
-import type { Project, WorkstationMount } from "@/api/types";
+import type { PlanPreview, WorkstationMount } from "@/api/types";
 import type { MountedVolume } from "../../../shared/bridge";
-import { sourceFromFolder, type OffloadSource } from "./registration";
+import { HAND, sourceFromFolder, type OffloadSource } from "./registration";
 
-// What an offload can be copied to: the NAS, shuttle drives and folders picked by hand.
+// What an offload can be copied to: the locations of its paths, shuttle drives and folders
+// picked by hand.
 
-/** One place the card can be copied to. `key` is unique in the wizard; `label` goes to the server. */
+/** One place a copy job can go to. `key` is unique in the wizard; `label` goes to the server. */
 export interface DestinationChoice {
   key: string;
   label: string;
-  kind: "nas" | "shuttle";
+  kind: "locations" | "shuttle";
   /** Shuttles: the volume or folder on this workstation. */
   volumePath?: string;
-  /** Where the project folder will be (display only; the server returns the final paths). */
-  root: string;
   freeBytes?: number;
 }
+
+export const LOCATIONS_KEY = "locations";
+/** A workflow selects it at the start by its label. */
+const LOCATIONS: DestinationChoice = {
+  key: LOCATIONS_KEY,
+  label: "Locations",
+  kind: "locations",
+};
 
 function uniqueLabel(label: string, used: Set<string>): string {
   let candidate = label.slice(0, 100);
@@ -24,46 +31,38 @@ function uniqueLabel(label: string, used: Set<string>): string {
 }
 
 interface ChoiceInput {
-  project: Project;
   source: OffloadSource;
-  mounts: WorkstationMount[];
+  /** Undefined: this workstation isn't known to the server, so it can't copy to locations. */
+  mounts: WorkstationMount[] | undefined;
   volumes: MountedVolume[];
   folders: string[];
 }
 
-/** The NAS (when this workstation has the project's storage root mounted), shuttles, folders. */
+/** The locations, then shuttle drives, then folders. A mounted location is no shuttle. */
 export function destinationChoices(input: ChoiceInput): DestinationChoice[] {
-  const { project, source } = input;
-  const used = new Set<string>();
-  const choices: DestinationChoice[] = [];
-  const nas = input.mounts.find((m) => m.storage_root_key === project.storage_root_key);
-  if (nas) {
-    const root = `${nas.mount_path.replace(/\/+$/, "")}/${project.root_path}`;
-    choices.push({ key: "nas", label: uniqueLabel("NAS", used), kind: "nas", root });
-  }
-  const shuttles = input.volumes.filter(
-    (v) => v.kind === "shuttle" && v.mount_path !== source.path,
-  );
-  for (const v of shuttles) {
-    choices.push({
-      key: v.mount_path,
-      label: uniqueLabel(v.name, used),
-      kind: "shuttle",
-      volumePath: v.mount_path,
-      root: `${v.mount_path}/${project.code}`,
-      freeBytes: v.free_bytes,
-    });
-  }
-  for (const folder of input.folders) {
-    const { name, path } = sourceFromFolder(folder);
-    const label = uniqueLabel(name, used);
-    choices.push({
+  const taken = new Set([input.source.path, ...(input.mounts ?? []).map((m) => m.mount_path)]);
+  const drives = input.volumes
+    .filter((v) => v.kind === "shuttle" && !taken.has(v.mount_path))
+    .map((v) => ({ name: v.name, path: v.mount_path, freeBytes: v.free_bytes }));
+  const used = new Set([LOCATIONS.label]);
+  const shuttles = [...drives, ...input.folders.map(sourceFromFolder)].map(
+    ({ name, path, ...rest }): DestinationChoice => ({
       key: path,
-      label,
+      label: uniqueLabel(name, used),
       kind: "shuttle",
       volumePath: path,
-      root: `${path}/${project.code}`,
-    });
-  }
-  return choices;
+      ...rest,
+    }),
+  );
+  return input.mounts ? [LOCATIONS, ...shuttles] : shuttles;
 }
+
+/** The locations a job's files go to, by its paths. */
+export function jobLocations(preview: PlanPreview | undefined, job: string): string[] {
+  const folders = preview?.folders.filter((f) => (f.workflow ?? HAND) === job) ?? [];
+  return [...new Set(folders.flatMap((f) => f.location ?? []))].sort();
+}
+
+/** Those this workstation doesn't mount. */
+export const unmountedFor = (preview: PlanPreview | undefined, job: string) =>
+  jobLocations(preview, job).filter((label) => preview?.unmounted.includes(label));

@@ -77,13 +77,13 @@ describe("copying the rest of an offload", () => {
     await choose("Tag path", "documents");
     click("Tag selection");
     await goOn();
-    fireEvent.click(await screen.findByRole("checkbox", { name: /^NAS/ }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: /^Locations/ }));
     await goOn();
     await goOn("Start copy");
     await vi.waitFor(() => expect(bridge.copyd.addJobs).toHaveBeenCalled());
     const [uuid, body] = vi.mocked(bridge.copyd.addJobs).mock.calls[0];
     expect(uuid).toBe("o-5");
-    expect(body.tags).toEqual({ Docs: { asset_type: "document", path_template: "documents" } });
+    expect(body.tags).toEqual({ Docs: { asset_type: "document", path_templates: ["documents"] } });
     expect(body.jobs).toHaveLength(1);
     expect(bridge.copyd.register).not.toHaveBeenCalled();
   });

@@ -14,13 +14,12 @@ function check(): TargetCheck {
     ...noExisting("o"),
     destinations: [nas, shuttle],
     existing: [
-      { path: C1, target: C1, on: [{ label: "NAS", state: "different", size: 1 }] },
+      { path: C1, on: [{ label: "NAS", target: C1, state: "different", size: 1 }] },
       {
         path: "Docs/scan.pdf",
-        target: "x",
-        on: [{ label: "NAS", state: "identical", size: 96 }],
+        on: [{ label: "NAS", target: "x", state: "identical", size: 96 }],
       },
-      { path: "Docs/notes.pdf", target: "y", on: [{ label: "NAS", state: "identical", size: 4 }] },
+      { path: "Docs/notes.pdf", on: [{ label: "NAS", target: "y", state: "identical", size: 4 }] },
     ],
   };
 }

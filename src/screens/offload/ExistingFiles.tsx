@@ -62,8 +62,8 @@ function History({ check }: { check: TargetCheck }) {
       <ul className="mt-1">
         {lines.map((h) => (
           <li key={h.key}>
-            {h.label}: <span className="font-mono">{h.folder || "(project folder)"}/ascmhl</span> ·{" "}
-            {plural(h.generations, "generation")}
+            {h.label}: <span className="font-mono">{h.folder || "(top of the drive)"}/ascmhl</span>{" "}
+            · {plural(h.generations, "generation")}
           </li>
         ))}
       </ul>

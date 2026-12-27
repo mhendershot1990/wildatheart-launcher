@@ -10,12 +10,12 @@ const CLIP = "A003/A003_C001_1201XQ.RDC/A003_C001_1201XQ";
 describe("tags", () => {
   it("take every detail from the longest path that sets it", () => {
     const tags = {
-      Docs: { asset_type: "document", path_template: "documents" },
+      Docs: { asset_type: "document", path_templates: ["documents"] },
       "Docs/scan.pdf": { asset_type: "audio" },
     };
     expect(effectiveTag(tags, "Docs/scan.pdf")).toEqual({
       asset_type: "audio",
-      path_template: "documents",
+      path_templates: ["documents"],
     });
     expect(effectiveTag(tags, "Docs2/scan.pdf")).toEqual({});
   });
@@ -27,9 +27,9 @@ describe("tags", () => {
   });
 
   it("place a type by one row, leaving more specific rows alone", () => {
-    const special = { match: { asset_type: "ocf", card_format: "red" }, path_template: "red" };
-    const rows = setPlace([special], "ocf", { path_template: "originals", keep: "all" });
-    expect(placeOf(rows, "ocf")?.path_template).toBe("originals");
+    const special = { match: { asset_type: "ocf", card_format: "red" }, path_templates: ["red"] };
+    const rows = setPlace([special], "ocf", { path_templates: ["originals"], keep: "all" });
+    expect(placeOf(rows, "ocf")?.path_templates).toEqual(["originals"]);
     expect(setPlace(rows, "ocf", null)).toEqual([special]);
   });
 });

@@ -49,7 +49,7 @@ export const useWaitingPaths = (project: string, offload: Offload | undefined) =
   useQuery({
     queryKey: [...keys.planPreview, project, "waiting", offload?.uuid],
     queryFn: async () => {
-      const none = { tags: {}, copy_rows: [], exclude: [], workflows: [] };
+      const none = { tags: {}, copy_rows: [], exclude: [], jobs: [] };
       const plan = await api.projects.previewPlan(project, { offload: offload?.uuid, ...none });
       return new Set(plan.waiting.flatMap((w) => w.paths));
     },

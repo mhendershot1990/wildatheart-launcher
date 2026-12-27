@@ -11,6 +11,7 @@ export const keys = {
     ["projects", uuid, "path-templates", type] as const,
   workflows: (uuid: string) => ["projects", uuid, "workflows"] as const,
   studioWorkflows: ["workflows"] as const,
+  storageRoots: ["storage-roots"] as const,
   assetTypes: ["asset-types"] as const,
   rolls: (uuid: string) => ["projects", uuid, "rolls"] as const,
   clips: (uuid: string) => ["projects", uuid, "clips"] as const,

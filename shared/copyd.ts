@@ -70,12 +70,17 @@ export interface JobDetail {
   plan?: Record<string, unknown>;
 }
 
-export interface OffloadDestinationRequest {
-  label: string;
-  kind: "nas" | "shuttle";
-  /** Shuttles only: the mounted volume (or folder) on this workstation. */
-  volume_path?: string;
-}
+/** `locations`: each file goes to the locations of its paths. `shuttle`: a drive with every file. */
+export type OffloadDestinationRequest =
+  | { kind: "locations" }
+  | {
+      kind: "shuttle";
+      label: string;
+      /** The mounted volume (or folder) on this workstation. */
+      volume_path: string;
+      /** Its own path, from the top of the drive. Without one: a folder per location. */
+      path_template?: string;
+    };
 
 export type KeepFolders = "all" | "together";
 export type VerifyMode = "none" | "verified" | "verified_with_source";
@@ -85,21 +90,21 @@ export type ExtraChecksum = "xxh3_64" | "md5" | "sha1" | "sha256" | "c4";
 /** What a source file or folder is, and what its place in the project needs. */
 export interface FileTag {
   asset_type?: string;
-  /** A path template of type `copy`: where it goes. */
-  path_template?: string;
+  /** Path templates of type `copy`, each on another location: where it goes. */
+  path_templates?: string[];
   keep?: KeepFolders;
   shoot_day_uuid?: string;
   camera_uuid?: string;
   roll?: string;
   lang?: string;
-  /** Which of the picked workflows takes it, when several want it. */
-  workflow?: string;
+  /** Which of the picked workflows take it, when several want it. */
+  workflows?: string[];
 }
 
 /** Which files → where they go, or left in place. */
 export interface CopyRow {
   match: { asset_type?: string; path?: string; card_format?: string; role?: string };
-  path_template?: string | null;
+  path_templates?: string[];
   in_place?: boolean;
   keep?: KeepFolders;
 }
@@ -137,6 +142,8 @@ export interface OffloadRegistration extends JobsAdded {
 /** One try at one destination. */
 export interface RegisteredDestination {
   label: string;
+  /** A shuttle drive's own path, if picked. */
+  path_template: string | null;
   destination_path: string;
   absolute_destination_path: string;
   attempt: number;
@@ -173,6 +180,8 @@ export interface CopyJob {
   planned_file_count: number;
   planned_bytes: number;
   copyd_job_id: string | null;
+  /** The locations join `destinations` at the commit. */
+  to_locations: boolean;
   started_at: string | null;
   completed_at: string | null;
   destinations: RegisteredDestination[];
@@ -250,6 +259,8 @@ export interface StartOptions {
 /** One existing target on one destination: identical = same size and mtime (not hashed). */
 export interface ExistingOn {
   label: string;
+  /** Path under the destination root. */
+  target: string;
   state: "identical" | "different";
   size: number;
 }
@@ -258,8 +269,6 @@ export interface ExistingOn {
 export interface ExistingTarget {
   /** Card-relative path (what `exclude` takes). */
   path: string;
-  /** Path under the destination root. */
-  target: string;
   on: ExistingOn[];
 }
 

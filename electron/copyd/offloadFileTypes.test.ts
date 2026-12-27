@@ -18,8 +18,14 @@ afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 const COMMIT = commitOut();
 const LINES = [
-  { path: "a.R3D", clip: null, action: "copy", asset_type: "ocf", target: "Footage/a.R3D" },
-  { path: "b.mov", clip: null, action: "in_place", asset_type: "ocf", target: null },
+  {
+    path: "a.R3D",
+    clip: null,
+    action: "copy",
+    asset_type: "ocf",
+    targets: { "/Volumes/NAS/WAH-7": "Footage/a.R3D" },
+  },
+  { path: "b.mov", clip: null, action: "in_place", asset_type: "ocf", targets: {} },
 ];
 const FRAME = ["dpx", "exr", "jpg"];
 

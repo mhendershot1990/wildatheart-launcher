@@ -103,6 +103,9 @@ Types for the bridge: copy `ScanResult`, `JobDetail`, `OffloadRegistration`, `Co
 scan): `project, roll_name?, camera_uuid?, shoot_day_uuid?, source_root, volume_name?,
 volume_uuid?, reoffload?, jobs, tags, copy_rows, exclude`. Each of `jobs` has its own
 `destinations`, `verify_mode` and `extra_checksums`; `workflow: null` is the files placed by hand.
+A destination is `{kind: "locations"}` (each file goes to the locations of its paths) or a shuttle
+drive with an optional path of its own. The plan's `targets` give each file's path per destination
+root; this needs the wah-copyd release after 0.1.0.
 
 ## Packaging
 

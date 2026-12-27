@@ -7,6 +7,7 @@ import type {
   PlanFolder,
   PlanPreview,
   PlanPreviewRequest,
+  StorageRoot,
   Workflow,
 } from "@/api/types";
 import type { ManifestFile, PlanState } from "../../../shared/copyd";
@@ -47,6 +48,18 @@ export const assetTypes = [
   type("proxy", "Proxy"),
 ];
 
+const root = (key: string, label: string): StorageRoot => ({
+  uuid: `sr-${key}`,
+  key,
+  label,
+  description: null,
+  archived_at: null,
+  version: 1,
+});
+
+/** This workstation mounts only the NAS. */
+export const storageRoots = [root("nas", "NAS"), root("cloud", "Cloud")];
+
 const path = (key: string, label: string, folder: string, kind: PathTemplate["type"] = "copy") => ({
   uuid: `pt-${key}`,
   project_uuid: null,
@@ -64,6 +77,7 @@ const path = (key: string, label: string, folder: string, kind: PathTemplate["ty
 export const pathTemplates: PathTemplate[] = [
   path("originals", "Originals", "Footage/{camera}/{roll}"),
   path("documents", "Documents", "Docs"),
+  { ...path("stock", "Stock", "Stock"), storage_root_key: "cloud", folder: "Stock" },
   path("proxies", "Proxies", "Proxies/{roll}", "render"),
 ];
 
@@ -86,7 +100,7 @@ const workflow = (uuid: string, label: string, over: Partial<Workflow> = {}): Wo
 /** Both ingest workflows take the camera files. */
 export const workflows: Workflow[] = [
   workflow("wf-card", "Camera card", {
-    destinations: ["NAS"],
+    destinations: ["Locations"],
     verify_mode: "verified",
     extra_checksums: ["md5"],
   }),
@@ -107,8 +121,8 @@ interface Planned {
   file: ManifestFile;
   state: PlanState;
   tag: FileTag;
-  workflow: string | null;
-  template?: string;
+  workflows: Array<string | null>;
+  templates: string[];
   clash: boolean;
 }
 
@@ -117,18 +131,19 @@ function plan(file: ManifestFile, req: PlanPreviewRequest): Planned {
   if (!tag.asset_type && file.clip) tag.asset_type = "ocf";
   const excluded = req.exclude.some((e) => under(file.path, e));
   const row = placeOf(req.copy_rows, tag.asset_type ?? "");
-  const takers = tag.asset_type === "ocf" ? req.workflows : [];
-  const picked = tag.workflow ?? takers[0] ?? null;
-  const byHand = tag.path_template ?? row?.path_template ?? undefined;
-  const template = byHand ?? (picked ? "originals" : undefined);
-  const placed = tag.asset_type && template ? "planned" : "waiting";
+  const all = req.jobs.flatMap((job) => job.workflow ?? []);
+  const takers = tag.asset_type === "ocf" ? all : [];
+  const picked = tag.workflows ?? takers.slice(0, 1);
+  const byHand = tag.path_templates ?? row?.path_templates ?? [];
+  const templates = byHand.length === 0 && picked.length > 0 ? ["originals"] : byHand;
+  const placed = tag.asset_type && templates.length > 0 ? "planned" : "waiting";
   return {
     file,
     state: excluded ? "not_planned" : row?.in_place ? "in_place" : placed,
     tag,
-    workflow: picked,
-    template,
-    clash: !excluded && takers.length > 1 && !tag.workflow,
+    workflows: picked.length > 0 ? picked : [null],
+    templates,
+    clash: !excluded && takers.length > 1 && !tag.workflows,
   };
 }
 
@@ -147,19 +162,29 @@ const CAMERA: MissingVariable = {
   ],
 };
 
+const FOLDERS: Record<string, string> = { originals: "Footage/A/A003", stock: "Stock" };
+
+const locationOf = (template: string) => (template === "stock" ? "Cloud" : "NAS");
+
 function foldersOf(files: Planned[], missing: boolean): PlanFolder[] {
   const folders = new Map<string, PlanFolder>();
-  for (const f of files) {
-    const target = f.template === "originals" ? "Footage/A/A003" : "Docs";
-    const key = [f.state, f.tag.asset_type, f.template, f.workflow].join("|");
+  const places = files.flatMap((f) =>
+    f.workflows.flatMap((workflow) =>
+      (f.state === "planned" ? f.templates : [null]).map((template) => ({ f, workflow, template })),
+    ),
+  );
+  for (const { f, workflow, template } of places) {
+    const key = [f.state, f.tag.asset_type, template, workflow].join("|");
     const folder = folders.get(key) ?? {
       action: ACTIONS[f.state] as PlanFolder["action"],
       asset_type: f.tag.asset_type ?? null,
-      path_template: f.template ?? null,
-      workflow: f.workflow,
+      path_template: template,
+      workflow,
       source: null,
+      location: template && locationOf(template),
+      on_drive: false,
       target_folder:
-        f.state !== "planned" || (missing && f.template === "originals") ? null : target,
+        !template || (missing && template === "originals") ? null : (FOLDERS[template] ?? "Docs"),
       file_count: 0,
       bytes: 0,
     };
@@ -184,11 +209,12 @@ export function previewFor(req: PlanPreviewRequest): PlanPreview {
   const left = manifestFiles.filter((f) => req.offload !== "o-5" || under(f.path, "Docs"));
   const files = left.map((file) => plan(file, req));
   const planned = files.filter((f) => f.state === "planned");
-  const missing = planned.some((f) => f.template === "originals") && !req.camera_uuid;
+  const missing = planned.some((f) => f.templates.includes("originals")) && !req.camera_uuid;
   const clashes = files.filter((f) => f.clash).map((f) => f.file.path);
-  const inJob = (uuid: string | null) => planned.filter((f) => f.workflow === uuid);
+  const inJob = (uuid: string | null) => planned.filter((f) => f.workflows.includes(uuid));
   const count = (state: PlanState) => files.filter((f) => f.state === state).length;
-  const jobs = [...req.workflows, ...(inJob(null).length > 0 ? [null] : [])].map((uuid) => ({
+  const workflows = req.jobs.flatMap((job) => job.workflow ?? []);
+  const jobs = [...workflows, ...(inJob(null).length > 0 ? [null] : [])].map((uuid) => ({
     workflow: uuid,
     file_count: inJob(uuid).length,
     bytes: 0,
@@ -210,10 +236,11 @@ export function previewFor(req: PlanPreviewRequest): PlanPreview {
     tags: [],
     untagged: [],
     waiting: waitingOf(files),
-    clashes: clashes.length > 0 ? [{ workflows: req.workflows, paths: clashes }] : [],
+    clashes: clashes.length > 0 ? [{ workflows, paths: clashes }] : [],
     unplaced: [],
     missing_variables: missing ? [CAMERA] : [],
     conflicts: [],
+    unmounted: planned.some((f) => f.templates.includes("stock")) ? ["Cloud"] : [],
     ready: !missing && clashes.length === 0,
   };
 }

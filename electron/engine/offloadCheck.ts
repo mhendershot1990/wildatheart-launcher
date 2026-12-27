@@ -26,23 +26,10 @@ export async function sourceInfo(manifestPath: string | undefined): Promise<Sour
   return info;
 }
 
-/** `target` without the part it shares with the end of `path`: where wah-copyd writes `ascmhl/`. */
-export function targetFolder(path: string, target: string): string {
-  const from = path.split("/");
-  const to = target.split("/");
-  while (from.length > 0 && to.length > 0 && from.at(-1) === to.at(-1)) {
-    from.pop();
-    to.pop();
-  }
-  return to.join("/");
-}
-
 /** Plan lines → the files wah-copyd will write. */
 export function plannedFiles(lines: PlanLineOut[]): PlannedFile[] {
-  return lines.flatMap(({ action, path, target }) =>
-    action === "copy" && target !== null
-      ? [{ path, target, folder: targetFolder(path, target) }]
-      : [],
+  return lines.flatMap(({ action, path, targets }) =>
+    action === "copy" ? [{ path, targets }] : [],
   );
 }
 
