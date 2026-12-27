@@ -3,7 +3,7 @@ import { isActiveJob, jobsFor, useCopydJobs } from "@/api/copyd";
 import { useLookups, type Lookups } from "@/api/lookups";
 import { useCancelOffload } from "@/api/mutations";
 import { useOffloadIssues } from "@/api/queries";
-import type { Offload } from "@/api/types";
+import type { Offload, RollStatus } from "@/api/types";
 import { Button } from "@/components/ui/Button";
 import { Panel, PanelHeader } from "@/components/ui/Panel";
 import { StatusPill } from "@/components/ui/StatusPill";
@@ -13,12 +13,21 @@ import { useProjectId } from "@/state/project";
 import { CopyJobBlock } from "./CopyJobBlock";
 import { IssueRow } from "./IssueRow";
 
+const DONE = new Set(["completed", "completed_with_warnings"]);
+
+/** Files no copy job took: a cancelled job's files don't count as copied. */
+function onlyOnSource(o: Offload): number {
+  const jobs = o.jobs.filter((job) => job.status !== "canceled");
+  return o.expected_file_count - jobs.reduce((n, job) => n + job.planned_file_count, 0);
+}
+
 /**
  * Decided for the whole card: the server secures it once every copy job is done and every copied
  * file has enough verified copies. Files that were never copied are always named.
  */
-function SafeBadge({ offload: o, secured }: { offload: Offload; secured: boolean }) {
-  const left = o.expected_file_count - o.planned_file_count;
+function SafeBadge({ offload: o, card }: { offload: Offload; card: RollStatus | undefined }) {
+  const secured = card === "secured" && DONE.has(o.status);
+  const left = onlyOnSource(o);
   if (secured && left === 0)
     return (
       <span className="flex items-center gap-1 text-xs font-medium text-ok">
@@ -44,14 +53,20 @@ function offloadMeta(o: Offload, lookups: Lookups): string {
   ].join(" · ");
 }
 
-function Actions({ o, secured, onRest }: { o: Offload; secured: boolean; onRest: () => void }) {
+interface ActionsProps {
+  o: Offload;
+  card: RollStatus | undefined;
+  onRest: () => void;
+}
+
+function Actions({ o, card, onRest }: ActionsProps) {
   const cancel = useCancelOffload(useProjectId());
   const local = useCopydJobs().data;
   const active = o.jobs.flatMap((job) => jobsFor(local, job.uuid)).filter(isActiveJob);
   const canCancel = CANCELLABLE_OFFLOAD.has(o.status);
   return (
     <>
-      <SafeBadge offload={o} secured={secured} />
+      <SafeBadge offload={o} card={card} />
       {o.waiting_file_count > 0 && o.status !== "registering" && o.status !== "canceled" && (
         <Button size="sm" onClick={onRest}>
           Copy the rest…
@@ -75,7 +90,7 @@ export function OffloadCard({ offload: o, onRest }: { offload: Offload; onRest: 
   const lookups = useLookups(useProjectId());
   const local = useCopydJobs().data;
   const issues = useOffloadIssues(o.uuid).data ?? [];
-  const secured = lookups.roll(o.roll_uuid)?.status === "secured";
+  const card = lookups.roll(o.roll_uuid)?.status;
   return (
     <Panel>
       <PanelHeader
@@ -86,7 +101,7 @@ export function OffloadCard({ offload: o, onRest }: { offload: Offload; onRest: 
           </span>
         }
         meta={offloadMeta(o, lookups)}
-        actions={<Actions o={o} secured={secured} onRest={onRest} />}
+        actions={<Actions o={o} card={card} onRest={onRest} />}
       />
       {o.jobs.map((job) => (
         <CopyJobBlock key={job.uuid} job={job} local={local} />

@@ -109,7 +109,13 @@ export const offloads: Offload[] = [
       }),
     ],
   }),
-  offload({ uuid: "o-2", roll_uuid: "r-a002", roll_name: "A002", status: "completed", jobs: [] }),
+  offload({
+    uuid: "o-2",
+    roll_uuid: "r-a002",
+    roll_name: "A002",
+    status: "completed",
+    jobs: [copyJob({ uuid: "cj-2", status: "completed", planned_file_count: 10 })],
+  }),
   offload({
     uuid: "o-4",
     roll_uuid: "r-b001",
