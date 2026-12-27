@@ -31,6 +31,7 @@ export const keys = {
   resolveProjects: (project: string) => ["projects", project, "resolve-projects"] as const,
   resolveJobs: (project: string) => ["resolve-jobs", "project", project] as const,
   resolveQueue: ["resolve-jobs", "queue"] as const,
+  resolveWaiting: ["resolve-jobs", "waiting"] as const,
   resolveJobItems: (project: string) => ["resolve-jobs", "project", project, "items"] as const,
   stationJobs: (workstation: string) => ["resolve-jobs", "workstation", workstation] as const,
   workstations: ["admin-workstations"] as const,

@@ -3,7 +3,7 @@ import type { AudioSources, JobTargetKind } from "@/api/resolveTypes";
 import { Field, Input, Select } from "@/components/ui/Field";
 import type { Workflow } from "@/api/types";
 import { useProjectId } from "@/state/project";
-import { HAND_STEPS, syncsAudio, type JobForm } from "./jobForm";
+import { HAND_STEPS, syncsAudio, type JobForm, type SendChoices } from "./jobForm";
 import type { TargetOption } from "./sendGate";
 import { RenderFields, SyncFields } from "./StepFields";
 
@@ -44,15 +44,15 @@ function RunField({ form, set, workflows }: FieldsProps) {
   );
 }
 
-function TargetField({
-  form,
-  set,
-  targets,
-}: {
-  form: JobForm;
-  set: SetForm;
+interface SendProps {
+  form: SendChoices;
+  set: (patch: Partial<SendChoices>) => void;
   targets: TargetOption[];
-}) {
+  /** Whether what runs syncs audio. */
+  sync: boolean;
+}
+
+function TargetField({ form, set, targets }: SendProps) {
   const chosen = targets.find((t) => t.kind === form.target);
   return (
     <Field label="Run on" hint={chosen?.disabled ?? undefined}>
@@ -70,7 +70,7 @@ function TargetField({
   );
 }
 
-function ResolveProjectField({ form, set }: { form: JobForm; set: SetForm }) {
+function ResolveProjectField({ form, set }: SendProps) {
   const projects = useResolveProjects(useProjectId()).data ?? [];
   if (projects.length < 2) return null;
   return (
@@ -89,8 +89,8 @@ function ResolveProjectField({ form, set }: { form: JobForm; set: SetForm }) {
   );
 }
 
-function AudioFields({ form, set, workflows }: FieldsProps) {
-  if (!syncsAudio(form, workflows)) return null;
+function AudioFields({ form, set, sync }: SendProps) {
+  if (!sync) return null;
   return (
     <div className="grid grid-cols-2 gap-3">
       <Field label="Sync audio from">
@@ -115,16 +115,25 @@ function AudioFields({ form, set, workflows }: FieldsProps) {
   );
 }
 
+/** Where it runs, in which Resolve project and with which audio. */
+export function SendFields(props: SendProps) {
+  return (
+    <>
+      <TargetField {...props} />
+      <ResolveProjectField {...props} />
+      <AudioFields {...props} />
+    </>
+  );
+}
+
 export function JobFields({ targets, ...props }: FieldsProps & { targets: TargetOption[] }) {
-  const { form, set } = props;
+  const { form, set, workflows } = props;
   return (
     <>
       <RunField {...props} />
       {form.run === "render" && <RenderFields form={form} set={set} />}
       {form.run === "sync_audio" && <SyncFields form={form} set={set} />}
-      <TargetField form={form} set={set} targets={targets} />
-      <ResolveProjectField form={form} set={set} />
-      <AudioFields {...props} />
+      <SendFields form={form} set={set} targets={targets} sync={syncsAudio(form, workflows)} />
     </>
   );
 }

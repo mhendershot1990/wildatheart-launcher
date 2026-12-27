@@ -5,6 +5,7 @@ import type {
   ResolveJobDetail,
   ResolveProject,
   Workstation,
+  WaitingPart,
 } from "@/api/resolveTypes";
 import type { ClipDetail } from "@/api/types";
 import { clips } from "./media";
@@ -176,3 +177,14 @@ export const resolveReady: ResolveLocalStatus = {
   scripting: { state: "on", mode: 2, file: "/Users/dit/Library/Preferences/config.dat" },
   workerRunning: true,
 };
+
+export const resolveWaiting: WaitingPart[] = [
+  {
+    copy_job_uuid: "cj-4",
+    offload_uuid: "o-4",
+    roll: "A004",
+    project_uuid: "p-001",
+    project_code: "WAH-2026-014",
+    workflow_label: "Card to proxies",
+  },
+];

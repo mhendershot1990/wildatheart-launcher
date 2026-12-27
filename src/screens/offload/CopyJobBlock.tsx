@@ -9,6 +9,7 @@ import { CANCELLABLE_OFFLOAD, RETRYABLE_OFFLOAD, SETTLED_OFFLOAD } from "@/lib/s
 import { useProjectId } from "@/state/project";
 import type { JobDetail } from "../../../shared/copyd";
 import { JobProgress } from "./JobProgress";
+import { ResolvePart } from "./ResolvePart";
 
 // One copy job of an offload: its progress here, its destinations, retry and cancel.
 
@@ -98,6 +99,7 @@ export function CopyJobBlock({ job, local }: { job: CopyJob; local: JobDetail[] 
       </div>
       {copy && <JobProgress job={copy} />}
       <Destinations job={job} retry={again} />
+      <ResolvePart job={job} />
     </section>
   );
 }

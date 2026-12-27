@@ -1,5 +1,6 @@
 import type { AudioSources, JobTargetKind, ResolveJobSend, StepType } from "@/api/resolveTypes";
 import type { Clip, Uuid, Workflow } from "@/api/types";
+import type { ResolveOptions } from "../../../shared/copyd";
 import type { TargetOption } from "./sendGate";
 
 // The "Send to Resolve" form: its state, what it sends and why it can't be sent yet.
@@ -10,17 +11,21 @@ export type AudioFrom = "selection" | "same_day" | "same_roll";
 /** What can be run on its own, without a workflow. */
 export type HandStep = Exclude<StepType, "open_project">;
 
-export interface JobForm {
-  /** A workflow's uuid or a single step; empty: nothing picked yet. */
-  run: string;
+/** How jobs are sent, whatever they run: also asked when a Full workflow is copied. */
+export interface SendChoices {
   /** Empty: the first available target / the project's main Resolve project. */
   target: JobTargetKind | "";
   resolveProject: string;
-  scope: Scope;
-  rolls: Uuid[];
   /** Empty: the workflow's own choice, or every recorder. */
   audioSources: AudioSources | "";
   primaryRecorder: string;
+}
+
+export interface JobForm extends SendChoices {
+  /** A workflow's uuid or a single step; empty: nothing picked yet. */
+  run: string;
+  scope: Scope;
+  rolls: Uuid[];
   // A render by hand
   preset: string;
   path: string;
@@ -31,14 +36,18 @@ export interface JobForm {
   audioFrom: AudioFrom;
 }
 
-export const emptyForm = (scope: Scope): JobForm => ({
-  run: "",
+export const EMPTY_CHOICES: SendChoices = {
   target: "",
   resolveProject: "",
-  scope,
-  rolls: [],
   audioSources: "",
   primaryRecorder: "",
+};
+
+export const emptyForm = (scope: Scope): JobForm => ({
+  ...EMPTY_CHOICES,
+  run: "",
+  scope,
+  rolls: [],
   preset: "",
   path: "",
   outputTag: "",
@@ -61,9 +70,11 @@ export const renderable = (c: Clip) => c.status === "secured" || c.status === "p
 export const forResolve = (workflows: Workflow[]) =>
   workflows.filter((w) => w.kind === "resolve" || w.kind === "full");
 
+export const hasSync = (workflow: Workflow | undefined) =>
+  workflow?.steps.some((s) => s.type === "sync_audio") ?? false;
+
 export const syncsAudio = (form: JobForm, workflows: Workflow[]) =>
-  form.run === "sync_audio" ||
-  (workflows.find((w) => w.uuid === form.run)?.steps.some((s) => s.type === "sync_audio") ?? false);
+  form.run === "sync_audio" || hasSync(workflows.find((w) => w.uuid === form.run));
 
 /** The step picked by hand with its settings, or null for a workflow. */
 function handSteps(form: JobForm): ResolveJobSend["steps"] | null {
@@ -80,11 +91,17 @@ function handSteps(form: JobForm): ResolveJobSend["steps"] | null {
   return [{ type: form.run as HandStep }];
 }
 
-function audio(form: JobForm, sync: boolean) {
+function audio(form: SendChoices, sync: boolean) {
   if (!sync || !form.audioSources) return { audio_sources: null, primary_recorder: null };
   const primary = form.audioSources === "primary" ? form.primaryRecorder.trim() : null;
   return { audio_sources: form.audioSources, primary_recorder: primary };
 }
+
+export const sendOptions = (form: SendChoices, sync: boolean): ResolveOptions => ({
+  target: { kind: form.target || "workstation" },
+  resolve_project: form.resolveProject || null,
+  ...audio(form, sync),
+});
 
 export function body(form: JobForm, project: Uuid, clips: Uuid[], sync: boolean): ResolveJobSend {
   const steps = handSteps(form);
@@ -94,9 +111,7 @@ export function body(form: JobForm, project: Uuid, clips: Uuid[], sync: boolean)
     ...(steps && { steps }),
     clips: form.scope === "selection" ? clips : [],
     rolls: form.scope === "rolls" ? form.rolls : [],
-    target: { kind: form.target || "workstation" },
-    resolve_project: form.resolveProject || null,
-    ...audio(form, sync),
+    ...sendOptions(form, sync),
   };
 }
 
@@ -108,6 +123,12 @@ function stepProblem(form: JobForm): string | null {
   return form.run === "sync_audio" && !form.audioTag ? "Choose the audio's tag." : null;
 }
 
+/** Why the audio choice isn't complete, or null. */
+export const recorderProblem = (form: SendChoices) =>
+  form.audioSources === "primary" && !form.primaryRecorder.trim()
+    ? "Name the primary recorder."
+    : null;
+
 /** Why the form can't be sent, or null. */
 export function blockedReason(form: JobForm, targets: TargetOption[], count: number) {
   const target = targets.find((t) => t.kind === form.target);
@@ -116,6 +137,5 @@ export function blockedReason(form: JobForm, targets: TargetOption[], count: num
   if (!target) return "No target can run this job.";
   if (target.disabled) return target.disabled;
   if (count === 0) return form.scope === "rolls" ? "Choose rolls." : "Choose secured clips.";
-  const named = form.audioSources !== "primary" || form.primaryRecorder.trim() !== "";
-  return named ? null : "Name the primary recorder.";
+  return recorderProblem(form);
 }

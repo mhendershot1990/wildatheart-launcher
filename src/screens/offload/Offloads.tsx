@@ -19,7 +19,8 @@ export function Offloads() {
     (o) =>
       filter === "all" ||
       needsAttention(o.status) ||
-      (o.waiting_file_count > 0 && o.status !== "canceled"),
+      (o.waiting_file_count > 0 && o.status !== "canceled") ||
+      o.jobs.some((job) => job.resolve_part === "not_sent"),
   );
   const [rest, setRest] = useState<OffloadSource | null>(null);
   return (

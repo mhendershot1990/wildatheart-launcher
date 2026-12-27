@@ -22,6 +22,17 @@ const failedHere = job({ jobId: "job-3", externalRef: "cj-3", state: "failed" })
 const copyingHere = job({ jobId: "job-4", externalRef: "cj-4", bytesDone: 250, filesDone: 3 });
 
 describe("copy jobs of an offload", () => {
+  it("says why a good copy wasn't sent to Resolve, and tries again", async () => {
+    const bridge = open();
+    expect(await screen.findByText(/The copy is fine.*no shoot day/)).toBeTruthy();
+    click("Try again");
+    await vi.waitFor(() =>
+      expect(bridge.api.request).toHaveBeenCalledWith(
+        expect.objectContaining({ path: "/copy-jobs/cj-2/resolve", body: { send: true } }),
+      ),
+    );
+  });
+
   it("retries a failed copy job, or one destination, when it ran here", async () => {
     const bridge = open([failedHere]);
     await screen.findByText("Transfer failed: destination disconnected.");

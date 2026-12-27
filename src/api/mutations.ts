@@ -59,6 +59,13 @@ export const useCancelCopyJob = (project: string) =>
     offloadKeys(project),
   );
 
+export const useResolvePart = (project: string) =>
+  useAction(
+    ({ uuid, send }: { uuid: string; send: boolean }) => api.offloads.resolvePart(uuid, send),
+    "Resolve step updated",
+    [...offloadKeys(project), keys.resolveWaiting],
+  );
+
 /**
  * Retry one copy job (dev-docs/03 Resolving issues): wah-copyd re-runs the failed files, then the
  * server opens the next destination attempt. One label retries that destination only.

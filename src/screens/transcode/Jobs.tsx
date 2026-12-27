@@ -24,6 +24,7 @@ import {
 import { NewJobModal } from "./NewJobModal";
 import { RenderNodes } from "./RenderNodes";
 import { useSendBlocked } from "./sendGate";
+import { Waiting } from "./Waiting";
 
 const HEADERS = [
   "Project",
@@ -231,6 +232,7 @@ export function Jobs() {
           ctx={ctx}
           queue
         />
+        <Waiting />
         <JobPanel title="Finished" meta="Newest first" query={jobs} ctx={ctx} />
       </div>
       {creating && <NewJobModal onClose={() => setCreating(false)} />}

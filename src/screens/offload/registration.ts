@@ -16,6 +16,7 @@ import type {
   OffloadDestinationRequest,
   OffloadRegistration,
 } from "../../../shared/copyd";
+import { EMPTY_CHOICES, hasSync, sendOptions, type SendChoices } from "../transcode/jobForm";
 import type { DestinationChoice } from "./destinations";
 import { handPlaced, type Tags } from "./tagging";
 
@@ -38,6 +39,8 @@ export interface JobSettings {
   drivePaths: Record<string, string>;
   verify: VerifyMode;
   checksums: ExtraChecksum[];
+  /** A Full workflow's Resolve part; null: only copy. */
+  resolve: SendChoices | null;
 }
 
 /** The job of files placed by hand; a workflow's job goes by the workflow's uuid. */
@@ -145,16 +148,20 @@ export function settingsFor(
   workflows: Workflow[],
   choices: DestinationChoice[],
 ): JobSettings {
+  const chosen = form.jobs[key];
+  if (chosen) return chosen;
   const workflow = workflows.find((w) => w.uuid === key);
-  const labels = workflow?.destinations ?? [];
-  return (
-    form.jobs[key] ?? {
-      destinations: choices.filter((c) => labels.includes(c.label)).map((c) => c.key),
-      drivePaths: {},
-      verify: workflow?.verify_mode ?? "verified_with_source",
-      checksums: workflow?.extra_checksums ?? [],
-    }
-  );
+  if (!workflow) {
+    const verify = "verified_with_source";
+    return { destinations: [], drivePaths: {}, verify, checksums: [], resolve: null };
+  }
+  return {
+    destinations: choices.filter((c) => workflow.destinations.includes(c.label)).map((c) => c.key),
+    drivePaths: {},
+    verify: workflow.verify_mode,
+    checksums: workflow.extra_checksums,
+    resolve: workflow.kind === "full" ? EMPTY_CHOICES : null,
+  };
 }
 
 const destinationRequest = (
@@ -170,7 +177,11 @@ const destinationRequest = (
         ...(drivePaths[c.key] && { path_template: drivePaths[c.key] }),
       };
 
-function jobRequest(key: string, s: JobSettings, choices: DestinationChoice[]): CopyJobRequest {
+function jobRequest(
+  { key, settings: s }: RegistrationInput["jobs"][number],
+  { choices, workflows }: RegistrationInput,
+): CopyJobRequest {
+  const sync = hasSync(workflows.find((w) => w.uuid === key));
   return {
     workflow: key === HAND ? null : key,
     destinations: choices
@@ -178,6 +189,7 @@ function jobRequest(key: string, s: JobSettings, choices: DestinationChoice[]): 
       .map((c) => destinationRequest(c, s.drivePaths)),
     verify_mode: s.verify,
     extra_checksums: s.checksums,
+    resolve: s.resolve && sendOptions(s.resolve, sync),
   };
 }
 
@@ -186,13 +198,14 @@ interface RegistrationInput {
   source: OffloadSource;
   form: WizardForm;
   choices: DestinationChoice[];
+  workflows: Workflow[];
   jobs: Array<{ key: string; settings: JobSettings }>;
   reoffload: boolean;
   exclude: string[];
 }
 
 export function buildRegistration(input: RegistrationInput): OffloadRegistration {
-  const { source, form, choices } = input;
+  const { source, form } = input;
   const { tags, copy_rows, exclude } = planValues(form, input.exclude, source);
   const reg: OffloadRegistration = {
     project: input.project.uuid,
@@ -200,7 +213,7 @@ export function buildRegistration(input: RegistrationInput): OffloadRegistration
     volume_name: source.name,
     roll_name: form.roll.trim(),
     reoffload: input.reoffload,
-    jobs: input.jobs.map((job) => jobRequest(job.key, job.settings, choices)),
+    jobs: input.jobs.map((job) => jobRequest(job, input)),
     tags,
     copy_rows,
     exclude,

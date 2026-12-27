@@ -1,4 +1,5 @@
 import type { PlanPreview, Workflow } from "@/api/types";
+import { recorderProblem } from "../transcode/jobForm";
 import { LOCATIONS_KEY, unmountedFor } from "./destinations";
 import { HAND, MAX_PATHS, rollProblem, type JobSettings, type WizardForm } from "./registration";
 
@@ -62,13 +63,22 @@ function filesBlock(ctx: StepContext): string | null {
   return ctx.big && !ctx.checking ? null : "Checking the plan…";
 }
 
+/** A Full workflow needs a verified copy on the locations, and a machine with Resolve. */
+function resolveBlock({ resolve, destinations, verify }: JobSettings, job: string): string | null {
+  if (!resolve) return null;
+  if (!destinations.includes(LOCATIONS_KEY) || verify === "none")
+    return `${job} goes on to Resolve: pick Locations and a verification, or turn "Then run in Resolve" off.`;
+  if (!resolve.target) return `No machine can run the Resolve part of ${job}: turn it off for now.`;
+  return recorderProblem(resolve);
+}
+
 function jobBlock(ctx: StepContext, { key, settings }: StepContext["jobs"][number]) {
   const job = jobLabel(key, ctx.workflows);
   const { destinations } = settings;
   if (destinations.length === 0) return `Choose at least one destination for ${job}.`;
   if (destinations.length > 8) return `At most 8 destinations for ${job}.`;
   const unmounted = destinations.includes(LOCATIONS_KEY) ? unmountedFor(ctx.preview, key) : [];
-  if (unmounted.length === 0) return null;
+  if (unmounted.length === 0) return resolveBlock(settings, job);
   return `This workstation has no mount for ${unmounted.join(", ")} (server admin → Workstations). Set it, or pick other destinations or paths for ${job}.`;
 }
 

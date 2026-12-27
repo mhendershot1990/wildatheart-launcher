@@ -105,6 +105,11 @@ export const workflows: Workflow[] = [
     extra_checksums: ["md5"],
   }),
   workflow("wf-backup", "Backup drive", { destinations: ["SHUTTLE_07"] }),
+  workflow("wf-full", "Card to proxies", {
+    kind: "full",
+    destinations: ["Locations"],
+    steps: [{ type: "tag" }, { type: "copy" }, { type: "import" }, { type: "render" }],
+  }),
   workflow("wf-proxies", "Proxies", {
     kind: "resolve",
     steps: [{ type: "open_project" }, { type: "import" }, { type: "render" }],

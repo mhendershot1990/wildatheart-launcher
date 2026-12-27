@@ -134,8 +134,30 @@ describe("offload wizard: workflows", () => {
         destinations: [{ kind: "locations" }],
         verify_mode: "verified",
         extra_checksums: ["md5"],
+        resolve: null,
       },
     ]);
+  });
+
+  it("sends a Full workflow on to Resolve, which needs a verified copy", async () => {
+    const bridge = open();
+    await scan();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Card to proxies" }));
+    await choose("Camera", "c-a");
+    await goOn();
+    await choose("Run on", "any_render_node");
+    await choose(/^Verification/, "none");
+    expect(await screen.findByText(/pick Locations and a verification/)).toBeTruthy();
+    await choose(/^Verification/, "verified");
+    await goOn();
+    await goOn("Start copy");
+    await vi.waitFor(() => expect(bridge.copyd.register).toHaveBeenCalled());
+    expect(registered(bridge).jobs[0].resolve).toEqual({
+      target: { kind: "any_render_node" },
+      resolve_project: null,
+      audio_sources: null,
+      primary_recorder: null,
+    });
   });
 });
 
