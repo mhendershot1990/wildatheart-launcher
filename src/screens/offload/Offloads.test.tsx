@@ -53,9 +53,13 @@ describe("copy jobs of an offload", () => {
     await vi.waitFor(() => expect(bridge.copyd.cancel).toHaveBeenCalledWith("o-4", ["job-4"]));
   });
 
-  it("names the files that are only on the source instead of saying it's safe", async () => {
+  it("says safe to format only for a finished card with nothing left on the source", async () => {
     open();
-    expect(await screen.findByText(/2 files only on the source/)).toBeTruthy();
+    expect(await screen.findByText(/Copied files are secured · 2 files only/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "All" }));
+    // A002 is done; B001's card was secured before, but it is being copied again.
+    expect(await screen.findAllByText("Safe to format")).toHaveLength(1);
+    expect(screen.getAllByText(/^Not safe to format/)).toHaveLength(2);
     expect(screen.getByText("2 files still wait for a copy job.")).toBeTruthy();
   });
 });

@@ -91,7 +91,7 @@ export function ReviewStep({ w }: { w: Wizard }) {
         </p>
       )}
       <Problems w={w} />
-      <Places w={w} />
+      {w.big && <Places w={w} />}
     </div>
   );
 }

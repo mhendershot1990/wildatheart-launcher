@@ -153,7 +153,9 @@ export function FilesTable({ w }: { w: Wizard }) {
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-3">
-        <Search value={query} onChange={setQuery} placeholder="Find files… (* and ? wildcards)" />
+        <div className="w-64">
+          <Search value={query} onChange={setQuery} placeholder="Find files… (* and ?)" />
+        </div>
         <SelectionSummary selection={selection} />
       </div>
       <TagPanel w={w} selected={selected} onDone={() => setSelected(new Set())} />
