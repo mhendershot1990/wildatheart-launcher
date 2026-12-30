@@ -60,7 +60,7 @@ const MAX_KINDS = 2;
 
 /** One kind of file and where it goes, e.g. "Original camera files → Original video". */
 function kindText(kind: PlanFiles, setup: Setup): string {
-  const tag = kind.asset_type ? setup.typeLabel(kind.asset_type) : "No tag yet";
+  const tag = kind.asset_type ? setup.typeLabel(kind.asset_type) : "No asset type yet";
   if (kind.action === "in_place") return `${tag} → left in place`;
   if (kind.path_templates.length > 0)
     return `${tag} → ${kind.path_templates.map(setup.pathLabel).join(" + ")}`;
@@ -191,7 +191,7 @@ export function FilesTable({ w }: { w: Wizard }) {
                 <HeaderCheckbox selection={selection} />
               </Th>
               <Th>Name</Th>
-              <Th>Tag and path</Th>
+              <Th>Asset type and path</Th>
               <Th className="text-right">Files</Th>
               <Th className="text-right">Size</Th>
             </tr>
@@ -216,7 +216,7 @@ export function FilesTable({ w }: { w: Wizard }) {
       {rows.length > shown.length && (
         <p className="text-[11px] text-faint">
           Showing the first {MAX_ROWS} of {rows.length.toLocaleString("en-US")} rows. Find files by
-          name, or tag their folder.
+          name, or change their folder.
         </p>
       )}
     </div>

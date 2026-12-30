@@ -64,7 +64,7 @@ function MoreFields({ w, tag, empty, set }: FieldsProps) {
       <Labelled label="Folders">
         <Pick
           label="Folders to keep"
-          empty={empty("keep", "As set for the tag")}
+          empty={empty("keep", "As set for the asset type")}
           value={tag.keep}
           options={KEEP_OPTIONS}
           onChange={(v) => set({ keep: v as FileTag["keep"] })}
@@ -106,9 +106,9 @@ function TagFields(props: FieldsProps) {
   return (
     <>
       <div className="grid grid-cols-3 gap-3">
-        <Labelled label="Tag">
+        <Labelled label="Asset type">
           <Pick
-            label="Tag"
+            label="Asset type"
             empty={empty("asset_type", "Automatic")}
             value={tag.asset_type}
             options={keyOptions(setup.types)}
@@ -118,7 +118,7 @@ function TagFields(props: FieldsProps) {
         <Labelled label="Path">
           <PathsPick
             label="Path"
-            empty={empty("path_templates", "As set for the tag")}
+            empty={empty("path_templates", "As set for the asset type")}
             value={tag.path_templates ?? []}
             paths={setup.paths}
             onChange={(v) => set({ path_templates: v })}

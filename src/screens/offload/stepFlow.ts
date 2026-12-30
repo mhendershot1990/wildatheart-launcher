@@ -38,7 +38,7 @@ function tooMany(ctx: StepContext): string | null {
   const max = MAX_PATHS.toLocaleString("en-US");
   if (ctx.excluded > MAX_PATHS) return `Too many separate skips (at most ${max}): skip folders.`;
   if (Object.keys(ctx.form.tags).length > MAX_PATHS)
-    return `Too many separate tags (at most ${max}): tag folders instead.`;
+    return `Too many separate changes (at most ${max}): change whole folders instead.`;
   return null;
 }
 
@@ -81,7 +81,7 @@ function needsBlock(preview: PlanPreview, typeLabel: (key: string) => string): s
   if (preview.ready) return null;
   if (preview.missing_variables.length > 0)
     return `Still needed: ${preview.missing_variables.map((v) => v.label).join(", ")}.`;
-  if (preview.untagged.length > 0) return "Some files still need a tag.";
+  if (preview.untagged.length > 0) return "Some files still need an asset type.";
   if (preview.unplaced.length > 0)
     return `Choose a path for ${preview.unplaced.map((u) => typeLabel(u.asset_type)).join(", ")}.`;
   return "Some files would land in the same place.";

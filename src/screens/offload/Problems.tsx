@@ -121,7 +121,7 @@ export function Problems({ w, skipForm = false }: { w: Wizard; skipForm?: boolea
       {preview.clashes.map((c) => (
         <Problem
           key={c.paths[0]}
-          text="Several workflows want these files. Pick the one that takes them, or all of them if they give the same tag and copy to different places."
+          text="Several workflows want these files. Pick the one that takes them, or all of them if they give the same asset type and copy to different places."
           paths={c.paths}
         >
           <Pick

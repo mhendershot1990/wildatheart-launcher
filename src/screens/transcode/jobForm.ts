@@ -118,9 +118,9 @@ export function body(form: JobForm, project: Uuid, clips: Uuid[], sync: boolean)
 function stepProblem(form: JobForm): string | null {
   if (!form.run) return "Choose what to run.";
   if (form.run === "render" && !(form.preset && form.path && form.outputTag)) {
-    return "Choose the render's preset, path and tag.";
+    return "Choose the render's preset, path and asset type.";
   }
-  return form.run === "sync_audio" && !form.audioTag ? "Choose the audio's tag." : null;
+  return form.run === "sync_audio" && !form.audioTag ? "Choose the audio's asset type." : null;
 }
 
 /** Why the audio choice isn't complete, or null. */

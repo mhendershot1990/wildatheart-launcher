@@ -86,11 +86,11 @@ describe("Send to Resolve", () => {
     const bridge = installFakeBridge();
     const m = await openJobs();
     choose(m, /^Run(?! on)/, "render");
-    expect(m.getByText("Choose the render's preset, path and tag.")).toBeTruthy();
+    expect(m.getByText("Choose the render's preset, path and asset type.")).toBeTruthy();
     await m.findByRole("option", { name: "Proxy on LucidLink" });
     choose(m, "Render preset", "proxy_lucidlink");
     choose(m, "Path", "proxies");
-    choose(m, "Tag of the result", "proxy");
+    choose(m, "Asset type of the result", "proxy");
     fireEvent.click(await m.findByRole("checkbox", { name: "A001" }));
     fireEvent.click(m.getByRole("button", { name: "Send 1 rolls" }));
     await waitFor(() =>

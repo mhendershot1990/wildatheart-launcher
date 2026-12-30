@@ -44,7 +44,7 @@ export function RenderFields({ form, set }: { form: JobForm; set: SetForm }) {
         />
         <Choice label="Path" value={form.path} options={paths} onChange={(path) => set({ path })} />
         <Choice
-          label="Tag of the result"
+          label="Asset type of the result"
           value={form.outputTag}
           options={types}
           onChange={(outputTag) => set({ outputTag })}
@@ -64,7 +64,7 @@ export function SyncFields({ form, set }: { form: JobForm; set: SetForm }) {
   return (
     <div className="grid grid-cols-2 gap-3">
       <Choice
-        label="Audio tag"
+        label="Audio asset type"
         value={form.audioTag}
         options={types}
         onChange={(audioTag) => set({ audioTag })}
