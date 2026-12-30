@@ -173,7 +173,7 @@ describe("offload wizard: several places", () => {
     fireEvent.change(second, { target: { value: "stock" } });
     await goOn();
     fireEvent.click(await screen.findByRole("checkbox", { name: /^Locations/ }));
-    expect(await screen.findByText(/no mount for Cloud/)).toBeTruthy();
+    expect(await screen.findByText(/no folder for Cloud/)).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox", { name: /^Locations/ }));
     fireEvent.click(screen.getByRole("checkbox", { name: /^SHUTTLE_07/ }));
     await choose("Path on SHUTTLE_07", "documents");

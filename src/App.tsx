@@ -2,6 +2,7 @@ import { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { HashRouter, Navigate, Route, Routes } from "react-router";
 import { ApiError } from "@/api/client";
+import { useRegisterThisMac } from "@/api/thisMac";
 import { AppShell } from "@/components/shell/AppShell";
 import { ToastProvider } from "@/components/ui/Toast";
 import { ChangePassword } from "@/screens/ChangePassword";
@@ -31,9 +32,12 @@ function newQueryClient(): QueryClient {
 
 function AppRoutes() {
   const { status, info } = useSession();
+  const ready = status === "signed-in" && !info?.must_change_password;
+  const registered = useRegisterThisMac(ready);
   if (status === "loading") return <Splash />;
   if (status === "signed-out") return <Login />;
   if (info?.must_change_password) return <ChangePassword />;
+  if (!registered) return <Splash />;
   return (
     <Routes>
       <Route element={<AppShell />}>

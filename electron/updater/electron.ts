@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { app } from "electron";
 import { electronServerClient, type SessionAccess } from "../copyd/electron";
-import { unwrap } from "../copyd/serverClient";
+import { unwrap, type ServerClient } from "../copyd/serverClient";
 import { applyStagedLauncher, bundleOf, stageLauncher } from "./launcher";
 import type { SoftwareRelease } from "./nas";
 import { installedPluginVersion, installPlugin, PLUGINS_ROOT } from "./plugin";
@@ -14,13 +14,17 @@ import { defaultExec } from "./verify";
 
 const BUNDLE_ID = "film.wildatheart.launcher"; // electron-builder.yml appId
 
-export interface UpdaterAccess extends SessionAccess {
-  /** This workstation's NAS mount (settings.nasMountPath). */
-  nasMountPath: () => string;
+/** Where this Mac has the production NAS, which holds the builds. */
+async function nasFolder(server: ServerClient): Promise<string> {
+  const answer = await server.call("GET", "/api/v1/workstation/mounts");
+  const mounts = unwrap<Array<{ storage_root_key: string; mount_path: string }>>(answer, "Folders");
+  const nas = mounts.find((m) => m.storage_root_key === "primary");
+  if (!nas) throw new Error("set this Mac's NAS folder in Settings → This Mac");
+  return nas.mount_path;
 }
 
 export function createElectronUpdater(
-  access: UpdaterAccess,
+  access: SessionAccess,
   onStatus?: (status: UpdaterStatus) => void,
 ): Updater | null {
   if (!app.isPackaged) return null;
@@ -32,7 +36,7 @@ export function createElectronUpdater(
   return createUpdater({
     fetchSoftware: async () =>
       unwrap<SoftwareRelease[]>(await server.call("GET", "/api/v1/software"), "Software list"),
-    nasMountPath: access.nasMountPath,
+    nasMountPath: () => nasFolder(server),
     launcher: {
       currentVersion: app.getVersion(),
       stage: (release, nas) => stageLauncher(install, release, nas),

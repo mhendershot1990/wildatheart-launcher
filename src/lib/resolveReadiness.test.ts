@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { resolveReady, workstations } from "@/test/fixtures/resolve";
 import { readiness, type ServerFacts } from "./resolveReadiness";
 
-const facts: ServerFacts = { workstationId: "w-9", station: workstations[0], lastClaim: null };
+const facts: ServerFacts = { station: workstations[0], lastClaim: null };
 const state = (r: ReturnType<typeof readiness>, id: string) =>
   r.checks.find((c) => c.id === id)?.state;
 
@@ -13,13 +13,13 @@ describe("readiness", () => {
     expect([r.tone, r.summary]).toEqual(["ok", "Resolve 20.2.0 running"]);
   });
 
-  it("blocks this workstation when Resolve is missing, scripting is off or it isn't a node", () => {
+  it("blocks this workstation when Resolve is missing, scripting is off or jobs are off", () => {
     expect(readiness({ ...resolveReady, installed: false }, facts).here.ok).toBe(false);
     const off = { ...resolveReady, scripting: { state: "off" as const, mode: 0, file: null } };
     expect(readiness(off, facts).here.reason).toMatch(/^External scripting/);
     const notNode = { ...facts, station: { ...workstations[0], is_render_node: false } };
-    expect(readiness(resolveReady, notNode).here.reason).toMatch(/isn't a render node/);
-    expect(readiness(resolveReady, { ...facts, workstationId: "" }).here.ok).toBe(false);
+    expect(readiness(resolveReady, notNode).here.reason).toMatch(/Turned off for DIT-CART/);
+    expect(readiness(resolveReady, { ...facts, station: null }).here.ok).toBe(false);
   });
 
   it("only warns when Resolve or the worker isn't running, or a fact is unknown", () => {

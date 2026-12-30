@@ -7,7 +7,6 @@ import { checkServerUrl } from "./serverUrl";
 const DEFAULTS: LauncherSettings = {
   serverUrl: "https://wah-db.local",
   workstationId: "",
-  nasMountPath: "/Volumes/WAH-RAID",
   resolveAppPath: "/Applications/DaVinci Resolve/DaVinci Resolve.app",
   showInMenuBar: true,
   notifications: true,

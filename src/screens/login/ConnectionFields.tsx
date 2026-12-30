@@ -28,7 +28,7 @@ function HealthLine() {
   );
 }
 
-/** Server URL + workstation id: entered once at workstation setup (dev-docs/07). */
+/** Server URL: entered once when a Mac is set up (dev-docs/07). */
 export function ConnectionFields() {
   const settings = useSettings();
   if (!settings.data) return null;
@@ -39,11 +39,10 @@ function ConnectionForm({ initial }: { initial: LauncherSettings }) {
   const update = useUpdateSettings();
   const client = useQueryClient();
   const [serverUrl, setServerUrl] = useState(initial.serverUrl);
-  const [workstationId, setWorkstationId] = useState(initial.workstationId);
 
   const save = () =>
     update.mutate(
-      { serverUrl, workstationId: workstationId.trim() },
+      { serverUrl },
       { onSuccess: () => void client.invalidateQueries({ queryKey: keys.health }) },
     );
 
@@ -54,15 +53,6 @@ function ConnectionForm({ initial }: { initial: LauncherSettings }) {
           className="font-mono"
           value={serverUrl}
           onChange={(e) => setServerUrl(e.target.value)}
-          onBlur={save}
-        />
-      </Field>
-      <Field label="Workstation ID" hint="Shown in the server admin UI under Workstations.">
-        <Input
-          className="font-mono"
-          value={workstationId}
-          placeholder="0193…"
-          onChange={(e) => setWorkstationId(e.target.value)}
           onBlur={save}
         />
       </Field>

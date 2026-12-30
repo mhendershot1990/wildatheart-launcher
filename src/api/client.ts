@@ -35,7 +35,11 @@ export const create = <T>(path: string, body: unknown) =>
 
 export const post = <T>(path: string, body?: unknown) => request<T>({ method: "POST", path, body });
 
-export const patch = <T>(path: string, body: unknown, version: number) =>
+export const put = <T>(path: string, body: unknown) => request<T>({ method: "PUT", path, body });
+
+export const remove = (path: string) => request<null>({ method: "DELETE", path });
+
+export const patch = <T>(path: string, body: unknown, version?: number) =>
   request<T>({ method: "PATCH", path, body, ifMatch: version });
 
 export function errorMessage(err: unknown): string {

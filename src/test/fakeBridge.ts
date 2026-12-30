@@ -12,7 +12,6 @@ import {
   commit,
   issues,
   job,
-  mounts,
   offloads,
   noExisting,
   scanSummary,
@@ -72,7 +71,7 @@ const ROUTES: Array<[RegExp, (m: RegExpMatchArray, req: ApiRequest) => unknown]>
   [/^\/offloads$/, () => page(offloads)],
   [/^\/offloads\/([^/]+)$/, (m) => offloads.find((o) => o.uuid === m[1])],
   [/^\/issues$/, (_m, req) => page(issues[String(req.query?.offload)] ?? [])],
-  [/^\/workstation\/mounts$/, () => mounts],
+  [/^\/workstation$/, () => workstations[0]],
   [/^\/clips\/([^/]+)$/, (m) => clipDetail(m[1])],
   [/^\/projects\/[^/]+\/resolve-projects$/, () => resolveProjects],
   [
@@ -107,6 +106,7 @@ const POSTS: Array<[RegExp, (req: ApiRequest) => unknown]> = [
 // PATCHes the tests use: the project with the new values.
 const PATCHES: Array<[RegExp, (m: RegExpMatchArray, req: ApiRequest) => unknown]> = [
   [/^\/projects\/([^/]+)$/, (m, req) => ({ ...projectDetail(m[1]), ...(req.body as object) })],
+  [/^\/workstation$/, (_m, req) => ({ ...workstations[0], ...(req.body as object) })],
 ];
 
 function answer(req: ApiRequest): ApiResult {
@@ -133,7 +133,6 @@ function answer(req: ApiRequest): ApiResult {
 const settings: LauncherSettings = {
   serverUrl: "https://wah-db.local",
   workstationId: "w-9",
-  nasMountPath: "/Volumes/WAH-RAID",
   resolveAppPath: "/Applications/DaVinci Resolve/DaVinci Resolve.app",
   showInMenuBar: true,
   notifications: true,
@@ -208,6 +207,10 @@ export function installFakeBridge(signedIn: SessionInfo | null = session): Launc
       logout: vi.fn(async () => {}),
     },
     api: { request: vi.fn(async (req: ApiRequest) => answer(req)) },
+    thisMac: {
+      register: vi.fn(async () => ({ ok: true as const, status: 200, data: workstations[0] })),
+      connected: async (folders) => folders,
+    },
     events: {
       start: async () => {},
       stop: async () => {},

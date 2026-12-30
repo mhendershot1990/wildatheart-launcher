@@ -1,9 +1,6 @@
 import { useState, type ReactNode } from "react";
-import { FolderOpen } from "lucide-react";
-import { bridge } from "@/api/client";
 import { useUpdateSettings } from "@/api/mutations";
 import { useSettings } from "@/api/queries";
-import { Button } from "@/components/ui/Button";
 import { Field, Input, Toggle } from "@/components/ui/Field";
 import type { LauncherSettings } from "../../../shared/bridge";
 
@@ -39,7 +36,6 @@ interface InputProps {
   name: StringKey;
   label: string;
   hint?: string;
-  folder?: boolean;
 }
 
 export function SettingInput(props: InputProps) {
@@ -48,38 +44,21 @@ export function SettingInput(props: InputProps) {
   return <SettingInputField {...props} initial={settings.data[props.name]} />;
 }
 
-function SettingInputField({
-  name,
-  label,
-  hint,
-  folder,
-  initial,
-}: InputProps & { initial: string }) {
+function SettingInputField({ name, label, hint, initial }: InputProps & { initial: string }) {
   const update = useUpdateSettings();
   const [value, setValue] = useState(initial);
   const save = (next: string) => {
     setValue(next);
     if (next !== initial) update.mutate({ [name]: next });
   };
-  const choose = async () => {
-    const picked = await bridge().shell.chooseFolder(value || undefined);
-    if (picked) save(picked);
-  };
   return (
     <Field label={label} hint={hint}>
-      <div className="flex gap-2">
-        <Input
-          className="font-mono"
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          onBlur={() => save(value)}
-        />
-        {folder && (
-          <Button icon={<FolderOpen size={14} />} onClick={() => void choose()}>
-            Choose…
-          </Button>
-        )}
-      </div>
+      <Input
+        className="font-mono"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={() => save(value)}
+      />
     </Field>
   );
 }

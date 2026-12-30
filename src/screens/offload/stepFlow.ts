@@ -79,7 +79,7 @@ function jobBlock(ctx: StepContext, { key, settings }: StepContext["jobs"][numbe
   if (destinations.length > 8) return `At most 8 destinations for ${job}.`;
   const unmounted = destinations.includes(LOCATIONS_KEY) ? unmountedFor(ctx.preview, key) : [];
   if (unmounted.length === 0) return resolveBlock(settings, job);
-  return `This workstation has no mount for ${unmounted.join(", ")} (server admin → Workstations). Set it, or pick other destinations or paths for ${job}.`;
+  return `This Mac has no folder for ${unmounted.join(", ")}. Set it in Settings → This Mac, or pick other destinations or paths for ${job}.`;
 }
 
 const destinationsBlock = (ctx: StepContext) =>

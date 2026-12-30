@@ -27,7 +27,7 @@ export const volumes: MountedVolume[] = [
   {
     name: "WAH-RAID",
     mount_path: "/Volumes/WAH-RAID",
-    kind: "nas",
+    kind: "shuttle",
     capacity_bytes: 240e12,
     free_bytes: 96e12,
   },

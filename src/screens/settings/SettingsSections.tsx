@@ -5,7 +5,7 @@ import { Field, Input } from "@/components/ui/Field";
 import { Modal } from "@/components/ui/Modal";
 import { useSession } from "@/state/session";
 import { ConnectionFields } from "../login/ConnectionFields";
-import { Section, SettingInput } from "./fields";
+import { Section } from "./fields";
 
 export function ServerSettings() {
   return (
@@ -66,22 +66,6 @@ export function AccountSettings() {
         </Button>
       </div>
       {changing && <PasswordModal onClose={() => setChanging(false)} />}
-    </Section>
-  );
-}
-
-export function PathSettings() {
-  return (
-    <Section
-      title="Storage paths"
-      body="How this machine reaches the NAS. A shuttle drive gets one folder per location, unless an offload picks a path for the drive."
-    >
-      <SettingInput
-        name="nasMountPath"
-        label="NAS mount"
-        hint="Project root paths are resolved under this mount."
-        folder
-      />
     </Section>
   );
 }

@@ -16,7 +16,7 @@ function deps(releases: SoftwareRelease[], overrides: Partial<UpdaterDeps> = {})
   const install = vi.fn(async () => undefined);
   const d: UpdaterDeps = {
     fetchSoftware: vi.fn(async () => releases),
-    nasMountPath: () => "/Volumes/WAH-RAID",
+    nasMountPath: async () => "/Volumes/WAH-RAID",
     launcher: { currentVersion: "0.1.0", stage },
     plugin: { installedVersion: () => "0.1.0", install },
     now: () => new Date("2026-12-10T12:00:00Z"),

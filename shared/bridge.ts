@@ -19,7 +19,7 @@ import type {
   UpdaterStatus,
 } from "./copyd";
 
-export type HttpMethod = "GET" | "POST" | "PATCH" | "DELETE";
+export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 export type QueryValue = string | number | boolean | undefined;
 
 export interface ApiRequest {
@@ -47,9 +47,8 @@ export type ApiResult =
 
 export interface LauncherSettings {
   serverUrl: string;
-  /** Workstation uuid from the server admin UI; sent as X-WAH-Workstation. */
+  /** This Mac's uuid, given by the server at sign-in; sent as X-WAH-Workstation. */
   workstationId: string;
-  nasMountPath: string;
   resolveAppPath: string;
   showInMenuBar: boolean;
   notifications: boolean;
@@ -134,6 +133,12 @@ export interface LauncherBridge {
   };
   api: {
     request(req: ApiRequest): Promise<ApiResult>;
+  };
+  thisMac: {
+    /** Finds or adds this Mac on the server and remembers its id. Answers with WorkstationOut. */
+    register(): Promise<ApiResult>;
+    /** Which of these folders can be reached right now. */
+    connected(folders: string[]): Promise<string[]>;
   };
   events: {
     start(): Promise<void>;

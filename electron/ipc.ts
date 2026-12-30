@@ -9,6 +9,7 @@ import { afterLogin, onServerChanged, registerEngineIpc } from "./engine";
 import { onServerUrlChange } from "./serverUrl";
 import { resolveStatus } from "./resolveStatus";
 import { readSettings, updateSettings } from "./settings";
+import { connectedFolders, registerThisMac } from "./thisMac";
 import { ejectVolume, listVolumes } from "./volumes";
 
 function handle<A extends unknown[], R>(channel: string, fn: (...args: A) => R): void {
@@ -40,6 +41,8 @@ function registerCore(): void {
     stopEvents();
     await logout();
   });
+  handle("this-mac:register", () => registerThisMac());
+  handle("this-mac:connected", (folders: string[]) => connectedFolders(folders));
   handle("api:request", (req: ApiRequest) => apiRequest(req));
   ipcMain.handle("events:start", (event) => startEvents(event.sender));
   handle("events:stop", () => stopEvents());

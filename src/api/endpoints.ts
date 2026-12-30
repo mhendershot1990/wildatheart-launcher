@@ -1,4 +1,4 @@
-import { create, get, patch, post } from "./client";
+import { create, get, patch, post, put, remove } from "./client";
 import { PAGE_LIMIT } from "./paging";
 import type {
   RenderPreset,
@@ -8,6 +8,7 @@ import type {
   ResolveProject,
   WaitingPart,
   Workstation,
+  WorkstationUpdate,
 } from "./resolveTypes";
 import type {
   AssetType,
@@ -44,10 +45,17 @@ import type {
 export const system = {
   health: () => get<Health>("/health"),
   me: () => get<Me>("/me"),
-  /** This workstation's storage mounts (needs X-WAH-Workstation). */
-  mounts: () => get<WorkstationMount[]>("/workstation/mounts"),
   changePassword: (current_password: string, new_password: string) =>
     post<SessionUser>("/auth/change-password", { current_password, new_password }),
+};
+
+/** This Mac on the server (needs X-WAH-Workstation); it adds itself through the bridge. */
+export const thisMac = {
+  get: () => get<Workstation>("/workstation"),
+  update: (body: WorkstationUpdate) => patch<Workstation>("/workstation", body),
+  setFolder: (location: string, mount_path: string) =>
+    put<WorkstationMount>(`/workstation/mounts/${location}`, { mount_path }),
+  clearFolder: (location: string) => remove(`/workstation/mounts/${location}`),
 };
 
 /** Admin-defined project fields (Program, Publish date …); archived ones left out. */

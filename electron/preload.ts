@@ -25,6 +25,10 @@ const launcher: LauncherBridge = {
     logout: () => invoke("auth:logout"),
   },
   api: { request: (req) => invoke("api:request", req) },
+  thisMac: {
+    register: () => invoke("this-mac:register"),
+    connected: (folders) => invoke("this-mac:connected", folders),
+  },
   events: {
     start: () => invoke("events:start"),
     stop: () => invoke("events:stop"),

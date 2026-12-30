@@ -28,7 +28,7 @@ export interface UpdaterStatus {
 export interface UpdaterDeps {
   /** GET /api/v1/software (promoted builds only). */
   fetchSoftware: () => Promise<SoftwareRelease[]>;
-  nasMountPath: () => string;
+  nasMountPath: () => Promise<string>;
   launcher: {
     currentVersion: string;
     stage: (release: SoftwareRelease, nasMount: string) => Promise<StagedLauncher>;
@@ -110,7 +110,7 @@ export class Updater {
     try {
       const releases = await this.deps.fetchSoftware();
       const find = (pkg: string) => releases.find((r) => r.package === pkg);
-      const nas = this.deps.nasMountPath();
+      const nas = await this.deps.nasMountPath();
       this.update({ launcher: await this.checkLauncher(find("launcher"), nas) });
       this.update({ plugin: await this.checkPlugin(find("resolve_plugin"), nas) });
     } catch (err) {

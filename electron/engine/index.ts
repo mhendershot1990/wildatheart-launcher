@@ -41,10 +41,7 @@ let quitHook: ReturnType<typeof installUpdateOnQuit> | null = null;
 
 function installQuit(): void {
   const stopHelper = () => engine.stop();
-  updater = createElectronUpdater(
-    { ...session, nasMountPath: () => readSettings().nasMountPath },
-    (s) => broadcast("updater:status", s),
-  );
+  updater = createElectronUpdater(session, (s) => broadcast("updater:status", s));
   quitHook = updater
     ? installUpdateOnQuit(updater, {
         // Ask while the helper still answers: no swap with unfinished jobs or unsent events.

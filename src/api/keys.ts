@@ -21,7 +21,8 @@ export const keys = {
   // Prefix of every copy-plan preview (the wizard keys each by its values).
   planPreview: ["plan-preview"] as const,
   issues: (offload: string) => ["offload", offload, "issues"] as const,
-  mounts: ["workstation-mounts"] as const,
+  thisMac: ["this-mac"] as const,
+  connectedFolders: (folders: string[]) => ["connected-folders", folders] as const,
   copydStatus: ["copyd", "status"] as const,
   copydJobs: ["copyd", "jobs"] as const,
   copyQueue: ["copyd", "queue"] as const,

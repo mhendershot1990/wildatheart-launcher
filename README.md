@@ -36,7 +36,7 @@ npm run dev        # Vite + Electron with hot reload
 #   uv run wah-server migrate && uv run wah-server create-admin --username you
 #   uv run wah-server serve --port 8000
 npm run dev:local  # same, with the server URL forced to http://127.0.0.1:8000 for this run
-#   WAH_WORKSTATION_ID=<uuid> npm run dev:local   also forces the workstation id (offloads need it)
+#   WAH_WORKSTATION_ID=<uuid> npm run dev:local   also forces the id this Mac gets at sign-in
 npm run lint       # eslint + prettier --check
 npm run typecheck
 npm test           # vitest: every screen renders from fixture API responses

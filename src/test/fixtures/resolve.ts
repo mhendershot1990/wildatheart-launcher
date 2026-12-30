@@ -9,6 +9,7 @@ import type {
 } from "@/api/resolveTypes";
 import type { ClipDetail } from "@/api/types";
 import { clips } from "./media";
+import { mounts } from "./offload";
 
 // Shapes as wah-server sends them (captured from `wah-server dev-seed` on port 8006).
 
@@ -44,6 +45,7 @@ export const workstations: Workstation[] = [
     uuid: "w-9",
     hostname: "dit-cart.local",
     display_name: "DIT-CART",
+    mounts,
     is_render_node: true,
     last_seen_at: "2026-12-07T19:00:00Z",
     version: 1,
@@ -52,6 +54,7 @@ export const workstations: Workstation[] = [
     uuid: "w-2",
     hostname: "render-02.local",
     display_name: "RENDER-02",
+    mounts: [],
     is_render_node: true,
     last_seen_at: "2026-12-07T19:00:00Z",
     version: 1,

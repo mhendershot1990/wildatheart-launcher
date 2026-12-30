@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { useOffloads, useProject, useRolls, useVolumes, useWorkstationMounts } from "@/api/queries";
+import { useOffloads, useProject, useRolls, useVolumes } from "@/api/queries";
+import { useThisMac } from "@/api/thisMac";
 import type { ManifestFile } from "../../../shared/copyd";
 import { destinationChoices, type DestinationChoice } from "./destinations";
 import { ancestors, excludePaths, planItems } from "./planItems";
@@ -24,13 +25,13 @@ import { isBig, previewProblem, usePlanPreview, useWaitingPaths } from "./usePla
 // for the current values, and what keeps each step from continuing.
 
 function useChoices(source: OffloadSource, folders: string[]) {
-  const mounts = useWorkstationMounts();
+  const mac = useThisMac();
   const volumes = useVolumes().data ?? [];
-  const locationsHint = mounts.isError
-    ? "Locations unavailable: set this workstation's ID in Settings → Server."
+  const locationsHint = mac.isError
+    ? "Locations unavailable: this Mac isn't set up on the server. See Settings → This Mac."
     : null;
   return {
-    choices: destinationChoices({ source, mounts: mounts.data, volumes, folders }),
+    choices: destinationChoices({ source, mounts: mac.data?.mounts, volumes, folders }),
     locationsHint,
   };
 }

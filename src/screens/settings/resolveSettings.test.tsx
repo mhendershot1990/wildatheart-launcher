@@ -22,7 +22,7 @@ describe("Settings → Resolve", () => {
     expect(await screen.findByLabelText("Resolve Studio installed: ok")).toBeTruthy();
     expect(screen.getByText("Version 20.2.0 (build 20.2.00013)")).toBeTruthy();
     expect(screen.getByLabelText("External scripting: ok")).toBeTruthy();
-    expect(await screen.findByLabelText("Render node on the server: ok")).toBeTruthy();
+    expect(await screen.findByLabelText("Can run Resolve jobs: ok")).toBeTruthy();
     expect(screen.getByLabelText("Headless worker: ok")).toBeTruthy();
     // Server config, read-only.
     expect(await screen.findByText("WAH Proxy")).toBeTruthy();
@@ -44,8 +44,6 @@ describe("Settings → Resolve", () => {
     expect(screen.getByLabelText("Resolve running: warn")).toBeTruthy();
     expect(screen.getByText(/-nogui/)).toBeTruthy();
     expect(screen.getByText(/uv run wah-resolve-worker/)).toBeTruthy();
-    // Producers can't read workstations: unknown, not a guess.
-    expect(screen.getByLabelText("Render node on the server: unknown")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Resolve: Resolve scripting is off" })).toBeTruthy();
 
     const calls = vi.mocked(bridge.resolve.status).mock.calls.length;
