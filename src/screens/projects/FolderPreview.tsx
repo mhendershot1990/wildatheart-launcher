@@ -23,17 +23,19 @@ function useSettled<T>(value: T): T {
 }
 
 /** "Program, Publish date" for missing template names ("program", "publish_date.year"). The code
- *  fills itself in, so a missing one means the answers it is made from. */
+ *  fills itself in, so a missing one means the answers and name it is made from. */
 function missingLabels(
   missing: string[],
   fields: ProjectField[],
-  answers: ProjectFolderPreviewRequest["fields"],
+  request: ProjectFolderPreviewRequest,
 ): string {
-  const forCode = fields.filter((f) => f.required && answers[f.key] === undefined);
+  const forCode = fields
+    .filter((f) => f.required && request.fields[f.key] === undefined)
+    .map((f) => f.label);
+  if (!request.name) forCode.push("Project name");
   const label = (name: string) => {
     const key = name.split(".")[0];
-    if (key === "project_code")
-      return forCode.length ? forCode.map((f) => f.label) : "Project name";
+    if (key === "project_code") return forCode.length ? forCode : "Project code";
     if (key === "title") return "Project name";
     return fields.find((f) => f.key === key)?.label ?? key;
   };
@@ -71,10 +73,10 @@ function Notes({
 interface FolderProps {
   preview?: ProjectFolderPreview;
   fields: ProjectField[];
-  answers: ProjectFolderPreviewRequest["fields"];
+  request: ProjectFolderPreviewRequest;
 }
 
-function Folder({ preview, fields, answers }: FolderProps) {
+function Folder({ preview, fields, request }: FolderProps) {
   if (preview?.root_path) {
     return (
       <div className="mt-1 break-all font-mono text-fg" aria-label="Project folder">
@@ -87,7 +89,7 @@ function Folder({ preview, fields, answers }: FolderProps) {
   return (
     <div className="mt-1 text-faint">
       {missing.length
-        ? `Fill in ${missingLabels(missing, fields, answers)} to see the folder.`
+        ? `Fill in ${missingLabels(missing, fields, request)} to see the folder.`
         : "…"}
     </div>
   );
@@ -128,7 +130,7 @@ export function FolderPreview({
   return (
     <div className="rounded-md border border-line bg-bg px-3 py-2 text-xs">
       <div className="text-faint">{heading(data, current)}</div>
-      <Folder preview={data} fields={fields} answers={request.fields} />
+      <Folder preview={data} fields={fields} request={request} />
       {request.code && (
         <div className="mt-1 text-faint">
           Project code <span className="font-mono text-fg">{request.code}</span>

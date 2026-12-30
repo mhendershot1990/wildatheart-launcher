@@ -129,7 +129,7 @@ const group = (code: string, label: string, n: number) => ({
 
 const noGroups = { group_key: null, group_label: null, groups: [] };
 
-/** GET /project-fields: the example playbook's three fields. */
+/** GET /project-fields: the example playbook's two fields. */
 export const projectFields: ProjectField[] = [
   {
     uuid: "f-program",
@@ -162,29 +162,17 @@ export const projectFields: ProjectField[] = [
     ...noGroups,
     options: [],
   },
-  {
-    uuid: "f-title",
-    key: "short_title",
-    label: "Short title",
-    field_type: "text",
-    required: true,
-    pattern: "[A-Za-z0-9]+(-[A-Za-z0-9]+)*",
-    sort_order: 3,
-    archived_at: null,
-    version: 1,
-    ...noGroups,
-    options: [],
-  },
 ];
 
 /** POST /projects/folder-preview, the playbook's template filled from the request; the code
  *  template is `{program}-{year}-{seq:03}` with no projects yet. */
 export function folderPreviewFor(body: ProjectFolderPreviewRequest): ProjectFolderPreview {
   const f = body.fields;
-  const missing = ["program", "publish_date", "short_title"].filter((k) => f[k] === undefined);
+  const missing = ["program", "publish_date"].filter((k) => f[k] === undefined);
+  if (!body.code) missing.push("project_code");
   const category = f.program === "CAP" ? "02_PODCASTS" : "01_EVENTS";
   const date = String(f.publish_date ?? "");
-  const path = `${category}/${f.program}/${date.slice(0, 4)}/${date}_${f.program}_${f.short_title}`;
+  const path = `${category}/${f.program}/${date.slice(0, 4)}/${date}_${body.code}`;
   return {
     storage_root: "primary",
     storage_root_label: "Production NAS",
