@@ -30,7 +30,7 @@ function AgentKeyModal({ onClose }: { onClose: () => void }) {
     >
       <Field
         label="API key"
-        hint="A copy_agent key bound to this workstation, created in the server admin UI."
+        hint="A copy_agent key for this Mac, made on the server under API keys."
       >
         <Input
           type="password"
@@ -92,7 +92,7 @@ export function CopyEngineSettings() {
   return (
     <Section
       title="Copy engine"
-      body="wah-copyd copies and verifies cards on this workstation and reports to the server. Its events go out with the copy agent key, or with your session when no key is set."
+      body="Copies and verifies files on this Mac, and reports to the server. Without a key it reports as whoever is signed in."
     >
       <EngineRows status={status} />
       <Row label="Agent key">

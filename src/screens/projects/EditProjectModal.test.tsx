@@ -83,7 +83,7 @@ describe("Edit project", () => {
     await openEdit({ has_files: true });
     expect(screen.getByLabelText<HTMLInputElement>(/^Project code/).disabled).toBe(true);
     expect(screen.getByText("Locked: this project already has files.")).toBeTruthy();
-    expect(screen.getByText(/The folder stays at/).textContent).toContain(FOLDER);
+    expect(screen.getByText(/so the folder stays at/).textContent).toContain(FOLDER);
     expect(screen.queryByLabelText("Project folder")).toBeNull();
   });
 });

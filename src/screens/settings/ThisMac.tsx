@@ -1,16 +1,21 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router";
 import { FolderOpen, Laptop } from "lucide-react";
 import { bridge } from "@/api/client";
 import { useStorageRoots } from "@/api/queries";
+import { useResolveReadiness } from "@/api/useResolveReadiness";
 import type { Workstation } from "@/api/resolveTypes";
 import { useConnectedFolders, useSetFolder, useThisMac, useUpdateThisMac } from "@/api/thisMac";
 import type { StorageRoot } from "@/api/types";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, Toggle } from "@/components/ui/Field";
+import { MoreOptions } from "@/components/ui/MoreOptions";
 import { EmptyState } from "@/components/ui/Panel";
 import { Dot } from "@/components/ui/StatusPill";
 import { useSession } from "@/state/session";
-import { Section } from "./fields";
+import { CopyEngineSettings } from "./CopyEngineSettings";
+import { Section, SettingInput } from "./fields";
+import { ResolveChecks } from "./ResolveChecks";
 
 /** Roles that can offload may set up the Mac they work on (server: workstation.own). */
 const OWNERS = new Set(["admin", "producer", "assistant"]);
@@ -89,6 +94,18 @@ function Folders({ mac }: { mac: Workstation }) {
   });
 }
 
+/** Whether Resolve is ready, in one line; the checks are under More options. */
+function ResolveLine() {
+  const { readiness } = useResolveReadiness();
+  if (!readiness) return null;
+  return (
+    <p className="flex items-center gap-1.5 text-xs text-muted">
+      <Dot tone={readiness.tone} />
+      {readiness.summary}
+    </p>
+  );
+}
+
 function MacForm({ mac }: { mac: Workstation }) {
   const update = useUpdateThisMac();
   const owner = OWNERS.has(useSession().info?.user.role ?? "");
@@ -112,12 +129,13 @@ function MacForm({ mac }: { mac: Workstation }) {
           checked={mac.is_render_node}
           onChange={(on) => update.mutate({ is_render_node: on })}
         />
+        {mac.is_render_node && <ResolveLine />}
       </Section>
     </fieldset>
   );
 }
 
-export function ThisMac() {
+function MacSetup() {
   const mac = useThisMac();
   if (mac.isPending) return null;
   if (mac.data) return <MacForm mac={mac.data} />;
@@ -127,5 +145,24 @@ export function ThisMac() {
       title="This Mac isn't set up yet"
       body="It adds itself when someone who can offload signs in and the server can be reached."
     />
+  );
+}
+
+export function ThisMac() {
+  // The title bar's Resolve dot opens the checks directly.
+  const [params] = useSearchParams();
+  return (
+    <>
+      <MacSetup />
+      <div className="py-6">
+        <MoreOptions forceOpen={params.has("more")}>
+          <Section title="DaVinci Resolve" body="What this Mac needs to run Resolve jobs.">
+            <ResolveChecks />
+            <SettingInput name="resolveAppPath" label="Resolve Studio app" />
+          </Section>
+          <CopyEngineSettings />
+        </MoreOptions>
+      </div>
+    </>
   );
 }

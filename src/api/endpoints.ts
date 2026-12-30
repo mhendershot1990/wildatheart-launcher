@@ -100,7 +100,6 @@ export const projects = {
 export const pipeline = {
   storageRoots: () => get<StorageRoot[]>("/storage-roots"),
   assetTypes: () => get<AssetType[]>("/asset-types"),
-  workflows: () => get<Workflow[]>("/workflows"),
 };
 
 export const clips = {

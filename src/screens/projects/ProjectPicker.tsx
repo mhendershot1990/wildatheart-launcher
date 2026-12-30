@@ -9,7 +9,6 @@ import { PageHeader } from "@/components/ui/Panel";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { QueryState } from "@/components/ui/QueryState";
 import { Segmented } from "@/components/ui/Tabs";
-import { formatFps } from "@/lib/format";
 import { useSession } from "@/state/session";
 import { NewProjectModal } from "./NewProjectModal";
 
@@ -48,11 +47,10 @@ function ProjectCard({ project, onOpen }: { project: Project; onOpen: () => void
             Archived
           </span>
         )}
-        <span className="ml-auto text-[11px] text-faint">{formatFps(project.default_fps)} fps</span>
       </div>
       <div>
         <div className="text-[15px] font-semibold group-hover:text-accent">{project.name}</div>
-        <div className="text-xs text-muted">{project.client ?? "—"}</div>
+        {project.client && <div className="text-xs text-muted">{project.client}</div>}
       </div>
       <SecuredBar project={project} />
       <div className="flex items-center gap-1.5 truncate font-mono text-[11px] text-faint">
@@ -87,7 +85,7 @@ export function ProjectPicker() {
     <div className="flex-1 overflow-auto">
       <PageHeader
         title="Projects"
-        subtitle="Pick a production to browse media, offload cards and run transcodes."
+        subtitle="Pick a project to see its media, offload to it or send clips to Resolve."
         actions={
           <>
             <Search value={query} onChange={setQuery} placeholder="Search projects…" />
@@ -106,7 +104,7 @@ export function ProjectPicker() {
         empty={{
           icon: <FolderOpen size={28} />,
           title: "No projects yet",
-          body: "A producer creates projects here or in the server admin UI.",
+          body: "A producer creates projects here or in the server's admin pages.",
         }}
       >
         {(rows) => (

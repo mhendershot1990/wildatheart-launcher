@@ -17,9 +17,14 @@ export function Field({
     <label className="flex flex-col gap-1.5">
       <span className="text-xs font-medium text-muted">{label}</span>
       {children}
-      {hint && <span className="text-[11px] text-faint">{hint}</span>}
+      {hint && <span className="text-[11px] text-faint empty:hidden">{hint}</span>}
     </label>
   );
+}
+
+/** What's wrong with a field, else a note about it. */
+export function Hint({ problem, note }: { problem?: string | null; note?: ReactNode }) {
+  return problem ? <span className="text-err">{problem}</span> : note;
 }
 
 export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {

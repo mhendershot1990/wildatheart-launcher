@@ -28,7 +28,7 @@ export function useSendBlocked(): string | null {
 function thisMachine(reason: string | null | undefined): TargetOption {
   return {
     kind: "workstation",
-    label: "This workstation (headless Resolve)",
+    label: "This Mac",
     disabled: reason === undefined ? "Checking Resolve on this Mac…" : reason,
   };
 }
@@ -42,8 +42,8 @@ export function useTargets(): TargetOption[] {
     thisMachine(readiness ? readiness.here.reason : undefined),
     {
       kind: "any_render_node",
-      label: "Any render node",
-      disabled: nodes?.length === 0 ? "No workstation is a render node on the server." : null,
+      label: "Any Mac that runs Resolve jobs",
+      disabled: nodes?.length === 0 ? "No Mac can run Resolve jobs yet." : null,
     },
     { kind: "session", label: "My open Resolve (plugin)", disabled: PLUGIN_NOT_BUILT },
   ];

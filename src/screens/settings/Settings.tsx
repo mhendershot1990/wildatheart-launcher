@@ -4,20 +4,15 @@ import { useSearchParams } from "react-router";
 import { bridge } from "@/api/client";
 import { PageHeader } from "@/components/ui/Panel";
 import { Tabs } from "@/components/ui/Tabs";
+import { AccountSettings } from "./AccountSettings";
 import { Section, SettingToggle } from "./fields";
-import { AccountSettings, ServerSettings } from "./SettingsSections";
-import { ResolveSettings } from "./ResolveSettings";
-import { CopyEngineSettings } from "./CopyEngineSettings";
 import { ThisMac } from "./ThisMac";
 
-type Tab = "mac" | "server" | "account" | "copy" | "resolve" | "general";
+type Tab = "mac" | "account" | "general";
 
 const TABS: ReadonlyArray<{ id: Tab; label: string }> = [
   { id: "mac", label: "This Mac" },
-  { id: "server", label: "Server" },
   { id: "account", label: "Account" },
-  { id: "copy", label: "Copy engine" },
-  { id: "resolve", label: "Resolve" },
   { id: "general", label: "General" },
 ];
 
@@ -44,22 +39,19 @@ function GeneralSettings() {
 
 const PANES: Record<Tab, () => ReactNode> = {
   mac: ThisMac,
-  server: ServerSettings,
   account: AccountSettings,
-  copy: CopyEngineSettings,
-  resolve: ResolveSettings,
   general: GeneralSettings,
 };
 
 export function Settings() {
-  // The tab lives in the URL, so the title bar's Resolve dot can open Settings → Resolve.
+  // The tab lives in the URL, so other screens can link to it.
   const [params, setParams] = useSearchParams();
   const tab = TABS.find((t) => t.id === params.get("tab"))?.id ?? "mac";
   const setTab = (next: Tab) => setParams({ tab: next }, { replace: true });
   const Pane = PANES[tab];
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <PageHeader title="Settings" subtitle="Settings for this Mac." />
+      <PageHeader title="Settings" />
       <Tabs tabs={TABS} value={tab} onChange={setTab} />
       <div className="flex-1 overflow-auto px-6">
         <Pane />

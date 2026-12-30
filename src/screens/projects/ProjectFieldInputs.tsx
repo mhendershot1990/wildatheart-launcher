@@ -1,11 +1,20 @@
 import type { ProjectField, ProjectFieldOption } from "@/api/types";
-import { Field, Input, Select } from "@/components/ui/Field";
+import { Field, Hint, Input, Select } from "@/components/ui/Field";
+import { slug } from "./projectCode";
 
 // Inputs for the admin-defined project fields (Admin → Project fields: Program, Publish date …).
 // Which fields exist comes from GET /project-fields, so nothing here names a studio's fields.
 
 /** What the user typed or picked, by field key; "" when left empty. */
 export type FieldValues = Record<string, string>;
+
+/** The value to save: text that breaks the field's rule loses its spaces and signs if that fixes it. */
+function cleaned(field: ProjectField, raw: string | undefined): string {
+  const value = (raw ?? "").trim();
+  if (patternProblem(field, value) === null) return value;
+  const simple = slug(value);
+  return patternProblem(field, simple) === null ? simple : value;
+}
 
 /** The `fields` to send: empty ones left out, numbers as numbers. */
 export function fieldPayload(
@@ -14,7 +23,7 @@ export function fieldPayload(
 ): Record<string, string | number> {
   const out: Record<string, string | number> = {};
   for (const field of fields) {
-    const value = (values[field.key] ?? "").trim();
+    const value = cleaned(field, values[field.key]);
     if (value === "") continue;
     out[field.key] = field.field_type === "number" ? Number(value) : value;
   }
@@ -23,7 +32,7 @@ export function fieldPayload(
 
 /** Why a typed value won't be accepted, or null. Mirrors the server's checks. */
 export function fieldProblem(field: ProjectField, raw: string | undefined): string | null {
-  const value = (raw ?? "").trim();
+  const value = cleaned(field, raw);
   if (value === "") return field.required ? "Required" : null;
   if (field.field_type === "number" && Number.isNaN(Number(value))) return "Must be a number";
   return patternProblem(field, value);
@@ -31,7 +40,9 @@ export function fieldProblem(field: ProjectField, raw: string | undefined): stri
 
 function patternProblem(field: ProjectField, value: string): string | null {
   if (field.field_type !== "text" || !field.pattern) return null;
-  return matches(field.pattern, value) ? null : `Must match ${field.pattern}`;
+  return matches(field.pattern, value)
+    ? null
+    : `Doesn't fit the format set for this field: ${field.pattern}`;
 }
 
 function matches(pattern: string, value: string): boolean {
@@ -120,22 +131,25 @@ export function ProjectFieldInputs({
   onChange: (key: string, value: string) => void;
   /** Messages from the server's 422, by field key. */
   errors: Record<string, string>;
-  /** Show "Required" and pattern hints only after the user tried to create. */
+  /** Say what's wrong only after the user tried to save. */
   touched: boolean;
 }) {
   return (
     <>
       {fields.map((field) => {
-        const problem = touched ? fieldProblem(field, values[field.key]) : null;
+        const raw = values[field.key] ?? "";
+        const problem = touched ? fieldProblem(field, raw) : null;
+        const saved = cleaned(field, raw);
+        const note = saved === raw.trim() ? null : `Saved as ${saved}`;
         return (
           <Field
             key={field.key}
-            label={field.required ? `${field.label} *` : field.label}
-            hint={errors[field.key] ?? problem ?? `{${field.key}} in path templates`}
+            label={field.label}
+            hint={<Hint problem={errors[field.key] ?? problem} note={note} />}
           >
             <FieldInput
               field={field}
-              value={values[field.key] ?? ""}
+              value={raw}
               onChange={(value) => onChange(field.key, value)}
             />
           </Field>

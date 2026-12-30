@@ -47,7 +47,7 @@ function ConnectionForm({ initial }: { initial: LauncherSettings }) {
     );
 
   return (
-    <div className="flex flex-col gap-3 border-t border-line pt-4">
+    <div className="flex flex-col gap-3">
       <Field label="Server">
         <Input
           className="font-mono"

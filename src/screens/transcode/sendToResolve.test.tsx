@@ -37,12 +37,11 @@ describe("Transcode jobs", () => {
     expect(await screen.findByText("render (3/3)")).toBeTruthy();
     expect(screen.getAllByText("Proxies").length).toBeGreaterThan(0);
     expect(screen.getByText("2/6 done")).toBeTruthy();
-    expect(screen.getAllByText("This workstation")).toHaveLength(4);
+    expect(screen.getAllByText("This Mac")).toHaveLength(4);
     // Producers may cancel any job that hasn't finished.
     expect(screen.getAllByRole("button", { name: "Cancel" })).toHaveLength(3);
     expect(screen.getByText("By hand")).toBeTruthy();
     expect(await screen.findByText("Card to proxies")).toBeTruthy();
-    expect(screen.getByText(/Only admins can list workstations/)).toBeTruthy();
   });
 
   it("moves a queued job in front of the one before it", async () => {
@@ -59,7 +58,7 @@ describe("Transcode jobs", () => {
 });
 
 describe("Send to Resolve", () => {
-  it("sends whole rolls to this workstation with POST /resolve-jobs", async () => {
+  it("sends whole rolls to this Mac with POST /resolve-jobs", async () => {
     const bridge = installFakeBridge();
     const m = await openJobs();
     await m.findByRole("option", { name: "Proxies" });
@@ -112,13 +111,13 @@ describe("Send to Resolve", () => {
 });
 
 describe("Send to Resolve: what can't be sent", () => {
-  it("disables this workstation, with the reason, when Resolve isn't installed", async () => {
+  it("disables this Mac, with the reason, when Resolve isn't installed", async () => {
     const bridge = installFakeBridge();
     bridge.resolve.status = vi.fn(async () => ({ ...resolveReady, installed: false }));
     const m = await openJobs();
-    const here = await m.findByRole("option", { name: /This workstation.*unavailable/ });
+    const here = await m.findByRole("option", { name: /This Mac.*unavailable/ });
     expect((here as HTMLOptionElement).disabled).toBe(true);
-    // Any render node is still allowed; the plugin target never is.
+    // Any other Mac is still allowed; the plugin target never is.
     const select = m.getByRole("combobox", { name: /^Run on/ }) as HTMLSelectElement;
     expect(select.value).toBe("any_render_node");
     const plugin = m.getByRole("option", { name: /My open Resolve.*unavailable/ });

@@ -88,7 +88,6 @@ export interface ProjectCreate {
   client?: string | null;
   /** Admins only. Empty: the server names the folder from the project folder template. */
   root_path?: string | null;
-  default_fps?: string | null;
   required_copies: number;
   /** Project field values by key (GET /project-fields says which exist). */
   fields?: Record<string, string | number>;

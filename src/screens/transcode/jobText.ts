@@ -20,10 +20,10 @@ export function stepText(job: ResolveJob): string {
 }
 
 export function targetText(job: ResolveJob, me: string, name: (uuid: string) => string) {
-  if (job.target === "any_render_node") return "Any render node";
+  if (job.target === "any_render_node") return "Any Mac";
   if (job.target === "session") return "Resolve plugin";
   const station = job.target_workstation_uuid ?? "";
-  return station === me ? "This workstation" : name(station);
+  return station === me ? "This Mac" : name(station);
 }
 
 /** What to move a queued job in front of (null: the end); left out: it can't move that way. */
