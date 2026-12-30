@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "@/App";
+import type { ProjectField } from "@/api/types";
 import { AddShootDay } from "@/screens/offload/QuickAdd";
 import { installFakeBridge } from "@/test/fakeBridge";
 import { projectFields, shootDays } from "@/test/fixtures/projects";
@@ -34,6 +35,25 @@ async function openBlank(setup?: (bridge: ReturnType<typeof installFakeBridge>) 
   return bridge;
 }
 
+const editor: ProjectField = {
+  ...projectFields[1],
+  uuid: "f-editor",
+  key: "editor",
+  label: "Editor",
+  field_type: "text",
+  pattern: "[A-Za-z0-9]+(-[A-Za-z0-9]+)*",
+};
+
+/** Adds a text question to the project fields. */
+const withField = (field: ProjectField) => (bridge: ReturnType<typeof installFakeBridge>) => {
+  const real = vi.mocked(bridge.api.request).getMockImplementation()!;
+  vi.mocked(bridge.api.request).mockImplementation(async (req) =>
+    req.path === "/project-fields"
+      ? { ok: true, status: 200, data: [...projectFields, field] }
+      : real(req),
+  );
+};
+
 async function openModal(setup?: (bridge: ReturnType<typeof installFakeBridge>) => void) {
   const bridge = await openBlank(setup);
   type("Project code", "WAH-042");
@@ -46,32 +66,19 @@ describe("New project", () => {
     const bridge = await openModal();
     type("Program", "WAHR");
     type("Publish date", "2026-03-01");
-    type("Short title", "Grace-Interview");
     await press();
     await waitFor(() => expect(posts(bridge, "/projects")).toHaveLength(1));
     const body = posts(bridge, "/projects")[0].body as Record<string, unknown>;
-    expect(body.fields).toEqual({
-      program: "WAHR",
-      publish_date: "2026-03-01",
-      short_title: "Grace-Interview",
-    });
+    expect(body.fields).toEqual({ program: "WAHR", publish_date: "2026-03-01" });
   });
 
   it("asks only the name and required fields up front", async () => {
-    await openBlank((bridge) => {
-      const real = vi.mocked(bridge.api.request).getMockImplementation()!;
-      const editor = { ...projectFields[2], key: "editor", label: "Editor", required: false };
-      vi.mocked(bridge.api.request).mockImplementation(async (req) =>
-        req.path === "/project-fields"
-          ? { ok: true, status: 200, data: [...projectFields, editor] }
-          : real(req),
-      );
-    });
+    await openBlank(withField({ ...editor, required: false }));
     const all = [
       ...screen.getByLabelText("Program").closest("div")!.querySelectorAll("[aria-label]"),
     ];
     const front = all.filter((el) => !el.closest("details")).map((el) => el.ariaLabel);
-    expect(front).toEqual(["Program", "Project name", "Short title", "Publish date"]);
+    expect(front).toEqual(["Program", "Project name", "Publish date"]);
     expect(screen.getByLabelText("Editor").closest("details")?.open).toBe(false);
   });
 
@@ -89,8 +96,8 @@ describe("New project", () => {
   });
 
   it("won't create until required fields are filled and valid", async () => {
-    const bridge = await openModal();
-    type("Short title", "???");
+    const bridge = await openModal(withField(editor));
+    type("Editor", "???");
     await press();
     expect(await screen.findAllByText("Required")).toHaveLength(2);
     expect(screen.getByText(/Doesn't fit the format/)).toBeTruthy();
@@ -100,14 +107,14 @@ describe("New project", () => {
 
 describe("New project folder preview", () => {
   it("says what's missing, then shows where the project will be filed", async () => {
-    await openModal();
-    expect(await screen.findByText(/Fill in Program, Publish date, Short title/)).toBeTruthy();
+    await openBlank();
+    expect(await screen.findByText(/Fill in Program, Publish date, Project name/)).toBeTruthy();
+    type("Project code", "WAHR-Spring-Retreat");
     type("Program", "WAHR");
     type("Publish date", "2026-03-14");
-    type("Short title", "Spring-Retreat");
     const folder = await screen.findByLabelText("Project folder", {}, { timeout: 2000 });
     expect(folder.textContent).toBe(
-      "Production NAS / 01_EVENTS/WAHR/2026/2026-03-14_WAHR_Spring-Retreat",
+      "Production NAS / 01_EVENTS/WAHR/2026/2026-03-14_WAHR-Spring-Retreat",
     );
   });
 });
@@ -150,7 +157,6 @@ describe("New project suggested code", () => {
     type("Project name", "Grace interview");
     type("Program", "CAP");
     type("Publish date", "2026-03-01");
-    type("Short title", "Grace");
     await waitFor(() => expect(code().value).toBe("CAP-2026-001"), { timeout: 4000 });
     await press();
     await waitFor(() => expect(posts(bridge, "/projects")).toHaveLength(1));
@@ -168,19 +174,23 @@ describe("New project without a code template", () => {
     });
   };
 
-  it("makes the code from the answers, and cleans up the short title", async () => {
+  it("makes the code from the program and the name", async () => {
     const bridge = await openBlank(withoutTemplate);
     type("Project name", "Men's Retreat");
     type("Program", "WAHR");
     type("Publish date", "2026-03-01");
-    type("Short title", "Men's Retreat");
-    expect(screen.getByText("Saved as Mens-Retreat")).toBeTruthy();
     await press();
     await waitFor(() => expect(posts(bridge, "/projects")).toHaveLength(1));
     expect(posts(bridge, "/projects")[0].body).toMatchObject({
       code: "WAHR-Mens-Retreat",
-      fields: { short_title: "Mens-Retreat" },
+      name: "Men's Retreat",
     });
+  });
+
+  it("cleans up a text answer to fit its format", async () => {
+    await openBlank(withField(editor));
+    type("Editor", "Pat O'Neil");
+    expect(screen.getByText("Saved as Pat-ONeil")).toBeTruthy();
   });
 
   it("opens More options when something in there stops it", async () => {
@@ -188,7 +198,6 @@ describe("New project without a code template", () => {
     type("Project name", "Grace");
     type("Program", "WAHR");
     type("Publish date", "2026-03-01");
-    type("Short title", "Grace");
     type("Required copies", "0");
     const options = screen.getByLabelText("Required copies").closest("details")!;
     expect(options.open).toBe(false);

@@ -7,10 +7,10 @@ import { projects } from "@/test/fixtures/projects";
 
 afterEach(cleanup);
 
-const FOLDER = "01_EVENTS/WAHR/2026/2026-03-14_WAHR_Spring-Retreat";
+const FOLDER = "01_EVENTS/WAHR/2026/2026-03-14_WAH-2026-014";
 
 const filed: Partial<Project> = {
-  fields: { program: "WAHR", publish_date: "2026-03-14", short_title: "Spring-Retreat" },
+  fields: { program: "WAHR", publish_date: "2026-03-14" },
   root_path: FOLDER,
   version: 4,
 };
@@ -48,7 +48,7 @@ describe("Edit project", () => {
     expect(screen.getByLabelText<HTMLInputElement>("Project code").value).toBe("WAH-2026-014");
     expect(screen.getByLabelText<HTMLInputElement>("Project name").value).toBe("Northern Lights");
     expect(screen.getByLabelText<HTMLSelectElement>("Program").value).toBe("WAHR");
-    expect(screen.getByLabelText<HTMLInputElement>("Short title").value).toBe("Spring-Retreat");
+    expect(screen.getByLabelText<HTMLInputElement>("Publish date").value).toBe("2026-03-14");
   });
 
   it("sends only the changed keys, with the project's version", async () => {
@@ -56,7 +56,7 @@ describe("Edit project", () => {
     const save = screen.getByRole<HTMLButtonElement>("button", { name: "Save changes" });
     expect(save.disabled).toBe(true);
     type("Project name", "Northern Lights II");
-    type("Short title", "Spring-Retreat-II");
+    type("Publish date", "2026-03-15");
     fireEvent.click(save);
     await waitFor(() => expect(patches(bridge)).toHaveLength(1));
     const req = patches(bridge)[0];
@@ -64,7 +64,7 @@ describe("Edit project", () => {
     expect(req.ifMatch).toBe(4);
     expect(req.body).toEqual({
       name: "Northern Lights II",
-      fields: { short_title: "Spring-Retreat-II" },
+      fields: { publish_date: "2026-03-15" },
     });
   });
 
@@ -72,10 +72,10 @@ describe("Edit project", () => {
     await openEdit();
     expect(await screen.findByText("Folder stays at", {}, { timeout: 2000 })).toBeTruthy();
     expect(screen.queryByText(/Another project already uses/)).toBeNull();
-    type("Short title", "Autumn-Retreat");
+    type("Project code", "WAHR-Autumn-Retreat");
     expect(await screen.findByText("Folder moves to", {}, { timeout: 2000 })).toBeTruthy();
     expect(screen.getByLabelText("Project folder").textContent).toContain(
-      "2026-03-14_WAHR_Autumn-Retreat",
+      "2026-03-14_WAHR-Autumn-Retreat",
     );
   });
 
