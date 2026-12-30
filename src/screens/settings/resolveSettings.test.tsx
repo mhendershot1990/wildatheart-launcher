@@ -13,7 +13,7 @@ async function asAdmin() {
   return bridge;
 }
 
-describe("Settings → Resolve", () => {
+describe("Settings → This Mac: Resolve checks", () => {
   it("shows each check, and the title-bar dot opens it", async () => {
     await asAdmin();
     window.location.hash = "#/projects";
@@ -24,9 +24,7 @@ describe("Settings → Resolve", () => {
     expect(screen.getByLabelText("External scripting: ok")).toBeTruthy();
     expect(await screen.findByLabelText("Can run Resolve jobs: ok")).toBeTruthy();
     expect(screen.getByLabelText("Headless worker: ok")).toBeTruthy();
-    // Server config, read-only.
-    expect(await screen.findByText("WAH Proxy")).toBeTruthy();
-    expect(screen.getByText("open_project → import → render")).toBeTruthy();
+    expect(screen.getByLabelText("Headless worker: ok").closest("details")?.open).toBe(true);
   });
 
   it("gives a fix for each failing check and re-checks on demand", async () => {
@@ -37,7 +35,7 @@ describe("Settings → Resolve", () => {
       workerRunning: false,
       scripting: { state: "off" as const, mode: 0, file: "/x/config.dat" },
     }));
-    window.location.hash = "#/settings?tab=resolve";
+    window.location.hash = "#/settings?tab=mac&more";
     render(<App />);
     expect(await screen.findByLabelText("External scripting: failed")).toBeTruthy();
     expect(screen.getByText(/External scripting using: Local, then restart Resolve/)).toBeTruthy();

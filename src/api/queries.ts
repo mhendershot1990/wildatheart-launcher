@@ -40,9 +40,6 @@ export const usePathTemplates = (uuid: string, type: PathTemplate["type"]) =>
 export const useWorkflows = (uuid: string) =>
   useQuery({ queryKey: keys.workflows(uuid), queryFn: () => api.projects.workflows(uuid) });
 
-export const useStudioWorkflows = () =>
-  useQuery({ queryKey: keys.studioWorkflows, queryFn: api.pipeline.workflows });
-
 export const useStorageRoots = () =>
   useQuery({ queryKey: keys.storageRoots, queryFn: api.pipeline.storageRoots });
 

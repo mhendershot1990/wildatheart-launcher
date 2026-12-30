@@ -79,7 +79,6 @@ const ROUTES: Array<[RegExp, (m: RegExpMatchArray, req: ApiRequest) => unknown]>
     (_m, req) => pathTemplates.filter((p) => p.type === req.query?.type),
   ],
   [/^\/projects\/[^/]+\/workflows$/, () => workflows],
-  [/^\/workflows$/, () => workflows],
   [/^\/asset-types$/, () => assetTypes],
   [/^\/storage-roots$/, () => storageRoots],
   [/^\/render-presets$/, () => presets],

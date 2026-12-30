@@ -5,7 +5,7 @@ import * as api from "@/api/endpoints";
 import { keys } from "@/api/keys";
 import type { ProjectField, ProjectFolderPreview, ProjectFolderPreviewRequest } from "@/api/types";
 
-// "This project will be filed in …" under the New project form, from the server's
+// The folder and code a project gets, under the New project form, from the server's
 // POST /projects/folder-preview, so a wrong Program is caught before anything is created.
 // Edit project passes the project's `current` folder: then it says "Folder moves to …" or
 // "Folder stays at …" (the server reports its own folder as taken, which isn't a conflict).
@@ -22,15 +22,22 @@ function useSettled<T>(value: T): T {
   return settled;
 }
 
-/** "Program, Publish date" for missing template names ("program", "publish_date.year"). */
-function missingLabels(missing: string[], fields: ProjectField[]): string {
+/** "Program, Publish date" for missing template names ("program", "publish_date.year"). The code
+ *  fills itself in, so a missing one means the answers it is made from. */
+function missingLabels(
+  missing: string[],
+  fields: ProjectField[],
+  answers: ProjectFolderPreviewRequest["fields"],
+): string {
+  const forCode = fields.filter((f) => f.required && answers[f.key] === undefined);
   const label = (name: string) => {
     const key = name.split(".")[0];
-    if (key === "project_code") return "Project code";
+    if (key === "project_code")
+      return forCode.length ? forCode.map((f) => f.label) : "Project name";
     if (key === "title") return "Project name";
     return fields.find((f) => f.key === key)?.label ?? key;
   };
-  return [...new Set(missing.map(label))].join(", ");
+  return [...new Set(missing.flatMap(label))].join(", ");
 }
 
 /** Why the preview failed, in words; an older server has no folder-preview endpoint (404). */
@@ -61,7 +68,13 @@ function Notes({
   );
 }
 
-function Folder({ preview, fields }: { preview?: ProjectFolderPreview; fields: ProjectField[] }) {
+interface FolderProps {
+  preview?: ProjectFolderPreview;
+  fields: ProjectField[];
+  answers: ProjectFolderPreviewRequest["fields"];
+}
+
+function Folder({ preview, fields, answers }: FolderProps) {
   if (preview?.root_path) {
     return (
       <div className="mt-1 break-all font-mono text-fg" aria-label="Project folder">
@@ -73,7 +86,9 @@ function Folder({ preview, fields }: { preview?: ProjectFolderPreview; fields: P
   const missing = preview?.missing ?? [];
   return (
     <div className="mt-1 text-faint">
-      {missing.length ? `Fill in ${missingLabels(missing, fields)} to see the folder.` : "…"}
+      {missing.length
+        ? `Fill in ${missingLabels(missing, fields, answers)} to see the folder.`
+        : "…"}
     </div>
   );
 }
@@ -83,38 +98,46 @@ function heading(preview: ProjectFolderPreview | undefined, current: string | un
   return preview?.root_path === current ? "Folder stays at" : "Folder moves to";
 }
 
-export function FolderPreview({
-  request,
-  fields,
-  current,
-  onSuggestedCode,
-}: {
-  request: ProjectFolderPreviewRequest;
-  fields: ProjectField[];
-  /** The project's folder now, when editing an existing project. */
-  current?: string;
-  /** Told the server's suggested code (from the code template) whenever it changes. */
-  onSuggestedCode?: (code: string | null) => void;
-}) {
-  const settled = useSettled(JSON.stringify(request));
+/** The server's answer for these values, asked again once they stop changing. */
+export function useFolderPreview(request: ProjectFolderPreviewRequest) {
+  const now = JSON.stringify(request);
+  const settled = useSettled(now);
   const query = useQuery({
     queryKey: [...keys.folderPreview, settled],
     queryFn: () => api.projects.folderPreview(JSON.parse(settled) as ProjectFolderPreviewRequest),
     placeholderData: keepPreviousData,
     retry: false,
   });
-  const suggested = query.data?.suggested_code ?? null;
-  useEffect(() => {
-    onSuggestedCode?.(suggested);
-  }, [suggested, onSuggestedCode]);
+  const checking = settled !== now || query.isPending || query.isPlaceholderData;
+  return { data: query.data, error: query.error, checking };
+}
+
+export function FolderPreview({
+  request,
+  preview,
+  fields,
+  current,
+}: {
+  request: ProjectFolderPreviewRequest;
+  preview: ReturnType<typeof useFolderPreview>;
+  fields: ProjectField[];
+  /** The project's folder now, when editing an existing project. */
+  current?: string;
+}) {
+  const { data, error } = preview;
   return (
-    <div className="col-span-2 rounded-md border border-line bg-panel px-3 py-2 text-xs">
-      <div className="text-faint">{heading(query.data, current)}</div>
-      <Folder preview={query.data} fields={fields} />
+    <div className="rounded-md border border-line bg-bg px-3 py-2 text-xs">
+      <div className="text-faint">{heading(data, current)}</div>
+      <Folder preview={data} fields={fields} answers={request.fields} />
+      {request.code && (
+        <div className="mt-1 text-faint">
+          Project code <span className="font-mono text-fg">{request.code}</span>
+        </div>
+      )}
       <Notes
-        preview={query.data}
-        error={query.error}
-        ownFolder={current !== undefined && query.data?.root_path === current}
+        preview={data}
+        error={error}
+        ownFolder={current !== undefined && data?.root_path === current}
       />
     </div>
   );

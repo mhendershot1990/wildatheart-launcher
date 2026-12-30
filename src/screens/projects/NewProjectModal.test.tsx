@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "@/App";
 import { AddShootDay } from "@/screens/offload/QuickAdd";
 import { installFakeBridge } from "@/test/fakeBridge";
-import { shootDays } from "@/test/fixtures/projects";
+import { projectFields, shootDays } from "@/test/fixtures/projects";
 
 afterEach(cleanup);
 
@@ -16,6 +16,13 @@ const posts = (bridge: ReturnType<typeof installFakeBridge>, path: string) =>
 
 const type = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+/** Presses Create project once the folder has been checked. */
+async function press() {
+  const button = screen.getByRole<HTMLButtonElement>("button", { name: "Create project" });
+  await waitFor(() => expect(button.disabled).toBe(false), { timeout: 4000 });
+  fireEvent.click(button);
+}
 
 async function openBlank(setup?: (bridge: ReturnType<typeof installFakeBridge>) => void) {
   const bridge = installFakeBridge();
@@ -40,7 +47,7 @@ describe("New project", () => {
     type("Program", "WAHR");
     type("Publish date", "2026-03-01");
     type("Short title", "Grace-Interview");
-    fireEvent.click(screen.getByRole("button", { name: "Create project" }));
+    await press();
     await waitFor(() => expect(posts(bridge, "/projects")).toHaveLength(1));
     const body = posts(bridge, "/projects")[0].body as Record<string, unknown>;
     expect(body.fields).toEqual({
@@ -50,10 +57,22 @@ describe("New project", () => {
     });
   });
 
-  it("labels the code and name as the project's", async () => {
-    await openModal();
-    expect(screen.getByText("Project code")).toBeTruthy();
-    expect(screen.getByText("Project name")).toBeTruthy();
+  it("asks only the name and required fields up front", async () => {
+    await openBlank((bridge) => {
+      const real = vi.mocked(bridge.api.request).getMockImplementation()!;
+      const editor = { ...projectFields[2], key: "editor", label: "Editor", required: false };
+      vi.mocked(bridge.api.request).mockImplementation(async (req) =>
+        req.path === "/project-fields"
+          ? { ok: true, status: 200, data: [...projectFields, editor] }
+          : real(req),
+      );
+    });
+    const all = [
+      ...screen.getByLabelText("Program").closest("div")!.querySelectorAll("[aria-label]"),
+    ];
+    const front = all.filter((el) => !el.closest("details")).map((el) => el.ariaLabel);
+    expect(front).toEqual(["Program", "Project name", "Short title", "Publish date"]);
+    expect(screen.getByLabelText("Editor").closest("details")?.open).toBe(false);
   });
 
   it("offers Program options under their category, with display names", async () => {
@@ -71,10 +90,10 @@ describe("New project", () => {
 
   it("won't create until required fields are filled and valid", async () => {
     const bridge = await openModal();
-    type("Short title", "has spaces");
-    fireEvent.click(screen.getByRole("button", { name: "Create project" }));
+    type("Short title", "???");
+    await press();
     expect(await screen.findAllByText("Required")).toHaveLength(2);
-    expect(screen.getByText(/Must match/)).toBeTruthy();
+    expect(screen.getByText(/Doesn't fit the format/)).toBeTruthy();
     expect(posts(bridge, "/projects")).toHaveLength(0);
   });
 });
@@ -95,7 +114,7 @@ describe("New project folder preview", () => {
 
 describe("New project suggested code", () => {
   const code = () => screen.getByLabelText<HTMLInputElement>(/^Project code/);
-  const SUGGESTED = /Suggested from the studio's code template/;
+  const SUGGESTED = "Filled in for you.";
 
   it("fills in the server's suggestion and follows Program", async () => {
     await openBlank();
@@ -133,9 +152,49 @@ describe("New project suggested code", () => {
     type("Publish date", "2026-03-01");
     type("Short title", "Grace");
     await waitFor(() => expect(code().value).toBe("CAP-2026-001"), { timeout: 4000 });
-    fireEvent.click(screen.getByRole("button", { name: "Create project" }));
+    await press();
     await waitFor(() => expect(posts(bridge, "/projects")).toHaveLength(1));
     expect(posts(bridge, "/projects")[0].body).toMatchObject({ code: "CAP-2026-001" });
+  });
+});
+
+describe("New project without a code template", () => {
+  const withoutTemplate = (bridge: ReturnType<typeof installFakeBridge>) => {
+    const real = vi.mocked(bridge.api.request).getMockImplementation()!;
+    vi.mocked(bridge.api.request).mockImplementation(async (req) => {
+      const result = await real(req);
+      if (req.path !== "/projects/folder-preview" || !result.ok) return result;
+      return { ...result, data: { ...(result.data as object), suggested_code: null } };
+    });
+  };
+
+  it("makes the code from the answers, and cleans up the short title", async () => {
+    const bridge = await openBlank(withoutTemplate);
+    type("Project name", "Men's Retreat");
+    type("Program", "WAHR");
+    type("Publish date", "2026-03-01");
+    type("Short title", "Men's Retreat");
+    expect(screen.getByText("Saved as Mens-Retreat")).toBeTruthy();
+    await press();
+    await waitFor(() => expect(posts(bridge, "/projects")).toHaveLength(1));
+    expect(posts(bridge, "/projects")[0].body).toMatchObject({
+      code: "WAHR-Mens-Retreat",
+      fields: { short_title: "Mens-Retreat" },
+    });
+  });
+
+  it("opens More options when something in there stops it", async () => {
+    const bridge = await openBlank(withoutTemplate);
+    type("Project name", "Grace");
+    type("Program", "WAHR");
+    type("Publish date", "2026-03-01");
+    type("Short title", "Grace");
+    type("Required copies", "0");
+    const options = screen.getByLabelText("Required copies").closest("details")!;
+    expect(options.open).toBe(false);
+    await press();
+    expect(options.open).toBe(true);
+    expect(posts(bridge, "/projects")).toHaveLength(0);
   });
 });
 

@@ -2,7 +2,7 @@
 
 Electron app that runs on each workstation: pick a project, browse raw media and proxies, offload cards, drives and folders (with the bundled `wah-copyd` copy engine), and send clips to DaVinci Resolve Studio as Resolve jobs (import, sync, timelines, proxy renders), which a Resolve worker runs. The launcher never encodes media. It talks to `wah-server` (see `../dev-docs/`).
 
-> **Status:** the UI talks to the real server API. Login, sessions, projects, shoot days, cameras and rolls work against `wah-server` today. Screens for clips, offloads and Resolve jobs call the endpoints from `dev-docs/04-api.md` (`/resolve-jobs`, `/render-presets`, `/workflows`); an endpoint a server doesn't have yet shows "Not available on this server yet". Offloads run through `wah-copyd` (scan → tag and place files → destinations per copy job → preview → copy → retry/cancel); workflows are optional everywhere. A file can go to several locations, and a shuttle drive can have its own path. A Full workflow goes on to Resolve by itself once its copy is verified. Resolve on this Mac is checked by `electron/resolveStatus.ts` (installed + version, running, External scripting, the headless worker); the title bar's Resolve dot opens the checks in Settings → Resolve.
+> **Status:** the UI talks to the real server API. Login, sessions, projects, shoot days, cameras and rolls work against `wah-server` today. Screens for clips, offloads and Resolve jobs call the endpoints from `dev-docs/04-api.md` (`/resolve-jobs`, `/render-presets`, `/workflows`); an endpoint a server doesn't have yet shows "Not available on this server yet". Offloads run through `wah-copyd` (scan → tag and place files → destinations per copy job → preview → copy → retry/cancel); workflows are optional everywhere. A file can go to several locations, and a shuttle drive can have its own path. A Full workflow goes on to Resolve by itself once its copy is verified. Resolve on this Mac is checked by `electron/resolveStatus.ts` (installed + version, running, External scripting, the headless worker); the title bar's Resolve dot opens the checks in Settings → This Mac.
 
 ## How it fits together
 
@@ -139,8 +139,8 @@ The launcher needs these from the server beyond what `dev-docs/04-api.md` promis
 
 | Needed | Used by |
 |---|---|
-| Render nodes readable by non-admins (today only `GET /admin/workstations`) | Transcode jobs → Render nodes, Settings → Resolve "Render node" (unknown for non-admins) |
-| A per-worker "last seen" (`last_seen_at` is any request from that workstation, the launcher included) | Settings → Resolve "Headless worker" (uses the worker process on this Mac and the last job it claimed) |
+| The Macs that run Resolve jobs, readable by non-admins (today only `GET /admin/workstations`) | Transcode jobs → Macs that run Resolve jobs |
+| A per-worker "last seen" (`last_seen_at` is any request from that workstation, the launcher included) | Settings → This Mac "Headless worker" (uses the worker process on this Mac and the last job it claimed) |
 | `JobOut` says who sent the job | Cancel (shown to producers/admins only, who may cancel any job) |
 | Clip list rows include `copies`, `bytes` and which presets have proxies (`has_proxy`) | Raw media, Proxies (shows each clip's latest job item from the newest 20 jobs instead) |
 | `PATCH` responses / `GET /me` include `display_name` (today it comes from the login response) | Title bar after restart |

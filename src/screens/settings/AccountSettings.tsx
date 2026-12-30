@@ -7,17 +7,6 @@ import { useSession } from "@/state/session";
 import { ConnectionFields } from "../login/ConnectionFields";
 import { Section } from "./fields";
 
-export function ServerSettings() {
-  return (
-    <Section
-      title="Pipeline server"
-      body="Where this workstation sends offloads, issues and Resolve jobs. Changes apply immediately."
-    >
-      <ConnectionFields />
-    </Section>
-  );
-}
-
 function PasswordModal({ onClose }: { onClose: () => void }) {
   const change = useChangePassword();
   const [current, setCurrent] = useState("");
@@ -52,20 +41,25 @@ export function AccountSettings() {
   const { info, signOut } = useSession();
   const [changing, setChanging] = useState(false);
   return (
-    <Section title="Account" body="Your session token is kept in the macOS Keychain.">
-      <Field label="Signed in as">
-        <Input readOnly value={info ? `${info.user.display_name} (${info.user.username})` : ""} />
-      </Field>
-      <Field label="Role">
-        <Input readOnly value={info?.user.role ?? ""} />
-      </Field>
-      <div className="flex gap-2">
-        <Button onClick={() => setChanging(true)}>Change password</Button>
-        <Button variant="danger" onClick={() => void signOut()}>
-          Sign out
-        </Button>
-      </div>
-      {changing && <PasswordModal onClose={() => setChanging(false)} />}
-    </Section>
+    <>
+      <Section title="Account">
+        <p className="text-[13px]">
+          {info?.user.display_name}{" "}
+          <span className="text-muted">
+            ({info?.user.username}, {info?.user.role})
+          </span>
+        </p>
+        <div className="flex gap-2">
+          <Button onClick={() => setChanging(true)}>Change password</Button>
+          <Button variant="danger" onClick={() => void signOut()}>
+            Sign out
+          </Button>
+        </div>
+        {changing && <PasswordModal onClose={() => setChanging(false)} />}
+      </Section>
+      <Section title="Server" body="Changing the address signs you out.">
+        <ConnectionFields />
+      </Section>
+    </>
   );
 }
