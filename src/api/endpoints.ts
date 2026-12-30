@@ -16,6 +16,7 @@ import type {
   ClipDetail,
   Clip,
   CopyJob,
+  CopyPlanLine,
   Health,
   Me,
   Offload,
@@ -117,6 +118,9 @@ export const offloads = {
   get: (uuid: string) => get<Offload>(`/offloads/${uuid}`),
   /** Server-only cancel, for an offload with no copy running on this workstation. */
   cancel: (uuid: string) => post<Offload>(`/offloads/${uuid}/cancel`),
+  /** Where the first 2,000 files of a copy job go. */
+  jobPlan: (copyJob: string) =>
+    get<{ lines: CopyPlanLine[] }>(`/copy-jobs/${copyJob}/plan`, { page: 1 }),
   cancelJob: (copyJob: string) => post<CopyJob>(`/copy-jobs/${copyJob}/cancel`),
   /** A Full workflow's Resolve part: send it again after a refusal, or drop it. */
   resolvePart: (copyJob: string, send: boolean) =>

@@ -26,11 +26,12 @@ describe("nested same-name source", () => {
     });
     await scan();
     const alert = await screen.findByRole("alert");
+    expect(button("Continue").disabled).toBe(true);
     expect(alert.textContent).toMatch(/lands one folder deeper.*C004R25P\/C004R25P/);
     click("Use the inner folder instead");
-    expect(await screen.findByText("Roll name")).toBeTruthy(); // on to the files
+    expect(await screen.findByText("/Volumes/ocn/C004R25P/C004R25P")).toBeTruthy();
     expect(bridge.copyd.scanInner).toHaveBeenCalledWith("scan-1");
-    expect(screen.getByText("/Volumes/ocn/C004R25P/C004R25P")).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: /^Roll name/ })).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -45,7 +46,7 @@ describe("nested same-name source", () => {
     await scan();
     expect((await screen.findByRole("note")).textContent).toMatch(/only holds one folder, DCIM/);
     click("Keep as is");
-    expect(await screen.findByText("Roll name")).toBeTruthy();
+    expect(screen.queryByText(/only holds one folder/)).toBeNull();
     expect(bridge.copyd.scanInner).not.toHaveBeenCalled();
   });
 });

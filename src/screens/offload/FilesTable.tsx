@@ -4,6 +4,7 @@ import { HeaderCheckbox, RowCheckbox } from "@/components/list/Checkboxes";
 import { SelectionSummary } from "@/components/list/ListToolbar";
 import { Search } from "@/components/ui/Field";
 import { Table, Td, Th, Tr } from "@/components/ui/Table";
+import type { PlanFiles } from "@/api/types";
 import { formatBytes } from "@/lib/format";
 import { textMatcher } from "@/lib/textFilter";
 import { useSelection } from "@/lib/useSelection";
@@ -16,9 +17,9 @@ import {
   type TreeRow,
 } from "./fileTree";
 import type { PlanItem } from "./planItems";
-import { dayName } from "./setup";
+import { dayName, type Setup } from "./setup";
 import { TagPanel } from "./TagPanel";
-import { effectiveTag, markFor, planMarks, type Mark } from "./tagging";
+import { effectiveTag } from "./tagging";
 import type { Wizard } from "./useWizard";
 
 // The scanned files as a folder tree: pick folders or single files, then tag or skip them.
@@ -55,14 +56,34 @@ function useRows(items: PlanItem[]) {
   return { rows, open, toggle, query, setQuery };
 }
 
-/** What the tags say about a row, in words. */
-function tagText({ form, setup }: Wizard, path: string): string {
+const MAX_KINDS = 2;
+
+/** One kind of file and where it goes, e.g. "Original camera files → Original video". */
+function kindText(kind: PlanFiles, setup: Setup): string {
+  const tag = kind.asset_type ? setup.typeLabel(kind.asset_type) : "No tag yet";
+  if (kind.action === "in_place") return `${tag} → left in place`;
+  if (kind.path_templates.length > 0)
+    return `${tag} → ${kind.path_templates.map(setup.pathLabel).join(" + ")}`;
+  return kind.asset_type ? `${tag} → no path yet` : tag;
+}
+
+/** The kinds in a row; those with nowhere to go are marked. */
+function rowKinds({ lookup, setup }: Wizard, path: string) {
+  const kinds = lookup(path).filter((kind) => kind.action !== "skip");
+  const shown = kinds.slice(0, MAX_KINDS).map((kind) => ({
+    text: kindText(kind, setup),
+    todo: kind.action !== "in_place" && kind.path_templates.length === 0,
+  }));
+  const more = kinds.length - shown.length;
+  return more > 0 ? [...shown, { text: `and ${more} more`, todo: false }] : shown;
+}
+
+/** What the user set on a row besides its tag and path. */
+function detailText({ form, setup }: Wizard, path: string): string {
   const tag = effectiveTag(form.tags, path);
   const day = setup.days.find((d) => d.uuid === tag.shoot_day_uuid);
   const camera = setup.cameras.find((c) => c.uuid === tag.camera_uuid);
   return [
-    tag.asset_type && setup.typeLabel(tag.asset_type),
-    tag.path_templates && `→ ${tag.path_templates.map(setup.pathLabel).join(" + ")}`,
     tag.keep === "together" && "without its folders",
     day && dayName(day),
     camera && `Cam ${camera.label}`,
@@ -74,19 +95,12 @@ function tagText({ form, setup }: Wizard, path: string): string {
     .join(" · ");
 }
 
-function markText(mark: Mark | undefined, typeLabel: (key: string) => string): string {
-  if (!mark) return "";
-  if (mark.kind === "untagged") return "No tag yet";
-  if (mark.kind === "clash") return "Several workflows want it";
-  return `${typeLabel(mark.assetType)}: no path yet`;
-}
-
 interface RowProps {
   row: TreeRow;
   selected: boolean;
   open: boolean;
-  tag: string;
-  mark: string;
+  kinds: ReturnType<typeof rowKinds>;
+  detail: string;
   skipped: number;
   onClick: (id: string, e: MouseEvent) => void;
   onToggle: (id: string) => void;
@@ -120,7 +134,7 @@ function NameCell({ row, open, onToggle }: Pick<RowProps, "row" | "open" | "onTo
 }
 
 const Row = memo(function Row(props: RowProps) {
-  const { row, selected, tag, mark, skipped, onClick } = props;
+  const { row, selected, kinds, detail, skipped, onClick } = props;
   const all = skipped === row.files;
   return (
     <Tr selected={selected} onClick={(e) => onClick(row.id, e)}>
@@ -131,8 +145,13 @@ const Row = memo(function Row(props: RowProps) {
         <NameCell row={row} open={props.open} onToggle={props.onToggle} />
       </Td>
       <Td className="text-xs">
-        {tag && <div>{tag}</div>}
-        {!all && mark && <div className="text-warn">{mark}</div>}
+        {!all &&
+          kinds.map((kind) => (
+            <div key={kind.text} className={kind.todo ? "text-warn" : undefined}>
+              {kind.text}
+            </div>
+          ))}
+        {!all && detail && <div className="text-muted">{detail}</div>}
         {skipped > 0 && <div className="text-faint">{all ? "Skipped" : `${skipped} skipped`}</div>}
       </Td>
       <Td className="text-right tabular-nums text-muted">{row.files.toLocaleString("en-US")}</Td>
@@ -142,14 +161,13 @@ const Row = memo(function Row(props: RowProps) {
 });
 
 export function FilesTable({ w }: { w: Wizard }) {
-  const { items, form, setup, preview } = w;
+  const { items, form } = w;
   const { rows, open, toggle, query, setQuery } = useRows(items);
   const shown = useMemo(() => rows.slice(0, MAX_ROWS), [rows]);
   const visibleIds = useMemo(() => shown.map((row) => row.id), [shown]);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set<string>());
   const selection = useSelection({ visibleIds, selected, onChange: setSelected });
   const skipped = useMemo(() => skippedFiles(items, form.skipped), [items, form.skipped]);
-  const marks = useMemo(() => planMarks(preview), [preview]);
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-3">
@@ -158,7 +176,9 @@ export function FilesTable({ w }: { w: Wizard }) {
         </div>
         <SelectionSummary selection={selection} />
       </div>
-      <TagPanel w={w} selected={selected} onDone={() => setSelected(new Set())} />
+      {selected.size > 0 && (
+        <TagPanel w={w} selected={selected} onDone={() => setSelected(new Set())} />
+      )}
       <div
         className="max-h-80 overflow-auto rounded-md border border-line focus:outline-none"
         tabIndex={0}
@@ -171,7 +191,7 @@ export function FilesTable({ w }: { w: Wizard }) {
                 <HeaderCheckbox selection={selection} />
               </Th>
               <Th>Name</Th>
-              <Th>Tag</Th>
+              <Th>Tag and path</Th>
               <Th className="text-right">Files</Th>
               <Th className="text-right">Size</Th>
             </tr>
@@ -183,8 +203,8 @@ export function FilesTable({ w }: { w: Wizard }) {
                 row={row}
                 selected={selected.has(row.id)}
                 open={open.has(row.id)}
-                tag={tagText(w, row.tagPath)}
-                mark={markText(markFor(marks, row.tagPath), setup.typeLabel)}
+                kinds={rowKinds(w, row.tagPath)}
+                detail={detailText(w, row.tagPath)}
                 skipped={skipped.get(row.id) ?? 0}
                 onClick={selection.click}
                 onToggle={toggle}

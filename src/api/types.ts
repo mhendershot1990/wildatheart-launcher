@@ -309,6 +309,17 @@ export interface PlanFolder {
   bytes: number;
 }
 
+/** PlanFiles: files with the same tag, action and paths. */
+export interface PlanFiles {
+  action: PlanFolder["action"];
+  /** null: untagged. */
+  asset_type: string | null;
+  path_templates: string[];
+  file_count: number;
+  /** Empty for a source of more than 20,000 files. */
+  paths: string[];
+}
+
 /** PlanPreview. Every `paths` lists files, or whole folders. */
 export interface PlanPreview {
   roll_name: string | null;
@@ -321,6 +332,8 @@ export interface PlanPreview {
   jobs: Array<{ workflow: Uuid | null; file_count: number; bytes: number }>;
   folders: PlanFolder[];
   tags: Array<{ path: string; target_folders: string[]; file_count: number; bytes: number }>;
+  /** Every file once. */
+  files: PlanFiles[];
   /** Files a job takes that have no tag. */
   untagged: string[];
   /** Files no job takes; they don't stop the others. */
@@ -336,6 +349,13 @@ export interface PlanPreview {
   unmounted: string[];
   /** A commit with exactly these jobs would succeed. */
   ready: boolean;
+}
+
+/** One file of a copy job's plan (GET /copy-jobs/{uuid}/plan). */
+export interface CopyPlanLine {
+  action: "copy" | "skip" | "in_place";
+  /** Destination root → the file's path under it. */
+  targets: Record<string, string>;
 }
 
 /** IssueOut (GET /issues?offload=…). */

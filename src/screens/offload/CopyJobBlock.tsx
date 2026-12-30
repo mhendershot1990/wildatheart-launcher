@@ -1,6 +1,7 @@
 import { RotateCcw } from "lucide-react";
 import { copyJobFor, isActiveJob, jobsFor } from "@/api/copyd";
 import { useCancelCopyJob, useRetryCopyJob } from "@/api/mutations";
+import { useJobPlan } from "@/api/queries";
 import type { CopyJob, OffloadDestination } from "@/api/types";
 import { Button } from "@/components/ui/Button";
 import { StatusPill } from "@/components/ui/StatusPill";
@@ -9,7 +10,9 @@ import { CANCELLABLE_OFFLOAD, RETRYABLE_OFFLOAD, SETTLED_OFFLOAD } from "@/lib/s
 import { useProjectId } from "@/state/project";
 import type { JobDetail } from "../../../shared/copyd";
 import { JobProgress } from "./JobProgress";
+import { landedIn } from "./landed";
 import { ResolvePart } from "./ResolvePart";
+import { ShowInFinder } from "./ShowInFinder";
 
 // One copy job of an offload: its progress here, its destinations, retry and cancel.
 
@@ -51,16 +54,25 @@ function RetryButton({ onClick, disabled }: { onClick: () => void; disabled?: bo
 
 function Destinations({ job, retry }: { job: CopyJob; retry: Retry }) {
   const fallback = SETTLED_OFFLOAD.has(job.status) ? job.status : "copying";
-  return latestAttempts(job.destinations).map((d) => (
-    <div key={d.label} className="grid grid-cols-[120px_1fr_auto_auto] items-center gap-3 text-xs">
+  const landed = landedIn(useJobPlan(job.uuid).data?.lines ?? []);
+  const folderOf = (root: string) => landed.find((l) => l.root === root)?.folder;
+  const rows = latestAttempts(job.destinations).map((d) => ({
+    ...d,
+    state: d.state ?? fallback,
+    folder: folderOf(d.absolute_destination_path) ?? d.absolute_destination_path,
+  }));
+  return rows.map((d) => (
+    <div
+      key={d.label}
+      className="grid grid-cols-[120px_1fr_auto_auto_auto] items-center gap-3 text-xs"
+    >
       <span className="font-medium">
         {d.label}
         {d.attempt > 1 && <span className="ml-1 text-faint">#{d.attempt}</span>}
       </span>
-      <span className="truncate font-mono text-[10.5px] text-faint">
-        {d.absolute_destination_path}
-      </span>
-      <StatusPill status={d.state ?? fallback} />
+      <span className="font-mono text-[10.5px] break-all text-faint">{d.folder}</span>
+      {d.state === "completed" ? <ShowInFinder folder={d.folder} /> : <span />}
+      <StatusPill status={d.state} />
       {d.state === "failed" && retry ? <RetryButton onClick={() => retry(d.label)} /> : <span />}
     </div>
   ));

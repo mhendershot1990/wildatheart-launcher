@@ -20,6 +20,7 @@ export const keys = {
   offloads: (project: string) => ["offloads", project] as const,
   // Prefix of every copy-plan preview (the wizard keys each by its values).
   planPreview: ["plan-preview"] as const,
+  jobPlan: (copyJob: string) => ["copy-job-plan", copyJob] as const,
   issues: (offload: string) => ["offload", offload, "issues"] as const,
   thisMac: ["this-mac"] as const,
   connectedFolders: (folders: string[]) => ["connected-folders", folders] as const,

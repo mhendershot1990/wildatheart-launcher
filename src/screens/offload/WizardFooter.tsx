@@ -12,22 +12,19 @@ const BUSY: Record<FlowBusy, string> = {
 
 export interface FooterProps {
   step: StepId;
-  next: StepId;
   busy?: FlowBusy;
   scanned: boolean;
-  /** Leaving Destinations registers the file list first (big sources). */
-  stagesNext: boolean;
+  /** Why the next button is off, said next to it. */
   block: string | null;
   onBack: () => void;
   onNext: () => void;
   onClose: () => void;
 }
 
-export function nextLabel({ step, next, busy, scanned, stagesNext }: FooterProps): string {
+export function nextLabel({ step, busy, scanned }: FooterProps): string {
   if (busy) return BUSY[busy];
-  if (step === "source") return scanned ? "Continue" : "Scan";
-  if (step === "destinations" && stagesNext) return "Register files";
-  return next === "copy" ? "Start copy" : "Continue";
+  if (!scanned) return "Read the files again";
+  return step === "check" ? "Start copy" : "Continue";
 }
 
 export function WizardFooter(props: FooterProps) {
@@ -39,14 +36,16 @@ export function WizardFooter(props: FooterProps) {
       </Button>
     );
   }
+  const first = step === "setup";
   return (
     <>
-      <Button
-        variant="ghost"
-        onClick={step === "source" ? onClose : onBack}
-        disabled={Boolean(busy)}
-      >
-        {step === "source" ? "Cancel" : "Back"}
+      {block && !busy && (
+        <p role="status" className="mr-auto self-center text-xs text-warn">
+          {block}
+        </p>
+      )}
+      <Button variant="ghost" onClick={first ? onClose : onBack} disabled={!first && Boolean(busy)}>
+        {first ? "Cancel" : "Back"}
       </Button>
       <Button variant="primary" onClick={onNext} disabled={Boolean(busy) || block !== null}>
         {nextLabel(props)}

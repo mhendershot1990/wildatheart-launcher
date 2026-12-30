@@ -22,7 +22,7 @@ import type {
 export interface PathOption {
   key: string;
   label: string;
-  /** The storage root it is on. */
+  /** The key of the location it is on. */
   location: string;
 }
 
@@ -30,6 +30,8 @@ export interface Setup {
   types: AssetType[];
   /** Paths of type `copy`, named with their location when there are several. */
   paths: PathOption[];
+  /** Whether any path uses the language. */
+  usesLanguage: boolean;
   /** Workflows that copy. */
   workflows: Workflow[];
   cameras: Camera[];
@@ -63,6 +65,9 @@ export function useSetup(projectId: string): Setup {
     return {
       types: types ?? [],
       paths,
+      usesLanguage: (templates ?? []).some((t) =>
+        `${t.folder}/${t.file_name ?? ""}`.includes("{lang"),
+      ),
       workflows: copying,
       cameras: cameras ?? [],
       days: days ?? [],

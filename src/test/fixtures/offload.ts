@@ -5,6 +5,7 @@ import type {
   OffloadDestination,
   OffloadIssue,
   WorkstationMount,
+  CopyPlanLine,
 } from "@/api/types";
 import type { CommitOut, JobDetail, ScanSummary, TargetCheck } from "../../../shared/copyd";
 
@@ -36,6 +37,11 @@ export const volumes: MountedVolume[] = [
 const T = "2026-12-06T21:10:00Z";
 
 const NAS = "/Volumes/WAH-RAID/Projects/WAH-2026-014";
+
+export const planLine: CopyPlanLine = {
+  action: "copy",
+  targets: { [NAS]: "Footage/A/A003/A003_C001_1201XQ_001.R3D" },
+};
 
 const destination = (label: string, root: string, state: OffloadDestination["state"] = null) => ({
   label,
