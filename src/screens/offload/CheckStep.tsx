@@ -54,7 +54,7 @@ function Landings({ folders, w }: { folders: PlanFolder[]; w: Wizard }) {
       <Table>
         <thead>
           <tr>
-            <Th>Tag</Th>
+            <Th>Asset type</Th>
             <Th>Lands in</Th>
             <Th className="text-right">Files</Th>
             <Th className="text-right">Size</Th>
@@ -72,7 +72,7 @@ function Landings({ folders, w }: { folders: PlanFolder[]; w: Wizard }) {
                 f.target_folder,
               ].join("|")}
             >
-              <Td>{f.asset_type ? setup.typeLabel(f.asset_type) : "No tag"}</Td>
+              <Td>{f.asset_type ? setup.typeLabel(f.asset_type) : "No asset type"}</Td>
               <Td className="font-mono text-xs break-all">
                 {f.target_folder === null
                   ? "Not settled yet"
@@ -106,8 +106,8 @@ function LeftOut({ w }: { w: Wizard }) {
     <>
       {waiting > 0 && (
         <p role="note" className="rounded-md bg-warn/10 px-2.5 py-2 text-xs text-warn">
-          {files(waiting)} files stay only on the source: they have no tag or no path yet. You can
-          copy them later from Offloads.
+          {files(waiting)} files stay only on the source: they have no asset type or no path yet.
+          You can copy them later from Offloads.
         </p>
       )}
       {rest.length > 0 && <p className="text-xs text-muted">Not copied: {rest.join(", ")}.</p>}

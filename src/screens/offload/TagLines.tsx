@@ -56,8 +56,8 @@ function TagPick({ w }: { w: Wizard }) {
   const paths = [...(preview?.untagged ?? []), ...none.flatMap((part) => part.paths)];
   return (
     <Pick
-      label="Tag for these files"
-      empty="Not copied: choose a tag…"
+      label="Asset type for these files"
+      empty="Not copied: choose an asset type…"
       value=""
       options={keyOptions(setup.types)}
       onChange={(asset_type) =>
@@ -133,7 +133,7 @@ function TypeLine({ w, line, assetType }: { w: Wizard; line: TagLine; assetType:
         <PlacePick
           w={w}
           assetType={assetType}
-          empty={placed ? "As set by the workflow or tag" : "Not copied: choose a path…"}
+          empty={placed ? "As set by the workflow" : "Not copied: choose a path…"}
         />
       )}
     </Line>
@@ -149,7 +149,7 @@ export function TagLines({ w }: { w: Wizard }) {
       <ul className="divide-y divide-line rounded-md border border-line">
         {lines.map((line) =>
           line.assetType === null ? (
-            <Line key="" name="No tag yet" files={line.files}>
+            <Line key="" name="No asset type yet" files={line.files}>
               <TagPick w={w} />
             </Line>
           ) : (

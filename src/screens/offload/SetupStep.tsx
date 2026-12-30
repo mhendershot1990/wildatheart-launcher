@@ -55,7 +55,7 @@ function ShowFiles({ w }: { w: Wizard }) {
         className="flex items-center gap-1 self-start text-xs text-muted hover:text-fg"
         onClick={() => setOpen(!open)}
       >
-        <Arrow size={13} /> {open ? "Hide files" : "Show files"} (to tag or skip some)
+        <Arrow size={13} /> {open ? "Hide files" : "Show files"} (to change or skip some)
       </button>
       {open && <FilesTable w={w} />}
     </section>

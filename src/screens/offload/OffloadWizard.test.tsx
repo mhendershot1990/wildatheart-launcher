@@ -90,7 +90,7 @@ describe("offload wizard: by hand", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^Show files/ }));
     fireEvent.click(await screen.findByRole("checkbox", { name: "Select Docs" }));
     click("Change selected files");
-    await choose("Tag", "document");
+    await choose("Asset type", "document");
     await choose("Path", "documents");
     click("Save changes");
     expect(await screen.findByText("Documents → Documents (NAS)")).toBeTruthy();
