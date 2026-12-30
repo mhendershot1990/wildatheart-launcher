@@ -3,7 +3,6 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import type { CardFormat, MountedVolume, VolumeKind } from "../shared/bridge";
-import { readSettings } from "./settings";
 
 const run = promisify(execFile);
 
@@ -33,12 +32,11 @@ async function detectFormat(mount: string): Promise<CardFormat | undefined> {
   return undefined;
 }
 
-async function describe(name: string, mount: string, nasMount: string): Promise<MountedVolume> {
+async function describe(name: string, mount: string): Promise<MountedVolume> {
   const stats = await fs.statfs(mount);
   const detected = await detectFormat(mount);
   let kind: VolumeKind = "shuttle";
   if (mount === "/") kind = "internal";
-  else if (mount === nasMount) kind = "nas";
   else if (detected) kind = "card";
   return {
     name,
@@ -51,13 +49,12 @@ async function describe(name: string, mount: string, nasMount: string): Promise<
 }
 
 export async function listVolumes(): Promise<MountedVolume[]> {
-  const { nasMountPath } = readSettings();
   const names = (await fs.readdir("/Volumes")).filter((n) => !n.startsWith("."));
   const volumes = await Promise.all(
     names.map(async (name) => {
       const mount = path.join("/Volumes", name);
       const real = await fs.realpath(mount).catch(() => mount);
-      return describe(real === "/" ? "Macintosh HD" : name, real, nasMountPath).catch(() => null);
+      return describe(real === "/" ? "Macintosh HD" : name, real).catch(() => null);
     }),
   );
   return volumes.filter((v): v is MountedVolume => v !== null);

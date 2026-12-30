@@ -3,7 +3,7 @@
 // admin.py). dev-docs/10-resolve-jobs.md has the design.
 
 import type { ResolveOptions } from "../../shared/copyd";
-import type { Uuid } from "./types";
+import type { Uuid, WorkstationMount } from "./types";
 
 export type ResolveJobStatus =
   "queued" | "claimed" | "running" | "completed" | "completed_with_errors" | "failed" | "canceled";
@@ -125,13 +125,21 @@ export interface ResolveProject {
   archived_at: string | null;
 }
 
-/** WorkstationOut (GET /admin/workstations, admins only): render nodes have is_render_node. */
+/** WorkstationOut (GET /workstation; all of them at GET /admin/workstations, admins only): render nodes have is_render_node. */
 export interface Workstation {
   uuid: Uuid;
   hostname: string;
   display_name: string;
+  /** Its folder for each location. */
+  mounts: WorkstationMount[];
   is_render_node: boolean;
   /** Any request this workstation made (launcher or worker), at most once a minute. */
   last_seen_at: string | null;
   version: number;
+}
+
+/** WorkstationUpdate (PATCH /workstation). */
+export interface WorkstationUpdate {
+  display_name?: string;
+  is_render_node?: boolean;
 }

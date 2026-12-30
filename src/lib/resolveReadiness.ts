@@ -4,7 +4,7 @@ import { formatTime } from "./format";
 import type { Tone } from "./status";
 
 // Whether this workstation can run Resolve jobs, as a list of checks with a one-line fix each.
-// Local facts come from the main process (resolve:status); render-node facts from the server.
+// Local facts come from the main process (resolve:status); the rest from the server.
 
 export type CheckState = "ok" | "warn" | "failed" | "unknown";
 export type CheckId = "installed" | "running" | "scripting" | "render_node" | "worker";
@@ -18,9 +18,7 @@ export interface ResolveCheck {
 }
 
 export interface ServerFacts {
-  workstationId: string;
-  /** From GET /admin/workstations: the workstation, null if it isn't listed, undefined if the
-   * caller can't read the list (not an admin) or it hasn't loaded. */
+  /** This Mac on the server: null if it isn't there yet, undefined until the server answers. */
   station: Workstation | null | undefined;
   /** The newest job this workstation claimed, if any (undefined while loading). */
   lastClaim: ResolveJob | null | undefined;
@@ -80,32 +78,23 @@ function scripting(local: ResolveLocalStatus): ResolveCheck {
   return { ...base, state: "unknown", detail: `Can't tell: ${where}.`, fix: SCRIPTING_FIX };
 }
 
-function renderNode({ workstationId, station }: ServerFacts): ResolveCheck {
-  const base = { id: "render_node" as const, label: "Render node on the server" };
-  if (!workstationId) {
+function renderNode({ station }: ServerFacts): ResolveCheck {
+  const base = { id: "render_node" as const, label: "Can run Resolve jobs" };
+  if (station === undefined)
+    return { ...base, state: "unknown", detail: "The server hasn't answered yet." };
+  if (station === null)
     return {
       ...base,
       state: "failed",
-      detail: "This workstation has no id, so the server can't send it jobs.",
-      fix: "Set the workstation id under Settings → Server (an admin finds it in the server admin).",
+      detail: "The server doesn't know this Mac yet.",
+      fix: "It adds itself when someone who can offload signs in here.",
     };
-  }
-  if (station === undefined) {
-    return {
-      ...base,
-      state: "unknown",
-      detail: "Only admins can read this from the server. Jobs sent here fail if it isn't one.",
-    };
-  }
-  if (station === null) {
-    return { ...base, state: "failed", detail: `The server has no workstation ${workstationId}.` };
-  }
   if (station.is_render_node) return { ...base, state: "ok", detail: station.display_name };
   return {
     ...base,
     state: "failed",
-    detail: `${station.display_name} isn't a render node.`,
-    fix: "An admin turns on “Render node” for this workstation in the server admin (Workstations).",
+    detail: `Turned off for ${station.display_name}.`,
+    fix: "Turn on “Can run Resolve jobs” in Settings → This Mac.",
   };
 }
 
@@ -141,7 +130,7 @@ function headline(local: ResolveLocalStatus, checks: ResolveCheck[]): [Tone, str
   const state = (id: CheckId) => checks.find((c) => c.id === id)?.state;
   if (!local.installed) return ["err", "Resolve not installed"];
   if (state("scripting") === "failed") return ["err", "Resolve scripting is off"];
-  if (state("render_node") === "failed") return ["err", "Not a render node"];
+  if (state("render_node") === "failed") return ["err", "Resolve jobs are off here"];
   if (!local.running) return ["warn", "Resolve not running"];
   if (state("scripting") === "unknown") return ["warn", "Resolve scripting unknown"];
   return ["ok", `Resolve ${local.version ?? ""} running`.replace("  ", " ")];

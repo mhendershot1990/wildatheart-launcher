@@ -10,7 +10,7 @@ const ROUTES: Array<[string, string, string]> = [
   ["#/p/p-001/volumes", "Volumes", "SHUTTLE_07"],
   ["#/p/p-001/offloads", "Offloads", "Transfer failed: destination disconnected."],
   ["#/p/p-001/jobs", "Transcode jobs", "This workstation"],
-  ["#/settings", "Settings", "Pipeline server"],
+  ["#/settings", "Settings", "Can run Resolve jobs"],
 ];
 
 afterEach(cleanup);

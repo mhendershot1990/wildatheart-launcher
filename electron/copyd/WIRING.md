@@ -24,7 +24,7 @@ const session: SessionAccess = {
 const copyd = createElectronCopydService(session); // throws if the binary is missing
 void copyd.start(); // spawns wah-copyd, waits for `ready`, starts the spool sender
 
-const updater = createElectronUpdater({ ...session, nasMountPath: () => readSettings().nasMountPath });
+const updater = createElectronUpdater(session);
 const stopHelper = () => copyd.stop(); // pauses running jobs; they resume next start
 const quitHook = updater
   ? installUpdateOnQuit(updater, {

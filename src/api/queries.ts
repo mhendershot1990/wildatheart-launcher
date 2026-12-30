@@ -1,7 +1,9 @@
 import { skipToken, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { bridge } from "./client";
+import { markLocations } from "@/lib/locations";
 import * as api from "./endpoints";
 import { keys } from "./keys";
+import { useThisMac } from "./thisMac";
 import { fetchAll, type PageFetcher } from "./paging";
 import type { Clip, PathTemplate } from "./types";
 
@@ -118,17 +120,16 @@ export const useOffloadIssues = (uuid: string) =>
     queryFn: () => fetchAll((c) => api.issues.forOffload(uuid, c)),
   });
 
-/** Empty when this workstation has no id set (the server needs X-WAH-Workstation). */
-export const useWorkstationMounts = () =>
-  useQuery({ queryKey: keys.mounts, queryFn: api.system.mounts, retry: false });
-
-/** Local to this workstation (main process reads /Volumes); not a server call. */
-export const useVolumes = () =>
-  useQuery({
+/** Local to this Mac (main process reads /Volumes); the location folders come from the server. */
+export const useVolumes = () => {
+  const folders = useThisMac().data?.mounts ?? [];
+  return useQuery({
     queryKey: keys.volumes,
     queryFn: () => bridge().volumes.list(),
     refetchInterval: 5_000,
+    select: (volumes) => markLocations(volumes, folders),
   });
+};
 
 export const useSettings = () =>
   useQuery({ queryKey: keys.settings, queryFn: () => bridge().settings.get() });

@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
-import { Outlet, useLocation } from "react-router";
+import { Link, Outlet, useLocation } from "react-router";
 import { bridge } from "@/api/client";
 import { useCopydLive } from "@/api/copyd";
 import { useLiveEvents } from "@/api/live";
 import { useHealth } from "@/api/queries";
+import { useThisMac } from "@/api/thisMac";
 import { EmptyState } from "@/components/ui/Panel";
 import { ScreenErrorBoundary } from "@/components/ui/ScreenErrorBoundary";
 import { isOlder } from "@/lib/version";
@@ -19,6 +20,19 @@ function useUpdateRequired(): string | null {
   const minimum = health.data?.min_client_version;
   if (!minimum || !version.data) return null;
   return isOlder(version.data, minimum) ? minimum : null;
+}
+
+function NoFoldersNotice() {
+  const mac = useThisMac().data;
+  if (!mac || mac.mounts.length > 0) return null;
+  return (
+    <p role="note" className="bg-warn/10 px-6 py-2 text-xs text-warn">
+      This Mac has no folders set, so it can&apos;t copy to the NAS yet.{" "}
+      <Link to="/settings?tab=mac" className="underline">
+        Set them
+      </Link>
+    </p>
+  );
 }
 
 export function AppShell() {
@@ -40,6 +54,7 @@ export function AppShell() {
         <div className="flex min-h-0 flex-1">
           <Sidebar />
           <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+            <NoFoldersNotice />
             <ScreenErrorBoundary key={pathname}>
               <Outlet />
             </ScreenErrorBoundary>
