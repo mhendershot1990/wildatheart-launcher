@@ -61,7 +61,7 @@ describe("copy jobs", () => {
     ]);
   });
 
-  it("starts from the workflow's destinations and verification, else verified with source", () => {
+  it("starts from the workflow's choices, else the locations, verified with source", () => {
     expect(settingsFor(form(), "wf-card", workflows, choices)).toEqual({
       destinations: ["locations"],
       drivePaths: {},
@@ -70,7 +70,7 @@ describe("copy jobs", () => {
       resolve: null,
     });
     expect(settingsFor(form(), HAND, workflows, choices)).toEqual({
-      destinations: [],
+      destinations: ["locations"],
       drivePaths: {},
       verify: "verified_with_source",
       checksums: [],

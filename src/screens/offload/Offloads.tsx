@@ -27,7 +27,7 @@ export function Offloads() {
     <div className="flex-1 overflow-auto">
       <PageHeader
         title="Offloads"
-        subtitle="Live progress from this workstation's copy engine, checked by the server against each source's file list."
+        subtitle="Live progress of the copies on this Mac, checked against each source's file list."
         actions={
           <Segmented
             tabs={[

@@ -59,6 +59,8 @@ export interface WizardForm {
   workflows: Uuid[];
   /** Settings the user changed, by job. */
   jobs: Record<string, JobSettings>;
+  /** A source that only wraps one folder is copied as it is. */
+  keepOuter: boolean;
   /** Folders added by hand as destinations. */
   folders: string[];
 }
@@ -99,6 +101,7 @@ export const initialForm = (source: OffloadSource): WizardForm => ({
   skipped: new Set<string>(),
   workflows: [],
   jobs: {},
+  keepOuter: false,
   folders: [],
 });
 
@@ -151,12 +154,15 @@ export function settingsFor(
   const chosen = form.jobs[key];
   if (chosen) return chosen;
   const workflow = workflows.find((w) => w.uuid === key);
+  // Unless the workflow says otherwise, files go to the locations of their paths.
+  const locations = choices.filter((c) => c.kind === "locations").map((c) => c.key);
   if (!workflow) {
     const verify = "verified_with_source";
-    return { destinations: [], drivePaths: {}, verify, checksums: [], resolve: null };
+    return { destinations: locations, drivePaths: {}, verify, checksums: [], resolve: null };
   }
+  const saved = choices.filter((c) => workflow.destinations.includes(c.label)).map((c) => c.key);
   return {
-    destinations: choices.filter((c) => workflow.destinations.includes(c.label)).map((c) => c.key),
+    destinations: workflow.destinations.length > 0 ? saved : locations,
     drivePaths: {},
     verify: workflow.verify_mode,
     checksums: workflow.extra_checksums,

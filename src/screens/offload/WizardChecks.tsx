@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/Button";
-import type { CommitOut, ScanSummary } from "../../../shared/copyd";
+import type { CommitOut } from "../../../shared/copyd";
 import { excludeExisting } from "./existing";
 import { ExistingFiles } from "./ExistingFiles";
 import { excludePaths } from "./planItems";
@@ -10,53 +10,57 @@ import type { Wizard } from "./useWizard";
 // The wizard's two safety checks: a source that only wraps one folder (after the scan), and
 // planned files already at a destination (after registering, before the copy starts).
 
-interface NestedProps {
-  scan: ScanSummary;
-  busy: boolean;
-  onInner: () => void;
-  onKeep: () => void;
+function NestedText({
+  outer,
+  inner,
+  sameName,
+}: Record<"outer" | "inner", string> & { sameName: boolean }) {
+  if (!sameName)
+    return (
+      <p>
+        This folder only holds one folder, <span className="font-mono">{inner}</span>. If that's the
+        card, use it instead.
+      </p>
+    );
+  return (
+    <p>
+      <span className="font-mono">{outer}</span> holds nothing but a folder also called{" "}
+      <span className="font-mono">{inner}</span>. Copied like this, every file lands one folder
+      deeper (
+      <span className="font-mono">
+        …/{outer}/{inner}/…
+      </span>
+      ).
+    </p>
+  );
 }
 
 /** `…/C004R25P` holding only `C004R25P/`: a warning; any other single folder: a softer hint. */
-export function NestedNotice({ scan, busy, onInner, onKeep }: NestedProps) {
-  const nested = scan.nested;
-  if (!nested) return null;
+export function NestedNotice({ w }: { w: Wizard }) {
+  const { scan, busy } = w.flow.state;
+  const nested = scan?.nested;
+  if (!nested || w.rest || w.form.keepOuter) return null;
   const outer = scan.source.slice(scan.source.lastIndexOf("/") + 1);
   return (
     <div
       role={nested.sameName ? "alert" : "note"}
       className={
         nested.sameName
-          ? "mt-3 rounded-md bg-warn/10 px-3 py-2 text-xs text-warn"
-          : "mt-3 rounded-md bg-raised px-3 py-2 text-xs text-muted"
+          ? "mb-4 rounded-md bg-warn/10 px-3 py-2 text-xs text-warn"
+          : "mb-4 rounded-md bg-raised px-3 py-2 text-xs text-muted"
       }
     >
-      {nested.sameName ? (
-        <p>
-          <span className="font-mono">{outer}</span> holds nothing but a folder also called{" "}
-          <span className="font-mono">{nested.inner}</span>. Copied like this, every file lands one
-          folder deeper (
-          <span className="font-mono">
-            …/{outer}/{nested.inner}/…
-          </span>
-          ).
-        </p>
-      ) : (
-        <p>
-          This folder only holds one folder, <span className="font-mono">{nested.inner}</span>. If
-          that's the card, use it instead.
-        </p>
-      )}
+      <NestedText outer={outer} inner={nested.inner} sameName={nested.sameName} />
       <div className="mt-2 flex gap-2">
         <Button
           size="sm"
           variant={nested.sameName ? "primary" : "secondary"}
-          onClick={onInner}
-          disabled={busy}
+          onClick={() => void w.copyInner()}
+          disabled={Boolean(busy)}
         >
           Use the inner folder instead
         </Button>
-        <Button size="sm" variant="ghost" onClick={onKeep} disabled={busy}>
+        <Button size="sm" variant="ghost" onClick={() => w.set({ keepOuter: true })}>
           Keep as is
         </Button>
       </div>
@@ -71,9 +75,9 @@ export function useExistingDecision(w: Wizard, setStep: (s: StepId) => void) {
   const withExisting = check ? excludeExisting(w.items, w.form.skipped, check) : w.form.skipped;
   const tooMany = excludePaths(w.items, withExisting).length > MAX_PATHS;
   const excludeBlock = check?.truncated
-    ? "Too many files are already there to exclude one by one: cancel, then skip whole folders on the Files step."
+    ? "Too many files are already there to exclude one by one: cancel, then skip whole folders under Show files."
     : tooMany
-      ? `That would be more than ${MAX_PATHS} separate skips: cancel, then skip whole folders on the Files step.`
+      ? `That would be more than ${MAX_PATHS} separate skips: cancel, then skip whole folders under Show files.`
       : null;
   const exclude = async () => {
     w.set({ skipped: withExisting });
@@ -83,9 +87,9 @@ export function useExistingDecision(w: Wizard, setStep: (s: StepId) => void) {
   const overwrite = async () => {
     if (await flow.overwrite()) setStep("copy");
   };
-  /** Withdraw the registration; a big source re-registers its files from Destinations. */
+  /** Withdraw the registration; a big source sends its files again from Set up. */
   const cancel = async () => {
-    if ((await flow.withdraw()) && w.big) setStep("destinations");
+    if ((await flow.withdraw()) && w.big) setStep("setup");
   };
   return { check, excludeBlock, exclude, overwrite, cancel };
 }

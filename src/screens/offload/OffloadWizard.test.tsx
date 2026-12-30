@@ -55,13 +55,11 @@ describe("offload wizard: by hand", () => {
     await scan();
     expect(await screen.findByText(/Nothing to copy yet/)).toBeTruthy();
     await choose("Path for Original camera files", "originals");
-    await choose("Missing Camera", "c-a");
-    await goOn();
-    expect(screen.getByRole("region", { name: "Placed by hand" })).toBeTruthy();
+    expect(await screen.findByText("The path needs this.")).toBeTruthy();
     expect(button("Continue").disabled).toBe(true);
-    fireEvent.click(await screen.findByRole("checkbox", { name: /^Locations/ }));
+    await choose("Camera", "c-a");
     await goOn();
-    expect(await screen.findByText("NAS/Footage/A/A003")).toBeTruthy();
+    expect(await screen.findByText("/Volumes/WAH-RAID/Footage/A/A003")).toBeTruthy();
     expect(screen.getByRole("note").textContent).toMatch(/2 files stay only on the source/);
     await goOn("Start copy");
     expect(await screen.findByText(/0 \/ 10 files/)).toBeTruthy();
@@ -89,11 +87,13 @@ describe("offload wizard: by hand", () => {
   it("tags a folder and skips a file, and previews both", async () => {
     const bridge = open();
     await scan();
+    fireEvent.click(await screen.findByRole("button", { name: /^Show files/ }));
     fireEvent.click(await screen.findByRole("checkbox", { name: "Select Docs" }));
+    click("Change selected files");
     await choose("Tag", "document");
-    await choose("Tag path", "documents");
-    click("Tag selection");
-    expect(await screen.findByText("Documents · → Documents (NAS)")).toBeTruthy();
+    await choose("Path", "documents");
+    click("Save changes");
+    expect(await screen.findByText("Documents → Documents (NAS)")).toBeTruthy();
     click("Open Docs");
     fireEvent.click(screen.getByRole("checkbox", { name: "Select scan.pdf" }));
     click("Skip");
@@ -112,19 +112,16 @@ describe("offload wizard: workflows", () => {
   it("settles a clash by hand and gives each workflow its own destinations", async () => {
     const bridge = open();
     await scan();
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Camera card" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Backup drive" }));
+    await choose("Workflow", "wf-card");
+    await choose("Workflow (2)", "wf-backup");
     await choose("Camera", "c-a");
     await choose("Workflow for these files", "wf-card");
     // The other workflow has nothing left to take, so it can't start.
     expect(await screen.findByText(/Backup drive takes none of these files/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Backup drive" }));
-    await goOn();
-    const block = within(await screen.findByRole("region", { name: "Camera card" }));
-    expect(block.getByRole<HTMLInputElement>("checkbox", { name: /^Locations/ }).checked).toBe(
-      true,
-    );
-    expect(screen.queryByRole("region", { name: "Placed by hand" })).toBeNull();
+    await choose("Workflow (2)", "");
+    const copyTo = within(screen.getByRole("region", { name: "Copy to" }));
+    await vi.waitFor(() => expect(copyTo.getAllByRole("listitem")).toHaveLength(1));
+    expect(copyTo.getByText("NAS · Verified")).toBeTruthy();
     await goOn();
     await goOn("Start copy");
     await vi.waitFor(() => expect(bridge.copyd.register).toHaveBeenCalled());
@@ -142,12 +139,12 @@ describe("offload wizard: workflows", () => {
   it("sends a Full workflow on to Resolve, which needs a verified copy", async () => {
     const bridge = open();
     await scan();
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Card to proxies" }));
+    await choose("Workflow", "wf-full");
     await choose("Camera", "c-a");
-    await goOn();
+    fireEvent.click(await screen.findByRole("button", { name: /^Change where to copy/ }));
     await choose("Run on", "any_render_node");
     await choose(/^Verification/, "none");
-    expect(await screen.findByText(/pick Locations and a verification/)).toBeTruthy();
+    expect(await screen.findByText(/locations with a verification/)).toBeTruthy();
     await choose(/^Verification/, "verified");
     await goOn();
     await goOn("Start copy");
@@ -171,10 +168,8 @@ describe("offload wizard: several places", () => {
     // One path per location: the NAS is taken.
     expect(within(second).queryByRole("option", { name: "Documents (NAS)" })).toBeNull();
     fireEvent.change(second, { target: { value: "stock" } });
-    await goOn();
-    fireEvent.click(await screen.findByRole("checkbox", { name: /^Locations/ }));
     expect(await screen.findByText(/no folder for Cloud/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("checkbox", { name: /^Locations/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Where the paths above say/ }));
     fireEvent.click(screen.getByRole("checkbox", { name: /^SHUTTLE_07/ }));
     await choose("Path on SHUTTLE_07", "documents");
     await vi.waitFor(() =>
@@ -199,8 +194,8 @@ describe("offload wizard: several places", () => {
   it("lets both workflows take the same files", async () => {
     const bridge = open();
     await scan();
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Camera card" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Backup drive" }));
+    await choose("Workflow", "wf-card");
+    await choose("Workflow (2)", "wf-backup");
     fireEvent.change(await screen.findByRole("combobox", { name: "Workflow for these files" }), {
       target: { value: "all" },
     });
@@ -275,14 +270,12 @@ describe("offload wizard: registering", () => {
     }));
     await scan();
     expect(await screen.findByText(/too many files to check right away/)).toBeTruthy();
-    await goOn();
-    fireEvent.click(await screen.findByRole("checkbox", { name: /^Locations/ }));
     expect(previews(bridge)).toHaveLength(0);
-    click("Register files");
+    await goOn();
     // Now the plan is known, the camera files can still be placed here.
     await choose("Path for Original camera files", "originals");
     await choose("Missing Camera", "c-a");
-    expect(await screen.findByText(/8 to copy/)).toBeTruthy();
+    expect(await screen.findByText("8 files to copy.")).toBeTruthy();
     expect(previews(bridge).at(-1)?.body).toMatchObject({ offload: "o-staged" });
     expect(previews(bridge).at(-1)?.body).not.toHaveProperty("lines");
     await goOn("Start copy");

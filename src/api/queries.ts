@@ -111,6 +111,14 @@ export const useOffloads = (project: string) =>
     queryFn: () => fetchAll((c) => api.offloads.list(project, c)),
   });
 
+/** Fixed once a copy job is made. */
+export const useJobPlan = (copyJob: string) =>
+  useQuery({
+    queryKey: keys.jobPlan(copyJob),
+    queryFn: () => api.offloads.jobPlan(copyJob),
+    staleTime: Infinity,
+  });
+
 export const useOffloadIssues = (uuid: string) =>
   useQuery({
     queryKey: keys.issues(uuid),

@@ -16,8 +16,9 @@ import {
 } from "./registration";
 import type { SendChoices } from "../transcode/jobForm";
 import { useTargets } from "../transcode/sendGate";
+import { fileLookup } from "./planFiles";
 import { useSetup, type Setup } from "./setup";
-import { blockFor, type StepId } from "./stepFlow";
+import { blockFor, type StepContext, type StepId } from "./stepFlow";
 import { useOffloadFlow } from "./useOffloadFlow";
 import { isBig, previewProblem, usePlanPreview, useWaitingPaths } from "./usePlanPreview";
 
@@ -109,7 +110,7 @@ export function useWizard(projectId: string, source: OffloadSource, step: StepId
   const setup = useSetup(projectId);
   const [form, setForm] = useState<WizardForm>(() => initialForm(source));
   const set = (f: Partial<WizardForm>) => setForm((prev) => ({ ...prev, ...f }));
-  const plan = usePlan(projectId, source, form, step !== "source" && step !== "copy");
+  const plan = usePlan(projectId, source, form, step !== "copy");
   const { flow, items, big, registersNext, problem } = plan;
   const { choices, locationsHint } = useChoices(source, form.folders);
   const roll = useRollState(projectId, form.roll);
@@ -128,15 +129,36 @@ export function useWizard(projectId: string, source: OffloadSource, step: StepId
       exclude: excludePaths(items, skipped),
     });
   const { data: preview, checking } = plan.preview;
-  const context = { form, rest: source.offload !== undefined, preview, checking, big, jobs };
-  const block = blockFor(step, {
-    ...context,
+  const { scan } = flow.state;
+  const context: StepContext = {
+    form,
+    rest: source.offload !== undefined,
+    scanned: scan !== undefined,
+    nested: Boolean(scan?.nested?.sameName) && !source.offload && !form.keepOuter,
+    preview,
+    checking,
+    big,
+    jobs,
     excluded: plan.exclude.length,
     workflows: setup.workflows,
-  });
-  const needsPlan = step === "files" || step === "review";
+    typeLabel: setup.typeLabel,
+  };
+  /** Copies the folder inside instead; tags and skips were for the outer one's paths. */
+  const copyInner = async () => {
+    if (await flow.scanInner()) set({ tags: {}, skipped: new Set<string>() });
+  };
+  /** What the server makes of a file or folder. */
+  const lookup = useMemo(() => fileLookup(preview?.files ?? []), [preview]);
   return {
-    ...context,
+    context,
+    form,
+    rest: context.rest,
+    preview,
+    checking,
+    big,
+    jobs,
+    lookup,
+    copyInner,
     project,
     setup,
     flow,
@@ -149,7 +171,7 @@ export function useWizard(projectId: string, source: OffloadSource, step: StepId
     /** Files must be registered before they can be previewed. */
     registersNext,
     problem,
-    block: needsPlan ? (problem ?? block) : block,
+    block: step === "copy" ? null : (problem ?? blockFor(step, context)),
   };
 }
 

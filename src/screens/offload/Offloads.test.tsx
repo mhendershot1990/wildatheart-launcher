@@ -79,16 +79,15 @@ describe("copying the rest of an offload", () => {
   it("lists only the waiting files and adds a copy job for them", async () => {
     const bridge = open();
     fireEvent.click(await screen.findByRole("button", { name: "Copy the rest…" }));
-    click("Scan");
+    fireEvent.click(await screen.findByRole("button", { name: /^Show files/ }));
     expect(await screen.findByRole("checkbox", { name: "Select Docs" })).toBeTruthy();
     expect(screen.queryByRole("checkbox", { name: "Select A003" })).toBeNull();
     expect(screen.queryByText("Roll name")).toBeNull();
     fireEvent.click(screen.getByRole("checkbox", { name: "Select Docs" }));
+    click("Change selected files");
     await choose("Tag", "document");
-    await choose("Tag path", "documents");
-    click("Tag selection");
-    await goOn();
-    fireEvent.click(await screen.findByRole("checkbox", { name: /^Locations/ }));
+    await choose("Path", "documents");
+    click("Save changes");
     await goOn();
     await goOn("Start copy");
     await vi.waitFor(() => expect(bridge.copyd.addJobs).toHaveBeenCalled());

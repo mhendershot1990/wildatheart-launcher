@@ -200,6 +200,28 @@ function foldersOf(files: Planned[], missing: boolean): PlanFolder[] {
   return [...folders.values()];
 }
 
+/** Each file on its own, where the server would name whole folders. */
+function filesOf(files: Planned[]): PlanPreview["files"] {
+  const groups = new Map<string, PlanPreview["files"][number]>();
+  for (const f of files) {
+    const path_templates = f.state === "planned" ? f.templates : [];
+    const asset_type = f.tag.asset_type ?? null;
+    const action = ACTIONS[f.state] as PlanFolder["action"];
+    const key = [action, asset_type, ...path_templates].join("|");
+    const group = groups.get(key) ?? {
+      action,
+      asset_type,
+      path_templates,
+      file_count: 0,
+      paths: [],
+    };
+    group.file_count += 1;
+    group.paths.push(f.file.path);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
 function waitingOf(files: Planned[]): PlanPreview["waiting"] {
   const waiting = files.filter((f) => f.state === "waiting");
   const types = [...new Set(waiting.map((f) => f.tag.asset_type ?? null))];
@@ -239,6 +261,7 @@ export function previewFor(req: PlanPreviewRequest): PlanPreview {
     jobs,
     folders: foldersOf(files, missing),
     tags: [],
+    files: filesOf(files),
     untagged: [],
     waiting: waitingOf(files),
     clashes: clashes.length > 0 ? [{ workflows, paths: clashes }] : [],

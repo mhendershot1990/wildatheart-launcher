@@ -101,7 +101,7 @@ export function Volumes() {
     <div className="flex-1 overflow-auto">
       <PageHeader
         title="Volumes"
-        subtitle="Everything mounted on this workstation. Offload a card, a drive or any folder."
+        subtitle="Everything connected to this Mac. Offload a card, a drive or any folder."
         actions={
           <>
             <Button icon={<FolderInput size={14} />} onClick={() => void chooseFolder()}>

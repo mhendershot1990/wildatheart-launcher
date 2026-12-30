@@ -1,6 +1,21 @@
 import { copyJobFor, jobsFor, useCopydJobs } from "@/api/copyd";
+import { useJobPlan } from "@/api/queries";
 import type { JobDetail, StartedJob, StartedOffload } from "../../../shared/copyd";
 import { JobProgress } from "./JobProgress";
+import { landedIn } from "./landed";
+import { ShowInFinder } from "./ShowInFinder";
+
+/** The whole folder each copy goes to; it can be opened once everything is there. */
+function LandsIn({ copyJobUuid, done }: { copyJobUuid: string; done: boolean }) {
+  const lines = useJobPlan(copyJobUuid).data?.lines ?? [];
+  return landedIn(lines).map(({ root, folder }) => (
+    <div key={root} className="flex items-center gap-2 text-xs">
+      <span className="text-muted">{done ? "Copied to" : "Copying to"}</span>
+      <span className="min-w-0 flex-1 font-mono text-[11px] break-all">{folder}</span>
+      {done && <ShowInFinder folder={folder} />}
+    </div>
+  ));
+}
 
 /** One copy job; shows the start response until events arrive. */
 function StartedCopy({ started, jobs }: { started: StartedJob; jobs: JobDetail[] | undefined }) {
@@ -17,6 +32,7 @@ function StartedCopy({ started, jobs }: { started: StartedJob; jobs: JobDetail[]
         </p>
       )}
       {copy && <JobProgress job={copy} />}
+      {copy && <LandsIn copyJobUuid={copyJobUuid} done={copy.state === "completed"} />}
       {index && <JobProgress job={index} />}
       {started.indexError && (
         <p className="text-[11px] text-warn">
