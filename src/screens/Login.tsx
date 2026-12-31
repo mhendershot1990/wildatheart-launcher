@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { KeyRound } from "lucide-react";
+import { Link } from "react-router";
 import { errorMessage } from "@/api/client";
 import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Field";
@@ -84,6 +85,9 @@ export function Login() {
           {busy ? "Signing in…" : "Sign in"}
         </Button>
         <ConnectionFields />
+        <Link to="/copy" className="text-center text-xs text-muted underline hover:text-fg">
+          Copy without a server
+        </Link>
       </form>
     </AuthCard>
   );

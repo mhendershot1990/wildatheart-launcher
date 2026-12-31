@@ -221,6 +221,13 @@ export function installFakeBridge(signedIn: SessionInfo | null = session): Launc
     volumes: { list: async () => volumes, eject: async () => {} },
     shell: { reveal: async () => {}, chooseFolder: async () => null },
     copyd: fakeCopyd(),
+    copies: {
+      start: vi.fn(async () => job()),
+      list: vi.fn(async () => []),
+      result: vi.fn(async () => ({ backups: [], files: [], fileCount: 0 })),
+      cancel: vi.fn(async () => {}),
+      retry: vi.fn(async () => {}),
+    },
     updater: {
       status: async () => null,
       check: async () => null,

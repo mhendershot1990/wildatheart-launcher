@@ -159,6 +159,10 @@ export class SpoolSender {
   private async sendFile(file: string): Promise<Outcome> {
     const envelope = this.load(file);
     if (typeof envelope === "string") return envelope;
+    return text(envelope.payload.externalRef) ? this.sendEvent(file, envelope) : this.drop(file);
+  }
+
+  private async sendEvent(file: string, envelope: SpoolEnvelope): Promise<Outcome> {
     const res = await this.deps.server.call("POST", "/hooks/transfer/events", {
       body: envelope,
       timeoutMs: this.deps.eventTimeoutMs ?? 5_000,
@@ -175,6 +179,12 @@ export class SpoolSender {
     if (uploaded !== "sent") return uploaded;
     fs.rmSync(file, { force: true });
     this.update({ sent: this.status.sent + 1 });
+    return "sent";
+  }
+
+  /** A copy made without the server is none of its business. */
+  private drop(file: string): Outcome {
+    fs.rmSync(file, { force: true });
     return "sent";
   }
 

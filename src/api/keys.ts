@@ -25,6 +25,8 @@ export const keys = {
   connectedFolders: (folders: string[]) => ["connected-folders", folders] as const,
   copydStatus: ["copyd", "status"] as const,
   copydJobs: ["copyd", "jobs"] as const,
+  copies: ["copyd", "copies"] as const,
+  copyResult: (jobId: string, state: string) => ["copyd", "copies", jobId, state] as const,
   copyQueue: ["copyd", "queue"] as const,
   clip: (uuid: string) => ["clip", uuid] as const,
   // Resolve. Everything a job changes sits under "resolve-jobs", so one live event refetches it.

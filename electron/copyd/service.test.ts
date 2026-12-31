@@ -57,7 +57,7 @@ describe("createCopydService", () => {
       type: "job.state",
       occurred_at: "t",
       source: "x",
-      payload: {},
+      payload: { externalRef: "job-1" },
     };
     fs.writeFileSync(path.join(spool, "0000000000001-s1.json"), JSON.stringify(envelope));
     const events: string[] = [];

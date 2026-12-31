@@ -6,6 +6,7 @@ import { useRegisterThisMac } from "@/api/thisMac";
 import { AppShell } from "@/components/shell/AppShell";
 import { ToastProvider } from "@/components/ui/Toast";
 import { ChangePassword } from "@/screens/ChangePassword";
+import { Copies } from "@/screens/copies/Copies";
 import { Login } from "@/screens/Login";
 import { ProjectPicker } from "@/screens/projects/ProjectPicker";
 import { Splash } from "@/screens/Splash";
@@ -64,7 +65,10 @@ export function App() {
       <ToastProvider>
         <SessionProvider>
           <HashRouter>
-            <AppRoutes />
+            <Routes>
+              <Route path="/copy" element={<Copies />} />
+              <Route path="*" element={<AppRoutes />} />
+            </Routes>
           </HashRouter>
         </SessionProvider>
       </ToastProvider>
