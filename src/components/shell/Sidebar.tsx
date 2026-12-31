@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { NavLink } from "react-router";
 import {
   Clapperboard,
+  Copy,
   Film,
   HardDrive,
   ListChecks,
@@ -101,6 +102,7 @@ export function Sidebar() {
     <nav className="flex w-56 shrink-0 flex-col border-r border-line bg-panel px-2 pb-3">
       {projectId && <ProjectNav projectId={projectId} />}
       <div className="mt-auto flex flex-col gap-0.5 border-t border-line pt-2">
+        <Item to="/copy" icon={<Copy size={15} />} label="Copy (new)" />
         <Item to="/projects" icon={<ListChecks size={15} />} label="All projects" />
         <Item to="/settings" icon={<Settings size={15} />} label="Settings" />
       </div>

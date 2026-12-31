@@ -42,6 +42,8 @@ npm run typecheck
 npm test           # vitest: every screen renders from fixture API responses
 ```
 
+**Copy without a server** (on the sign-in window, or **Copy (new)** in the sidebar) copies a folder to one or more others, checks every file and keeps a list on this Mac. It needs no login (`src/screens/copies/`, `electron/copies/`).
+
 Offloads need the copy helper. In development the app uses `WAH_COPYD_PATH` if set, else
 `bin/wah-copyd`, else a release build in a sibling checkout:
 `../../copy-manager/.build/release/wah-copyd` (relative to this repo; build it with

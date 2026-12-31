@@ -1,4 +1,5 @@
 import { app, BrowserWindow, ipcMain } from "electron";
+import { createCopies } from "../copies/copies";
 import { hasAgentKey, saveAgentKey } from "../copyd/agentKey";
 import {
   createElectronCopydService,
@@ -84,7 +85,9 @@ export function registerEngineIpc(): void {
           : { ok: false, reason: "updates only run in the installed app" },
     },
   });
-  for (const [channel, fn] of Object.entries(handlers)) {
+  const copies = createCopies(() => engine.get());
+  const copyHandlers = Object.entries(copies).map(([name, fn]) => [`copies:${name}`, fn] as const);
+  for (const [channel, fn] of [...Object.entries(handlers), ...copyHandlers]) {
     ipcMain.handle(channel, (_event, ...args: unknown[]) =>
       (fn as (...a: unknown[]) => unknown)(...args),
     );

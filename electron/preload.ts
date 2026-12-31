@@ -68,6 +68,13 @@ const launcher: LauncherBridge = {
     onEvent: (cb) => subscribe<CopydEvent>("copyd:event", cb),
     onStatus: (cb) => subscribe<CopydStatus>("copyd:status", cb),
   },
+  copies: {
+    start: (ask) => invoke("copies:start", ask),
+    list: () => invoke("copies:list"),
+    result: (jobId) => invoke("copies:result", jobId),
+    cancel: (jobId) => invoke("copies:cancel", jobId),
+    retry: (jobId) => invoke("copies:retry", jobId),
+  },
   updater: {
     status: () => invoke("updater:status"),
     check: () => invoke("updater:check"),
