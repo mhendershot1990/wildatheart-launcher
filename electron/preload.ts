@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 import type { EventStreamState, LauncherBridge, ServerEvent } from "../shared/bridge";
 import type { CopydEvent, CopydStatus, UpdaterStatus } from "../shared/copyd";
+import type { RollResult } from "../shared/rolls";
 
 const invoke = (channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args);
 
@@ -67,6 +68,12 @@ const launcher: LauncherBridge = {
     hasAgentKey: () => invoke("copyd:has-agent-key"),
     onEvent: (cb) => subscribe<CopydEvent>("copyd:event", cb),
     onStatus: (cb) => subscribe<CopydStatus>("copyd:status", cb),
+  },
+  rolls: {
+    start: (roll) => invoke("rolls:start", roll),
+    sendAgain: (jobId) => invoke("rolls:send-again", jobId),
+    results: () => invoke("rolls:results"),
+    onResult: (cb) => subscribe<RollResult>("rolls:result", cb),
   },
   updater: {
     status: () => invoke("updater:status"),

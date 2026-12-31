@@ -14,6 +14,7 @@ import { Proxies } from "@/screens/media/Proxies";
 import { Volumes } from "@/screens/offload/Volumes";
 import { Offloads } from "@/screens/offload/Offloads";
 import { Jobs } from "@/screens/transcode/Jobs";
+import { TestRoll } from "@/screens/roll/TestRoll";
 import { Settings } from "@/screens/settings/Settings";
 import { SessionProvider, useSession } from "@/state/session";
 
@@ -50,6 +51,7 @@ function AppRoutes() {
           <Route path="offloads" element={<Offloads />} />
           <Route path="jobs" element={<Jobs />} />
         </Route>
+        <Route path="/test-roll" element={<TestRoll />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="*" element={<Navigate to="/projects" replace />} />
       </Route>

@@ -37,6 +37,8 @@ export const keys = {
   stationJobs: (workstation: string) => ["resolve-jobs", "workstation", workstation] as const,
   workstations: ["admin-workstations"] as const,
   resolveStatus: ["resolve-status"] as const,
+  catalogAssets: (type: string) => ["catalog", type] as const,
+  rollResults: ["roll-results"] as const,
   volumes: ["volumes"] as const,
   settings: ["settings"] as const,
 };

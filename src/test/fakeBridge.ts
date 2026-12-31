@@ -47,11 +47,17 @@ import {
   workstations,
 } from "./fixtures/resolve";
 
+const catalogProjects = [
+  { id: "a-1", name: "Men's Retreat", fields: { code: "WAHR_Mens-Retreat" } },
+];
+
 const page = <T>(items: T[]) => ({ items, next_cursor: null });
 
 // GET routes the screens use, answered from fixtures. Anything else returns 404.
 const ROUTES: Array<[RegExp, (m: RegExpMatchArray, req: ApiRequest) => unknown]> = [
   [/^\/health$/, () => health],
+  // /api/v2, the generic asset system.
+  [/^\/assets$/, () => page(catalogProjects)],
   [
     /^\/me$/,
     () => ({
@@ -221,6 +227,12 @@ export function installFakeBridge(signedIn: SessionInfo | null = session): Launc
     volumes: { list: async () => volumes, eject: async () => {} },
     shell: { reveal: async () => {}, chooseFolder: async () => null },
     copyd: fakeCopyd(),
+    rolls: {
+      start: vi.fn(async () => job()),
+      sendAgain: vi.fn(async () => {}),
+      results: vi.fn(async () => []),
+      onResult: () => () => {},
+    },
     updater: {
       status: async () => null,
       check: async () => null,

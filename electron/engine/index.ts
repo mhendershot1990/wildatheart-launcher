@@ -8,6 +8,7 @@ import {
 import { unwrap } from "../copyd/serverClient";
 import type { OffloadOut } from "../copyd/types";
 import { readToken } from "../credentials";
+import { createRolls } from "../rolls/rolls";
 import { readSettings } from "../settings";
 import { createElectronUpdater, installUpdateOnQuit } from "../updater/electron";
 import { canSwapNow, type HelperStatus } from "../updater/swapGuard";
@@ -32,8 +33,17 @@ function broadcast(channel: string, value: unknown): void {
 
 const engine = new EngineHolder({
   create: () => createElectronCopydService(session),
-  onEvent: (event) => broadcast("copyd:event", event),
+  onEvent: (event) => {
+    broadcast("copyd:event", event);
+    rolls.onEvent(event);
+  },
   onStatus: (status) => broadcast("copyd:status", status),
+});
+
+const rolls = createRolls({
+  copyd: () => engine.get(),
+  server: electronServerClient(session, session.sessionToken),
+  onResult: (result) => broadcast("rolls:result", result),
 });
 
 let updater: Updater | null = null;
@@ -84,7 +94,12 @@ export function registerEngineIpc(): void {
           : { ok: false, reason: "updates only run in the installed app" },
     },
   });
-  for (const [channel, fn] of Object.entries(handlers)) {
+  const rollHandlers = {
+    "rolls:start": rolls.start,
+    "rolls:send-again": rolls.sendAgain,
+    "rolls:results": rolls.results,
+  };
+  for (const [channel, fn] of Object.entries({ ...handlers, ...rollHandlers })) {
     ipcMain.handle(channel, (_event, ...args: unknown[]) =>
       (fn as (...a: unknown[]) => unknown)(...args),
     );

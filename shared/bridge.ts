@@ -18,6 +18,7 @@ import type {
   TargetCheck,
   UpdaterStatus,
 } from "./copyd";
+import type { RollRequest, RollResult } from "./rolls";
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 export type QueryValue = string | number | boolean | undefined;
@@ -26,6 +27,8 @@ export interface ApiRequest {
   method: HttpMethod;
   /** Path under /api/v1, e.g. "/projects". */
   path: string;
+  /** "v2": the generic asset system (dev-docs/17). */
+  api?: "v1" | "v2";
   query?: Record<string, QueryValue>;
   body?: unknown;
   /** Sent as Idempotency-Key on creating POSTs (dev-docs/03 §Idempotency). */
@@ -209,6 +212,15 @@ export interface LauncherBridge {
     hasAgentKey(): Promise<boolean>;
     onEvent(cb: (event: CopydEvent) => void): Unsubscribe;
     onStatus(cb: (status: CopydStatus) => void): Unsubscribe;
+  };
+  /** One roll into the generic asset system (electron/rolls). */
+  rolls: {
+    start(roll: RollRequest): Promise<JobDetail>;
+    /** Sends a copied roll's clips once more; the answer comes through `onResult`. */
+    sendAgain(jobId: string): Promise<void>;
+    /** How sending went, for rolls since the launcher opened. */
+    results(): Promise<RollResult[]>;
+    onResult(cb: (result: RollResult) => void): Unsubscribe;
   };
   /** Self-update from the NAS. Inert (status null) outside the packaged app. */
   updater: {

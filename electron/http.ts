@@ -10,8 +10,8 @@ import { readSettings } from "./settings";
 
 const TIMEOUT_MS = 15_000;
 
-export function apiUrl(path: string, query?: ApiRequest["query"]): string {
-  const url = new URL(`/api/v1${path}`, readSettings().serverUrl);
+export function apiUrl(path: string, query?: ApiRequest["query"], api = "v1"): string {
+  const url = new URL(`/api/${api}${path}`, readSettings().serverUrl);
   for (const [key, value] of Object.entries(query ?? {})) {
     if (value !== undefined) url.searchParams.set(key, String(value));
   }
@@ -47,7 +47,7 @@ async function readBody(res: Response): Promise<unknown> {
 
 export async function apiRequest(req: ApiRequest): Promise<ApiResult> {
   try {
-    const res = await net.fetch(apiUrl(req.path, req.query), {
+    const res = await net.fetch(apiUrl(req.path, req.query, req.api), {
       method: req.method,
       headers: requestHeaders(req),
       body: req.body === undefined ? undefined : JSON.stringify(req.body),

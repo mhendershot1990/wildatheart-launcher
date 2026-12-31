@@ -3,6 +3,7 @@ import { NavLink } from "react-router";
 import {
   Clapperboard,
   Film,
+  FlaskConical,
   HardDrive,
   ListChecks,
   Settings,
@@ -102,6 +103,7 @@ export function Sidebar() {
       {projectId && <ProjectNav projectId={projectId} />}
       <div className="mt-auto flex flex-col gap-0.5 border-t border-line pt-2">
         <Item to="/projects" icon={<ListChecks size={15} />} label="All projects" />
+        <Item to="/test-roll" icon={<FlaskConical size={15} />} label="Test roll (new)" />
         <Item to="/settings" icon={<Settings size={15} />} label="Settings" />
       </div>
     </nav>
