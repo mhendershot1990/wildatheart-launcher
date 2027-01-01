@@ -100,7 +100,7 @@ it("fills in a shuttle's folders and copies the chosen ones", async () => {
   const bridge = await openRows();
   fireEvent.click(screen.getByRole("button", { name: "A001" }));
   fireEvent.click(screen.getByRole("button", { name: "A002" }));
-  await pick("What it is, A001", "scan");
+  await pick("Asset type, A001", "scan");
   expect(screen.getAllByText("Fill in: UNIT")).toHaveLength(2);
   await pick("UNIT, A002", "main ");
   await vi.waitFor(() => expect(screen.getAllByText("/Volumes/NAS/x")).toHaveLength(2));
@@ -122,7 +122,7 @@ it("fills in a shuttle's folders and copies the chosen ones", async () => {
 
 it("uses a path people made, and only asks for what that one needs", async () => {
   const bridge = await openRows();
-  await pick("What it is, A001", "scan");
+  await pick("Asset type, A001", "scan");
   expect(screen.getByText("Fill in: UNIT")).toBeTruthy();
   await pick("Path, A001", "Flat");
   await pick("Copy to", "cloud");
@@ -157,7 +157,7 @@ it("makes a path, shows where it goes, and uses it", async () => {
     CHOICES.Pilot.types[0].paths.push(path(name, { required: [] }));
     return { ok: true as const, status: 204, data: null };
   });
-  await pick("What it is, A001", "scan");
+  await pick("Asset type, A001", "scan");
   await pick("Path, A001", "/new");
   const folder = screen.getByLabelText<HTMLInputElement>(/^Folder/);
   expect(folder.value).toBe("{episode.folder}/SCANS/{unit}/{reel}");
@@ -184,7 +184,7 @@ it("only shows a Path menu when there is something to choose", async () => {
   CHOICES.Pilot.can_edit_paths = false;
   CHOICES.Pilot.types = types.map((type) => ({ ...type, paths: [path(null)] }));
   await openRows();
-  await pick("What it is, A001", "scan");
+  await pick("Asset type, A001", "scan");
   expect(screen.queryByLabelText("Path, A001")).toBeNull();
   Object.assign(CHOICES.Pilot, { types, can_edit_paths });
 });

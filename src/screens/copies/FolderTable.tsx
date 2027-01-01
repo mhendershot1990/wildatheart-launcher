@@ -107,7 +107,7 @@ function Row(props: RowProps) {
       <td className="py-2 pr-3">
         <Select
           className="min-w-48"
-          aria-label={`What it is, ${name}`}
+          aria-label={`Asset type, ${name}`}
           value={row.type ?? ""}
           onChange={(e) => onType(folder, e.target.value)}
         >
@@ -135,7 +135,7 @@ export function FolderTable(props: Props) {
   const chosen = props.types.filter((type) => picked.has(type.key));
   const columns = columnsOf(chosen);
   const showPaths = chosen.some((type) => hasPathChoice(type, props.canEditPaths));
-  const titles = ["From", "What it is", ...(showPaths ? ["Path"] : [])];
+  const titles = ["From", "Asset type", ...(showPaths ? ["Path"] : [])];
   return (
     <table className="w-full text-xs">
       <thead className="text-left text-faint">
