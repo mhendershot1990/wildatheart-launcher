@@ -14,9 +14,12 @@ export interface Backup {
   verified: number;
 }
 
+/** A file, or an image sequence as one: a # for each digit of its frame number. */
 export interface CopiedFile {
   path: string;
   size: number;
+  /** The frames of a sequence, e.g. `1001-1100,1102`. */
+  frames?: string;
   /** Why it has no verified backup somewhere. */
   problem?: string;
 }
@@ -25,7 +28,8 @@ export interface CopyResult {
   backups: Backup[];
   /** Files with a problem first; only the first ones of a big copy. */
   files: CopiedFile[];
-  fileCount: number;
+  /** How many more there are. */
+  hidden: number;
 }
 
 /** What is in a source, to decide its rows. */
