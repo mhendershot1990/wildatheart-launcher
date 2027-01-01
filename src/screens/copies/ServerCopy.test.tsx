@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { App } from "@/App";
-import type { CopyChoices, FieldChoice, PathChoice } from "@/api/copyChoices";
+import type { Choices, FieldChoice, PathChoice } from "@/api/copyChoices";
 import { installFakeBridge } from "@/test/fakeBridge";
 import { job } from "@/test/fixtures/offload";
 
@@ -21,21 +21,22 @@ const path = (name: string | null, more: Partial<PathChoice> = {}): PathChoice =
   folder: "{episode.folder}/SCANS/{unit}/{reel}",
   required: ["unit", "reel"],
   shared: false,
+  plain: true,
   ...more,
 });
 const home = (id: string) => ({ id, name: id, folder: null });
 
-const NOTHING: CopyChoices = {
+const NOTHING: Choices = {
   homes_label: null,
   homes: [],
   types: [],
-  location: null,
   locations: [],
+  can_write: true,
   can_edit_paths: false,
 };
 
 // A made-up studio: the launcher must show whatever the server describes.
-const CHOICES: Record<string, CopyChoices> = {
+const CHOICES: Record<string, Choices> = {
   top: { ...NOTHING, homes_label: "Show", homes: [home("Northstar")] },
   Northstar: { ...NOTHING, homes_label: "Episode", homes: [home("Pilot")] },
   Pilot: {
@@ -45,17 +46,34 @@ const CHOICES: Record<string, CopyChoices> = {
       {
         key: "scan",
         label: "Scans",
+        location: "nas",
         fields: [field("unit"), field("reel", { names_folder: true })],
         paths: [path(null), path("Flat", { required: ["reel"], shared: true })],
-        variables: [{ token: "unit", label: "Unit" }],
+        variables: [{ token: "unit", label: "Unit", plain: true }],
       },
-      { key: "note", label: "Notes", fields: [], paths: [path(null)], variables: [] },
+      {
+        key: "note",
+        label: "Notes",
+        location: "nas",
+        fields: [],
+        paths: [path(null)],
+        variables: [],
+      },
+      {
+        key: "cut",
+        label: "Cuts",
+        location: "cloud",
+        fields: [],
+        paths: [path(null, { plain: false })],
+        variables: [],
+      },
     ],
-    location: "nas",
     locations: [
-      { key: "nas", label: "NAS" },
-      { key: "cloud", label: "Cloud" },
+      { key: "nas", label: "NAS", on_this_mac: false },
+      { key: "cloud", label: "Cloud", on_this_mac: true },
+      { key: "tape", label: "Tape", on_this_mac: false },
     ],
+    can_write: true,
     can_edit_paths: true,
   },
 };
@@ -64,7 +82,7 @@ function openShuttle(signedIn?: null) {
   const bridge = installFakeBridge(signedIn);
   const answer = bridge.api.request;
   bridge.api.request = vi.fn(async (req) =>
-    req.path === "/copy-choices"
+    req.path === "/choices"
       ? { ok: true as const, status: 200, data: CHOICES[String(req.query?.home ?? "top")] }
       : answer(req),
   );
@@ -154,7 +172,9 @@ it("makes a path, shows where it goes, and uses it", async () => {
     }
     if (req.method !== "PUT") return answer(req);
     const { name } = req.body as { name: string };
-    CHOICES.Pilot.types[0].paths.push(path(name, { required: [] }));
+    const [scan, ...others] = CHOICES.Pilot.types;
+    const changed = { ...scan, paths: [...scan.paths, path(name, { required: [] })] };
+    CHOICES.Pilot = { ...CHOICES.Pilot, types: [changed, ...others] };
     return { ok: true as const, status: 204, data: null };
   });
   await pick("Asset type, A001", "scan");
@@ -208,4 +228,14 @@ it("says why a copy isn't on the server, and sends it again", async () => {
   await screen.findByText("Not on the server. C1: no such type");
   fireEvent.click(screen.getByText("Send again"));
   await vi.waitFor(() => expect(bridge.copies.registerAgain).toHaveBeenCalledWith("job-9"));
+});
+
+it("keeps to what a copy can use", async () => {
+  await openRows();
+  const texts = (label: string) =>
+    [...screen.getByLabelText<HTMLSelectElement>(label).options].map((option) => option.text);
+  const types = texts("Asset type, A001");
+  expect(types).toContain("Scans");
+  expect(types).not.toContain("Cuts");
+  expect(texts("Copy to")).toEqual(["NAS", "Cloud"]);
 });

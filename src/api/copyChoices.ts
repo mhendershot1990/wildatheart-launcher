@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "@/state/session";
 import { errorMessage } from "./client";
-import { copyChoices, paths } from "./endpoints";
+import { choices, paths } from "./endpoints";
 import { keys } from "./keys";
 import { useRegisterThisMac } from "./thisMac";
 
-// What the server offers a copy (GET /api/v2/copy-choices). The launcher shows it and never
-// needs to know what a type or field means.
+// What files can be and where they can go (GET /api/v2/choices), the same answer for every tool.
+// The launcher keeps what a copy can use, and never needs to know what a type or field means.
 
 export interface FieldChoice {
   key: string;
@@ -28,24 +28,31 @@ export interface PathChoice {
   required: string[];
   /** More than one source can go in its folder, so each keeps a folder of its own there. */
   shared: boolean;
+  /** Files keep their names, and the folder is known before there are any. */
+  plain: boolean;
 }
 
 export interface Variable {
   token: string;
   label: string;
+  /** A path made of only these is plain. */
+  plain: boolean;
 }
 
 /** Storage the server knows, such as a NAS. */
 export interface LocationChoice {
   key: string;
   label: string;
+  on_this_mac: boolean;
 }
 
 export interface TypeChoice {
   key: string;
   label: string;
   fields: FieldChoice[];
-  /** The standard path first. */
+  /** Where its files usually go; null when that varies. */
+  location: string | null;
+  /** The standard path first; none when it has no folder of its own. */
   paths: PathChoice[];
   /** What a new path can be made of; none when the type can't have one. */
   variables: Variable[];
@@ -66,23 +73,42 @@ export interface PathSave {
   replaces: string | null;
 }
 
-export interface CopyChoices {
+export interface Choices {
   /** null: nothing further to choose. */
   homes_label: string | null;
   homes: { id: string; name: string; folder: string | null }[];
   types: TypeChoice[];
+  locations: LocationChoice[];
+  can_write: boolean;
+  can_edit_paths: boolean;
+}
+
+export interface CopyChoices extends Choices {
   /** Where the files go unless someone chooses; null when that varies. */
   location: string | null;
-  /** That one, and the others this Mac has. */
-  locations: LocationChoice[];
-  can_edit_paths: boolean;
+}
+
+/** A card's files have their names already, so a copy keeps to the plain paths. */
+function forCopying(all: Choices): CopyChoices {
+  const types = all.types
+    .filter(({ paths: [standard] }) => standard?.plain)
+    .map((type) => ({
+      ...type,
+      paths: type.paths.filter(({ plain }) => plain),
+      variables: type.variables.filter(({ plain }) => plain),
+    }));
+  const usual = new Set(types.map((type) => type.location));
+  const [location = null] = usual.size === 1 ? usual : [];
+  const locations = all.locations.filter((l) => l.on_this_mac || l.key === location);
+  return { ...all, types, location, locations };
 }
 
 /** What can be chosen inside `home`; without one, at the top. */
 export const useCopyChoices = (home?: string, enabled = true) =>
   useQuery({
-    queryKey: keys.copyChoices(home),
-    queryFn: () => copyChoices(home),
+    queryKey: keys.choices(home),
+    queryFn: () => choices(home),
+    select: forCopying,
     enabled,
   });
 
@@ -101,7 +127,7 @@ function usePathChange<A>(change: (args: A) => Promise<null>) {
   return useMutation({
     mutationFn: change,
     onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: keys.allCopyChoices });
+      await client.invalidateQueries({ queryKey: keys.allChoices });
       await client.invalidateQueries({ queryKey: keys.copyTargets });
     },
   });
@@ -117,9 +143,10 @@ export function useServerReady(): { ready: boolean; signedOut: boolean; problem?
   const signedIn = useSession().status === "signed-in";
   const registered = useRegisterThisMac(signedIn);
   const top = useCopyChoices(undefined, signedIn && registered);
+  const mayWrite = top.data?.can_write ?? true;
   return {
-    ready: signedIn && top.isSuccess,
+    ready: signedIn && top.isSuccess && mayWrite,
     signedOut: !signedIn,
-    problem: top.error ? errorMessage(top.error) : undefined,
+    problem: top.error ? errorMessage(top.error) : mayWrite ? undefined : "You can't add files",
   };
 }

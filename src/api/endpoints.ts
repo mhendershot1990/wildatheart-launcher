@@ -1,5 +1,5 @@
 import { create, get, patch, post, put, remove, request } from "./client";
-import type { CopyChoices, PathPreview, PathSave } from "./copyChoices";
+import type { Choices, PathPreview, PathSave } from "./copyChoices";
 import { PAGE_LIMIT } from "./paging";
 import type {
   RenderPreset,
@@ -159,8 +159,8 @@ export const admin = {
   workstations: () => get<Workstation[]>("/admin/workstations"),
 };
 
-export const copyChoices = (home?: string) =>
-  request<CopyChoices>({ method: "GET", api: "v2", path: "/copy-choices", query: { home } });
+export const choices = (home?: string) =>
+  request<Choices>({ method: "GET", api: "v2", path: "/choices", query: { home } });
 
 /** Paths people make for a type of thing (dev-docs/17 Path presets). */
 export const paths = {
