@@ -28,6 +28,8 @@ export interface PathChoice {
   required: string[];
   /** More than one source can go in its folder, so each keeps a folder of its own there. */
   shared: boolean;
+  /** Only for a file that is made from one other, such as a proxy. */
+  needs_source: boolean;
   /** Files keep their names, and the folder is known before there are any. */
   plain: boolean;
 }
@@ -50,6 +52,8 @@ export interface TypeChoice {
   key: string;
   label: string;
   fields: FieldChoice[];
+  /** The types it can come from. */
+  made_from: string[];
   /** Where its files usually go; null when that varies. */
   location: string | null;
   /** The standard path first; none when it has no folder of its own. */
@@ -86,6 +90,8 @@ export interface Choices {
 export interface CopyChoices extends Choices {
   /** Where the files go unless someone chooses; null when that varies. */
   location: string | null;
+  /** What can be made from the copied clips without asking for more. */
+  derived: TypeChoice[];
 }
 
 /** A card's files have their names already, so a copy keeps to the plain paths. */
@@ -97,10 +103,13 @@ function forCopying(all: Choices): CopyChoices {
       paths: type.paths.filter(({ plain }) => plain),
       variables: type.variables.filter(({ plain }) => plain),
     }));
+  const derived = all.types.filter(
+    ({ paths: [standard] }) => standard?.needs_source && standard.required.length === 0,
+  );
   const usual = new Set(types.map((type) => type.location));
   const [location = null] = usual.size === 1 ? usual : [];
   const locations = all.locations.filter((l) => l.on_this_mac || l.key === location);
-  return { ...all, types, location, locations };
+  return { ...all, types, derived, location, locations };
 }
 
 /** What can be chosen inside `home`; without one, at the top. */

@@ -7,6 +7,7 @@ import { cx } from "@/lib/cx";
 import { formatBytes, formatTime } from "@/lib/format";
 import type { CopyResult, Registration } from "../../../shared/copies";
 import type { JobDetail, JobState } from "../../../shared/copyd";
+import { ProxyStatus } from "./ProxyStatus";
 import { copyText, copyTone, framesText } from "./copyText";
 
 const CAN_STOP: JobState[] = ["running", "scheduled", "paused", "suspended"];
@@ -128,6 +129,7 @@ export function CopyInfo({ job }: { job: JobDetail }) {
       </p>
       <Backups job={job} result={result.data} />
       <OnServer job={job} />
+      <ProxyStatus job={job} />
       {result.error && <p className="text-xs text-err">{errorMessage(result.error)}</p>}
       {result.data && <Files result={result.data} />}
     </main>

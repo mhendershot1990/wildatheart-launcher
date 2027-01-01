@@ -79,6 +79,10 @@ const launcher: LauncherBridge = {
     startOnServer: (asks) => invoke("copies:startOnServer", asks),
     registration: (jobId) => invoke("copies:registration", jobId),
     registerAgain: (jobId) => invoke("copies:registerAgain", jobId),
+    proxySetup: () => invoke("copies:proxySetup"),
+    proxyState: (jobId) => invoke("copies:proxyState", jobId),
+    makeAgain: (jobId) => invoke("copies:makeAgain", jobId),
+    stopMaking: (jobId) => invoke("copies:stopMaking", jobId),
   },
   updater: {
     status: () => invoke("updater:status"),

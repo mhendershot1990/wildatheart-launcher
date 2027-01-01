@@ -137,6 +137,7 @@ const settings: LauncherSettings = {
   resolveAppPath: "/Applications/DaVinci Resolve/DaVinci Resolve.app",
   showInMenuBar: true,
   notifications: true,
+  proxyPreset: "",
 };
 
 export const engineReady: CopydStatus = {
@@ -232,6 +233,10 @@ export function installFakeBridge(signedIn: SessionInfo | null = session): Launc
       startOnServer: vi.fn(async () => [job()]),
       registration: vi.fn(async () => null),
       registerAgain: vi.fn(async () => {}),
+      proxySetup: vi.fn(async () => ({ presets: ["Small", "Large"] })),
+      proxyState: vi.fn(async () => null),
+      makeAgain: vi.fn(async () => {}),
+      stopMaking: vi.fn(async () => {}),
     },
     updater: {
       status: async () => null,

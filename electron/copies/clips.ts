@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { readNdjson } from "../copyd/ndjson";
 import type { JobDetail, JsonObject } from "../copyd/types";
+import type { ProxyChoice } from "../../shared/proxies";
 import { type ClipLine, frameRanges, hideNumber, sequenceOf } from "./clipList";
 
 // Turns a finished copy into the messages the server records, one per clip.
@@ -15,6 +16,8 @@ export interface ServerTag extends JsonObject {
   folder: string;
   pathName: string | null;
   fields: Record<string, string | boolean>;
+  /** What to make from the clips afterwards. */
+  proxies?: ProxyChoice & JsonObject;
 }
 
 export const tagOf = (job: JobDetail) =>

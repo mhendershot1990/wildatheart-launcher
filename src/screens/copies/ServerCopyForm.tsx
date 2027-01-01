@@ -8,6 +8,7 @@ import { Field, Select } from "@/components/ui/Field";
 import { FolderTable, type RowGoal } from "./FolderTable";
 import { HomePicker } from "./HomePicker";
 import { lastFolder } from "./copyText";
+import { useProxyOption } from "./ProxyOption";
 import { PathBuilder } from "./PathBuilder";
 import { EMPTY_ROW, filledIn, missingFields, pathOf, toCopy, type RowValues } from "./rows";
 import type { ServerCopy, SourceFolders } from "../../../shared/copies";
@@ -155,6 +156,7 @@ function Folders(props: FoldersProps) {
   const start = useStartOnServer();
   const typeOf = (folder: string) => types.find((type) => type.key === values[folder]?.type);
   const asks = rows.map((f) => toCopy(f, home, location, typeOf(f), values[f] ?? EMPTY_ROW));
+  const proxies = useProxyOption(choices, [...new Set(rows.flatMap((f) => typeOf(f)?.key ?? []))]);
   const targets = useCopyTargets(asks);
   const goals = rows.map((folder, i) => {
     const type = typeOf(folder);
@@ -163,7 +165,8 @@ function Folders(props: FoldersProps) {
   });
   const chosen = rows.filter(typeOf).length;
   const ready = asks.filter((ask, i): ask is ServerCopy => ask !== null && targets[i].isSuccess);
-  const copy = () => start.mutate(ready, { onSuccess: (jobs) => onStarted(jobs[0].jobId) });
+  const copy = () =>
+    start.mutate(ready.map(proxies.addTo), { onSuccess: (jobs) => onStarted(jobs[0].jobId) });
   return (
     <>
       {builder}
@@ -193,10 +196,11 @@ function Folders(props: FoldersProps) {
           }
         />
       </div>
+      {proxies.option}
       <div className="flex items-center gap-3">
         <Button
           variant="primary"
-          disabled={chosen === 0 || ready.length < chosen || start.isPending}
+          disabled={chosen === 0 || !proxies.isReady || ready.length < chosen || start.isPending}
           onClick={copy}
         >
           {start.isPending ? "Checking…" : `Copy ${chosen} of ${rows.length}`}

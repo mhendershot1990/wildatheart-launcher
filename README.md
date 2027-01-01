@@ -46,6 +46,8 @@ npm test           # vitest: every screen renders from fixture API responses
 
 With **Server Management** ticked there, the server says what can be chosen and where each folder goes, and the clips become assets once every file is verified. The launcher shows the server's types and fields without knowing what they mean. **Copy to** picks one of the server's locations. A row can use one of the server's paths, and admins can make new ones, for every project. What couldn't be sent waits in `registered-copies.json` and is tried again every minute. It needs a copy helper with the `group` command, which 0.1.0 doesn't have.
 
+**Make proxies when the copy is done** (`electron/proxies/`, design: dev-docs/20) starts DaVinci Resolve without a window once the clips are registered, renders each clip with a preset saved in Resolve's local library, and registers the files. It waits while someone has Resolve open. `render.lua` runs in Resolve's own script runner (`fuscript`), which **reaches any Resolve that is open**: never run it, or a test that uses it, while someone is working in Resolve. What is still to be made waits in `proxies.json`.
+
 Offloads need the copy helper. In development the app uses `WAH_COPYD_PATH` if set, else
 `bin/wah-copyd`, else a release build in a sibling checkout:
 `../../copy-manager/.build/release/wah-copyd` (relative to this repo; build it with

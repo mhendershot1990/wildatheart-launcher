@@ -53,6 +53,7 @@ function setup(answer: (url: string) => ApiResult, clips = CLIPS) {
     label: "A001",
     state: "completed",
     finishedAt: "2026-12-31T10:00:00.000Z",
+    destinations: [{ rootPath: "/Volumes/NAS/P/A001" }],
     metadata: { server: { ...tag, fields: { reel: "A001" } } },
   };
   const request = vi.fn(async (cmd: string) => {
@@ -71,8 +72,9 @@ function setup(answer: (url: string) => ApiResult, clips = CLIPS) {
     server: { call },
     serverUrl: () => URL,
   };
-  const start = () => createRegister({ ...deps, file: at("registered.json") });
-  return { deps, call, request, start };
+  const onRegistered = vi.fn();
+  const start = () => createRegister({ ...deps, file: at("registered.json"), onRegistered });
+  return { deps, call, request, start, onRegistered };
 }
 
 const ready = () => ({
@@ -141,7 +143,7 @@ it("tells a shuttle with cards on it from a card", async () => {
 });
 
 it("registers a clip with its sidecars, then the card's own files", async () => {
-  const { start, call } = setup(() => ok());
+  const { start, call, onRegistered } = setup(() => ok());
   const register = start();
   register.onEvent(ready());
   await vi.waitFor(() => expect(register.registration("j-1")).toEqual({ state: "done", clips: 1 }));
@@ -160,6 +162,10 @@ it("registers a clip with its sidecars, then the card's own files", async () => 
     ["P/A001/C1.mxf", false],
   ]);
   expect(bodies[1]).toMatchObject({ name: "A001", files: [{ path: "P/A001/INDEX.xml" }] });
+  const clip = (call.mock.calls[0][2]?.body as { id: string }).id;
+  expect(onRegistered).toHaveBeenCalledWith("j-1", expect.objectContaining({ home: "h" }), [
+    { clip, name: "C1", file: "/Volumes/NAS/P/A001/C1.mxf" },
+  ]);
 });
 
 it("registers an image sequence as one file", async () => {

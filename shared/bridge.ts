@@ -19,6 +19,7 @@ import type {
   UpdaterStatus,
 } from "./copyd";
 import type { CopyRequest, CopyResult, Registration, ServerCopy, SourceFolders } from "./copies";
+import type { ProxySetup, ProxyState } from "./proxies";
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 export type QueryValue = string | number | boolean | undefined;
@@ -55,6 +56,8 @@ export interface LauncherSettings {
   resolveAppPath: string;
   showInMenuBar: boolean;
   notifications: boolean;
+  /** The render preset that was last chosen for proxies. */
+  proxyPreset: string;
 }
 
 /** Mirrors the server's UserOut. */
@@ -229,6 +232,12 @@ export interface LauncherBridge {
     /** null for a copy made without the server. */
     registration(jobId: string): Promise<Registration | null>;
     registerAgain(jobId: string): Promise<void>;
+    /** Whether this Mac can make proxies, and the presets to choose from. */
+    proxySetup(): Promise<ProxySetup>;
+    /** null for a copy without proxies, or whose clips aren't on the server yet. */
+    proxyState(jobId: string): Promise<ProxyState | null>;
+    makeAgain(jobId: string): Promise<void>;
+    stopMaking(jobId: string): Promise<void>;
   };
   /** Self-update from the NAS. Inert (status null) outside the packaged app. */
   updater: {

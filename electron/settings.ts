@@ -10,6 +10,7 @@ const DEFAULTS: LauncherSettings = {
   resolveAppPath: "/Applications/DaVinci Resolve/DaVinci Resolve.app",
   showInMenuBar: true,
   notifications: true,
+  proxyPreset: "",
 };
 
 function settingsFile(): string {
