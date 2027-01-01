@@ -1,3 +1,4 @@
+import type { PathPreview } from "./copyChoices";
 import type { ServerCopy } from "../../shared/copies";
 
 // Query keys. Live events (src/api/live.ts) invalidate by these prefixes.
@@ -29,7 +30,10 @@ export const keys = {
   copydJobs: ["copyd", "jobs"] as const,
   copies: ["copyd", "copies"] as const,
   copyResult: (jobId: string, state: string) => ["copyd", "copies", jobId, state] as const,
+  allCopyChoices: ["copy-choices"] as const,
   copyChoices: (home?: string) => ["copy-choices", home] as const,
+  pathPreview: (ask: PathPreview) => ["path-preview", ask] as const,
+  copyTargets: ["copy-target"] as const,
   sourceFolders: (source: string) => ["source-folders", source] as const,
   copyTarget: (row: number, ask: ServerCopy | null) => ["copy-target", row, ask] as const,
   registration: (jobId: string) => ["copy-registration", jobId] as const,

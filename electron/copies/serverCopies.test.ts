@@ -40,7 +40,14 @@ const ndjson = (name: string, lines: JsonObject[]) => {
 
 function setup(answer: (url: string) => ApiResult, clips = CLIPS) {
   const call = vi.fn<ServerClient["call"]>(async (_method, url) => answer(url));
-  const tag = { serverUrl: URL, type: "t", home: "h", location: "nas", folder: "P/A001" };
+  const tag = {
+    serverUrl: URL,
+    type: "t",
+    home: "h",
+    location: "nas",
+    folder: "P/A001",
+    pathName: "Flat",
+  };
   const job = {
     jobId: "j-1",
     label: "A001",
@@ -83,16 +90,19 @@ const failed = (status: number, message: string): ApiResult => ({
 
 it("copies to the server's folder, and gives files a folder of their own in a shared one", async () => {
   const place = { location: "nas", folder: "P/X", absolute_folder: at("NAS/P/X") };
-  const { deps } = setup(() => ok(place));
+  const { deps, call } = setup(() => ok(place));
   const startAll = vi.fn(async () => [{ jobId: "j-1" }] as never);
   const onStarted = vi.fn();
   const copies = createServerCopies({ ...deps, startAll, onStarted });
   const source = at("SHUTTLE/A001");
-  const ask: ServerCopy = { source, type: "t", home: "h", fields: {}, keepsName: false };
+  const chosen = { type: "t", home: "h", pathName: "Flat", fields: {} };
+  const ask: ServerCopy = { ...chosen, source, keepsName: false };
 
   expect(await copies.target(ask)).toBe(at("NAS/P/X"));
+  const body = { type: "t", belongs_to: "h", path_name: "Flat", fields: {} };
+  expect(call).toHaveBeenCalledWith("POST", "/api/v2/place", { body });
   await copies.startOnServer([{ ...ask, keepsName: true }]);
-  const server = { type: "t", home: "h", fields: {}, serverUrl: URL };
+  const server = { ...chosen, serverUrl: URL };
   expect(startAll).toHaveBeenCalledWith(
     [
       {
@@ -141,6 +151,7 @@ it("registers a clip with its sidecars, then the card's own files", async () => 
     belongs_to: "h",
     name: "C1",
     fields: { reel: "A001" },
+    path_name: "Flat",
     metadata: { format: "mxf", fps: "25" },
   });
   expect(bodies[0].files.map((f) => [f.path, f.sidecar])).toEqual([

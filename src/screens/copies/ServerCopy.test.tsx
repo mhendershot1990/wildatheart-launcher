@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { App } from "@/App";
-import type { CopyChoices, FieldChoice } from "@/api/copyChoices";
+import type { CopyChoices, FieldChoice, PathChoice } from "@/api/copyChoices";
 import { installFakeBridge } from "@/test/fakeBridge";
 import { job } from "@/test/fixtures/offload";
 
@@ -12,17 +12,24 @@ const field = (key: string, more: Partial<FieldChoice> = {}): FieldChoice => ({
   label: key.toUpperCase(),
   kind: "text",
   choices: [],
-  required: true,
   names_folder: false,
   known: [],
+  ...more,
+});
+const path = (name: string | null, more: Partial<PathChoice> = {}): PathChoice => ({
+  name,
+  saved_on: name && "Northstar",
+  folder: "SCANS/{unit}/{reel}",
+  required: ["unit", "reel"],
+  shared: false,
   ...more,
 });
 const home = (id: string) => ({ id, name: id, folder: null });
 
 // A made-up studio: the launcher must show whatever the server describes.
 const CHOICES: Record<string, CopyChoices> = {
-  top: { homes_label: "Show", homes: [home("Northstar")], types: [] },
-  Northstar: { homes_label: "Episode", homes: [home("Pilot")], types: [] },
+  top: { homes_label: "Show", homes: [home("Northstar")], types: [], save_on: [] },
+  Northstar: { homes_label: "Episode", homes: [home("Pilot")], types: [], save_on: [] },
   Pilot: {
     homes_label: null,
     homes: [],
@@ -31,9 +38,12 @@ const CHOICES: Record<string, CopyChoices> = {
         key: "scan",
         label: "Scans",
         fields: [field("unit"), field("reel", { names_folder: true })],
+        paths: [path(null), path("Flat", { required: ["reel"], shared: true })],
+        variables: [{ token: "unit", label: "Unit" }],
       },
-      { key: "note", label: "Notes", fields: [] },
+      { key: "note", label: "Notes", fields: [], paths: [path(null)], variables: [] },
     ],
+    save_on: [{ id: "Northstar", name: "Northstar", label: "Show" }],
   },
 };
 
@@ -59,7 +69,7 @@ function openShuttle(signedIn?: null) {
 const pick = async (label: string, value: string) =>
   fireEvent.change(await screen.findByLabelText(label), { target: { value } });
 
-it("fills in a shuttle's folders and copies the chosen ones", async () => {
+async function openRows() {
   const bridge = openShuttle();
   const box = await screen.findByLabelText<HTMLInputElement>("Server Management");
   await vi.waitFor(() => expect(box.disabled).toBe(false));
@@ -70,7 +80,11 @@ it("fills in a shuttle's folders and copies the chosen ones", async () => {
   await screen.findByRole("option", { name: "Pilot" });
   await pick("Episode", "Pilot");
   await screen.findByText(/2 files aren't in a folder/);
+  return bridge;
+}
 
+it("fills in a shuttle's folders and copies the chosen ones", async () => {
+  const bridge = await openRows();
   fireEvent.click(screen.getByRole("button", { name: "A001" }));
   fireEvent.click(screen.getByRole("button", { name: "A002" }));
   await pick("What it is, A001", "scan");
@@ -83,12 +97,61 @@ it("fills in a shuttle's folders and copies the chosen ones", async () => {
     source: `/Volumes/SHUTTLE/${reel}`,
     home: "Pilot",
     type: "scan",
+    pathName: null,
     fields: { unit: "main", reel },
     keepsName: false,
   });
   await vi.waitFor(() =>
     expect(bridge.copies.startOnServer).toHaveBeenCalledWith([copy("A001"), copy("A002")]),
   );
+});
+
+it("uses a path people made, and only asks for what that one needs", async () => {
+  const bridge = await openRows();
+  await pick("What it is, A001", "scan");
+  expect(screen.getByText("Fill in: UNIT")).toBeTruthy();
+  await pick("Path, A001", "Flat");
+  await screen.findByText("/Volumes/NAS/x");
+  fireEvent.click(screen.getByRole("button", { name: "Copy 1 of 3" }));
+  await vi.waitFor(() =>
+    expect(bridge.copies.startOnServer).toHaveBeenCalledWith([
+      expect.objectContaining({ pathName: "Flat", fields: { reel: "A001" }, keepsName: true }),
+    ]),
+  );
+});
+
+it("makes a path, shows where it goes, and uses it", async () => {
+  const bridge = await openRows();
+  const answer = bridge.api.request;
+  bridge.api.request = vi.fn(async (req) => {
+    if (req.path === "/path-preview") {
+      const { folder } = req.body as { folder: string };
+      return { ok: true as const, status: 200, data: { folder: `SHOW/${folder}`, shared: true } };
+    }
+    if (req.method !== "PUT") return answer(req);
+    const { name } = req.body as { name: string };
+    CHOICES.Pilot.types[0].paths.push(path(name, { required: [] }));
+    return { ok: true as const, status: 204, data: null };
+  });
+  await pick("What it is, A001", "scan");
+  await pick("Path, A001", "/new");
+  const folder = screen.getByDisplayValue<HTMLInputElement>("SCANS/{unit}/{reel}");
+  fireEvent.change(folder, { target: { value: "B/" } });
+  folder.setSelectionRange(2, 2);
+  fireEvent.click(screen.getByRole("button", { name: "Unit" }));
+  await screen.findByText("SHOW/B/{unit}/A001");
+  fireEvent.change(screen.getByLabelText("Name"), { target: { value: "By unit" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+  await vi.waitFor(() =>
+    expect(screen.getByLabelText<HTMLSelectElement>("Path, A001").value).toBe("By unit"),
+  );
+  expect(bridge.api.request).toHaveBeenCalledWith({
+    method: "PUT",
+    api: "v2",
+    path: "/assets/Northstar/paths",
+    body: { type: "scan", name: "By unit", folder: "B/{unit}", replaces: null },
+  });
 });
 
 it("can't be ticked without signing in, and copying still works", async () => {

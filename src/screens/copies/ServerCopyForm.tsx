@@ -2,11 +2,13 @@ import { useState } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { errorMessage } from "@/api/client";
 import { useCopyTargets, useSourceFolders, useStartOnServer } from "@/api/copies";
-import { useCopyChoices, type TypeChoice } from "@/api/copyChoices";
+import { useCopyChoices, type SaveChoice, type TypeChoice } from "@/api/copyChoices";
 import { Button } from "@/components/ui/Button";
 import { FolderTable, type RowGoal } from "./FolderTable";
 import { HomePicker } from "./HomePicker";
-import { EMPTY_ROW, missingFields, toCopy, type RowValues } from "./rows";
+import { lastFolder } from "./copyText";
+import { PathBuilder } from "./PathBuilder";
+import { EMPTY_ROW, filledIn, missingFields, pathOf, toCopy, type RowValues } from "./rows";
 import type { ServerCopy, SourceFolders } from "../../../shared/copies";
 
 interface FoldersProps {
@@ -14,6 +16,7 @@ interface FoldersProps {
   found: SourceFolders;
   home: string;
   types: TypeChoice[];
+  saveOn: SaveChoice[];
   onStarted: (jobId: string) => void;
 }
 
@@ -28,7 +31,47 @@ function useRows() {
       ...Object.fromEntries(folders.map((f) => [f, edit(now[f] ?? EMPTY_ROW)])),
     }));
   };
-  return { values, change, selected, setSelected };
+  /** Rows that used a path keep using it under its new name, or the standard one without. */
+  const replacePath = (type: string, old: string, path: string | null) =>
+    setValues((now) =>
+      Object.fromEntries(
+        Object.entries(now).map(([folder, row]) => [
+          folder,
+          row.type === type && row.path === old ? { ...row, path } : row,
+        ]),
+      ),
+    );
+  return { values, change, replacePath, selected, setSelected };
+}
+
+/** The window for making a path, opened from one folder's row. */
+function usePathBuilder(
+  { home, types, saveOn }: FoldersProps,
+  { values, change, replacePath }: ReturnType<typeof useRows>,
+) {
+  const [open, setOpen] = useState<{ folder: string; isNew: boolean } | null>(null);
+  const row = (open && values[open.folder]) ?? EMPTY_ROW;
+  const type = types.find(({ key }) => key === row.type);
+  const onBuild = (folder: string, isNew: boolean) => setOpen({ folder, isNew });
+  if (!open || !type) return { onBuild, builder: null };
+  const path = open.isNew ? undefined : pathOf(type, row);
+  const builder = (
+    <PathBuilder
+      home={home}
+      type={type}
+      source={lastFolder(open.folder)}
+      fields={filledIn(type, open.folder, row)}
+      path={path}
+      saveOn={saveOn}
+      onClose={() => setOpen(null)}
+      onDone={(name) => {
+        if (path?.name) replacePath(type.key, path.name, name);
+        else change(open.folder, (now) => ({ ...now, path: name }));
+        setOpen(null);
+      }}
+    />
+  );
+  return { onBuild, builder };
 }
 
 function goalOf(
@@ -73,9 +116,12 @@ function SplitChoice({
   );
 }
 
-function Folders({ source, found, home, types, onStarted }: FoldersProps) {
+function Folders(props: FoldersProps) {
+  const { source, found, home, types, saveOn, onStarted } = props;
   const { rows, isSplit, setSplit } = useFolders(source, found);
-  const { values, change, selected, setSelected } = useRows();
+  const table = useRows();
+  const { values, change, selected, setSelected } = table;
+  const { onBuild, builder } = usePathBuilder(props, table);
   const start = useStartOnServer();
   const typeOf = (folder: string) => types.find((type) => type.key === values[folder]?.type);
   const asks = rows.map((f) => toCopy(f, home, typeOf(f), values[f] ?? EMPTY_ROW));
@@ -90,6 +136,7 @@ function Folders({ source, found, home, types, onStarted }: FoldersProps) {
   const copy = () => start.mutate(ready, { onSuccess: (jobs) => onStarted(jobs[0].jobId) });
   return (
     <>
+      {builder}
       <SplitChoice
         found={found}
         isSplit={isSplit}
@@ -105,8 +152,11 @@ function Folders({ source, found, home, types, onStarted }: FoldersProps) {
           values={values}
           goals={goals}
           selected={selected}
+          saveOn={saveOn}
           onSelect={setSelected}
-          onType={(folder, type) => change(folder, (row) => ({ ...row, type }))}
+          onType={(folder, type) => change(folder, (row) => ({ ...row, type, path: null }))}
+          onPath={(folder, path) => change(folder, (row) => ({ ...row, path }))}
+          onBuild={onBuild}
           onField={(folder, key, value) =>
             change(folder, (row) => ({ ...row, fields: { ...row.fields, [key]: value } }))
           }
@@ -145,7 +195,7 @@ export function ServerCopyForm({
 }) {
   const [path, setPath] = useState<string[]>([]);
   const home = path.at(-1);
-  const types = useCopyChoices(home).data?.types ?? [];
+  const { types, save_on: saveOn } = useCopyChoices(home).data ?? { types: [], save_on: [] };
   const found = useSourceFolders(source);
   return (
     <div className="flex flex-col gap-4">
@@ -159,6 +209,7 @@ export function ServerCopyForm({
           found={found.data}
           home={home}
           types={types}
+          saveOn={saveOn}
           onStarted={onStarted}
         />
       )}
