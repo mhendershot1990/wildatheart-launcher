@@ -1,3 +1,5 @@
+import type { ServerCopy } from "../../shared/copies";
+
 // Query keys. Live events (src/api/live.ts) invalidate by these prefixes.
 export const keys = {
   health: ["health"] as const,
@@ -27,6 +29,10 @@ export const keys = {
   copydJobs: ["copyd", "jobs"] as const,
   copies: ["copyd", "copies"] as const,
   copyResult: (jobId: string, state: string) => ["copyd", "copies", jobId, state] as const,
+  copyChoices: (home?: string) => ["copy-choices", home] as const,
+  sourceFolders: (source: string) => ["source-folders", source] as const,
+  copyTarget: (row: number, ask: ServerCopy | null) => ["copy-target", row, ask] as const,
+  registration: (jobId: string) => ["copy-registration", jobId] as const,
   copyQueue: ["copyd", "queue"] as const,
   clip: (uuid: string) => ["clip", uuid] as const,
   // Resolve. Everything a job changes sits under "resolve-jobs", so one live event refetches it.

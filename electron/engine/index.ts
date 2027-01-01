@@ -1,5 +1,8 @@
+import path from "node:path";
 import { app, BrowserWindow, ipcMain } from "electron";
 import { createCopies } from "../copies/copies";
+import { createRegister } from "../copies/register";
+import { createServerCopies } from "../copies/serverCopies";
 import { hasAgentKey, saveAgentKey } from "../copyd/agentKey";
 import {
   createElectronCopydService,
@@ -33,9 +36,23 @@ function broadcast(channel: string, value: unknown): void {
 
 const engine = new EngineHolder({
   create: () => createElectronCopydService(session),
-  onEvent: (event) => broadcast("copyd:event", event),
+  onEvent: (event) => {
+    broadcast("copyd:event", event);
+    register.onEvent(event);
+  },
   onStatus: (status) => broadcast("copyd:status", status),
 });
+
+const onServer = {
+  copyd: () => engine.get(),
+  server: electronServerClient(session, session.sessionToken),
+  serverUrl: session.serverUrl,
+};
+const register = createRegister({
+  ...onServer,
+  file: path.join(app.getPath("userData"), "registered-copies.json"),
+});
+const SEND_WAITING_MS = 60_000;
 
 let updater: Updater | null = null;
 let quitHook: ReturnType<typeof installUpdateOnQuit> | null = null;
@@ -65,6 +82,8 @@ export function startEngine(): void {
   installQuit();
   engine.get().catch((err: unknown) => console.warn(`wah-copyd not started: ${String(err)}`));
   updater?.start();
+  void register.sendWaiting();
+  setInterval(() => void register.sendWaiting(), SEND_WAITING_MS);
 }
 
 export function registerEngineIpc(): void {
@@ -85,8 +104,15 @@ export function registerEngineIpc(): void {
           : { ok: false, reason: "updates only run in the installed app" },
     },
   });
-  const copies = createCopies(() => engine.get());
-  const copyHandlers = Object.entries(copies).map(([name, fn]) => [`copies:${name}`, fn] as const);
+  const { startAll, ...copies } = createCopies(() => engine.get());
+  const serverCopies = createServerCopies({ ...onServer, startAll, onStarted: register.expect });
+  const { registration, registerAgain } = register;
+  const copyHandlers = Object.entries({
+    ...copies,
+    ...serverCopies,
+    registration,
+    registerAgain,
+  }).map(([name, fn]) => [`copies:${name}`, fn] as const);
   for (const [channel, fn] of [...Object.entries(handlers), ...copyHandlers]) {
     ipcMain.handle(channel, (_event, ...args: unknown[]) =>
       (fn as (...a: unknown[]) => unknown)(...args),
@@ -102,6 +128,7 @@ export function onServerEvent(type: string): void {
 /** After login: send events spooled while nobody was signed in. */
 export function afterLogin(): void {
   engine.resumeSender();
+  void register.sendWaiting();
 }
 
 /** The server URL changed: nothing spooled for the old server may go to the new one. */

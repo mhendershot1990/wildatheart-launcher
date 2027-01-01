@@ -1,4 +1,5 @@
-import { create, get, patch, post, put, remove } from "./client";
+import { create, get, patch, post, put, remove, request } from "./client";
+import type { CopyChoices } from "./copyChoices";
 import { PAGE_LIMIT } from "./paging";
 import type {
   RenderPreset,
@@ -157,3 +158,6 @@ export const admin = {
   /** Admins only (403 otherwise): the only place the server says which machines are render nodes. */
   workstations: () => get<Workstation[]>("/admin/workstations"),
 };
+
+export const copyChoices = (home?: string) =>
+  request<CopyChoices>({ method: "GET", api: "v2", path: "/copy-choices", query: { home } });

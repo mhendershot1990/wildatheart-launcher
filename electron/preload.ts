@@ -74,6 +74,11 @@ const launcher: LauncherBridge = {
     result: (jobId) => invoke("copies:result", jobId),
     cancel: (jobId) => invoke("copies:cancel", jobId),
     retry: (jobId) => invoke("copies:retry", jobId),
+    folders: (source) => invoke("copies:folders", source),
+    target: (ask) => invoke("copies:target", ask),
+    startOnServer: (asks) => invoke("copies:startOnServer", asks),
+    registration: (jobId) => invoke("copies:registration", jobId),
+    registerAgain: (jobId) => invoke("copies:registerAgain", jobId),
   },
   updater: {
     status: () => invoke("updater:status"),

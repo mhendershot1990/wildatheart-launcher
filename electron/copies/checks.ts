@@ -7,7 +7,7 @@ import type { CopyRequest } from "../../shared/copies";
 /** Finder makes these by itself, so a folder with only this counts as empty. */
 const IGNORED = new Set([".DS_Store"]);
 
-function realFolder(folder: string): string {
+export function realFolder(folder: string): string {
   try {
     const real = fs.realpathSync.native(folder);
     if (fs.statSync(real).isDirectory()) return real;
@@ -30,7 +30,7 @@ function isInside(folder: string, parent: string): boolean {
   return way !== ".." && !way.startsWith("../");
 }
 
-function checkTarget(target: string, source: string): void {
+export function checkTarget(target: string, source: string): void {
   if (isInside(target, source)) {
     throw new Error("A folder can't be copied into itself. Choose another destination.");
   }
@@ -51,10 +51,16 @@ export function checkFolders(ask: CopyRequest): { source: string; targets: strin
   return { source, targets };
 }
 
-/** Destinations on the same drive share its free space. */
-export function checkSpace(targets: string[], bytes: number): void {
+/** The folder itself, or the closest one above it that exists. */
+function existing(folder: string): string {
+  return fs.existsSync(folder) ? folder : existing(path.dirname(folder));
+}
+
+/** Copies to the same drive share its free space. */
+export function checkSpace(copies: { target: string; bytes: number }[]): void {
   const needed = new Map<number, number>();
-  for (const folder of targets.map((target) => path.dirname(target))) {
+  for (const { target, bytes } of copies) {
+    const folder = existing(path.dirname(target));
     const drive = fs.statSync(folder).dev;
     needed.set(drive, (needed.get(drive) ?? 0) + bytes);
     const { bavail, bsize } = fs.statfsSync(folder);

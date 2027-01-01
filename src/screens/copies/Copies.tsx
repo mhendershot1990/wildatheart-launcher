@@ -9,7 +9,7 @@ import { CopyForm } from "./CopyForm";
 import { CopyInfo } from "./CopyInfo";
 import { CopyList } from "./CopyList";
 
-/** Copy folders, check every file and keep the list. Needs no server (dev-docs/19). */
+/** Copy folders, check every file and keep the list. The server is optional (dev-docs/19). */
 export function Copies() {
   useLiveCopies();
   const copies = useCopies();

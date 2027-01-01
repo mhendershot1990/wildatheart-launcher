@@ -32,7 +32,9 @@ it("refuses a copy that would mix, loop or go to a missing drive", () => {
   expect(() => check("A002", at("UNPLUGGED"))).toThrow("Is the drive connected?");
   expect(() => check("A002", at("NAS"), at("NAS"))).toThrow("listed twice");
   expect(() => check("a/b", at("NAS"))).toThrow("Give the folder a name");
-  expect(() => checkSpace([at("NAS", "A002")], 1e18)).toThrow("Not enough space");
+  expect(() => checkSpace([{ target: at("NAS", "A002"), bytes: 1e18 }])).toThrow(
+    "Not enough space",
+  );
 });
 
 it("counts a file as verified only where its checksum matched", async () => {

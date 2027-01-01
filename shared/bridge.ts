@@ -18,7 +18,7 @@ import type {
   TargetCheck,
   UpdaterStatus,
 } from "./copyd";
-import type { CopyRequest, CopyResult } from "./copies";
+import type { CopyRequest, CopyResult, Registration, ServerCopy, SourceFolders } from "./copies";
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 export type QueryValue = string | number | boolean | undefined;
@@ -27,6 +27,8 @@ export interface ApiRequest {
   method: HttpMethod;
   /** Path under /api/v1, e.g. "/projects". */
   path: string;
+  /** "v2": the generic asset system (dev-docs/17). */
+  api?: "v1" | "v2";
   query?: Record<string, QueryValue>;
   body?: unknown;
   /** Sent as Idempotency-Key on creating POSTs (dev-docs/03 §Idempotency). */
@@ -211,7 +213,7 @@ export interface LauncherBridge {
     onEvent(cb: (event: CopydEvent) => void): Unsubscribe;
     onStatus(cb: (status: CopydStatus) => void): Unsubscribe;
   };
-  /** Copying folders with no server (electron/copies). */
+  /** Copying folders, with or without the server (electron/copies). */
   copies: {
     start(ask: CopyRequest): Promise<JobDetail>;
     /** Newest first. */
@@ -220,6 +222,13 @@ export interface LauncherBridge {
     result(jobId: string): Promise<CopyResult>;
     cancel(jobId: string): Promise<void>;
     retry(jobId: string): Promise<void>;
+    folders(source: string): Promise<SourceFolders>;
+    /** Where the server puts a folder, as this Mac sees it. */
+    target(ask: ServerCopy): Promise<string>;
+    startOnServer(asks: ServerCopy[]): Promise<JobDetail[]>;
+    /** null for a copy made without the server. */
+    registration(jobId: string): Promise<Registration | null>;
+    registerAgain(jobId: string): Promise<void>;
   };
   /** Self-update from the NAS. Inert (status null) outside the packaged app. */
   updater: {
