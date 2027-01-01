@@ -27,8 +27,8 @@ interface Place {
 }
 
 export function createServerCopies(deps: ServerCopiesDeps) {
-  async function askPlace({ type, home, pathName, fields }: ServerCopy): Promise<Place> {
-    const body = { type, belongs_to: home, path_name: pathName, fields };
+  async function askPlace({ type, home, pathName, location, fields }: ServerCopy): Promise<Place> {
+    const body = { type, belongs_to: home, path_name: pathName, location, fields };
     const answer = await deps.server.call("POST", "/api/v2/place", { body });
     if (answer.ok) return answer.data as Place;
     const { code, message } = answer.error;

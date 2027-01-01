@@ -1,4 +1,4 @@
-import type { SaveChoice, TypeChoice } from "@/api/copyChoices";
+import type { TypeChoice } from "@/api/copyChoices";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Field";
 import { pathOf, type RowValues } from "./rows";
@@ -10,20 +10,21 @@ interface Props {
   /** The folder's name, so each menu has its own. */
   row: string;
   values: RowValues;
-  saveOn: SaveChoice[];
+  canEdit: boolean;
   onPick: (path: string | null) => void;
   onBuild: (isNew: boolean) => void;
 }
 
 /** Whether there is anything to choose or make. */
-export const hasPathChoice = (type: TypeChoice, saveOn: SaveChoice[]) =>
-  type.paths.length > 1 || (type.variables.length > 0 && saveOn.length > 0);
+export const hasPathChoice = (type: TypeChoice, canEdit: boolean) =>
+  type.paths.length > 1 || canMakePath(type, canEdit);
+
+const canMakePath = (type: TypeChoice, canEdit: boolean) => canEdit && type.variables.length > 0;
 
 /** Which of the server's paths a folder uses. */
-export function PathSelect({ type, row, values, saveOn, onPick, onBuild }: Props) {
-  if (!hasPathChoice(type, saveOn)) return null;
+export function PathSelect({ type, row, values, canEdit, onPick, onBuild }: Props) {
+  if (!hasPathChoice(type, canEdit)) return null;
   const path = pathOf(type, values);
-  const canChange = saveOn.some(({ id }) => id === path.saved_on);
   return (
     <div className="flex items-center gap-1">
       <Select
@@ -39,9 +40,9 @@ export function PathSelect({ type, row, values, saveOn, onPick, onBuild }: Props
             {name ?? "Standard"}
           </option>
         ))}
-        {type.variables.length > 0 && saveOn.length > 0 && <option value={NEW}>New path…</option>}
+        {canMakePath(type, canEdit) && <option value={NEW}>New path…</option>}
       </Select>
-      {canChange && (
+      {canEdit && path.name && (
         <Button size="sm" variant="ghost" onClick={() => onBuild(false)}>
           Change
         </Button>

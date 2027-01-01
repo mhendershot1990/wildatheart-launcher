@@ -42,6 +42,7 @@ export interface ClipMessage {
   files: FileMessage[];
   fields: ServerTag["fields"];
   path_name: string | null;
+  location: string;
   metadata: JsonObject;
 }
 
@@ -124,6 +125,7 @@ export async function* clipMessages(
         files: sent.slice(i, i + FILES_PER_MESSAGE),
         fields: tag.fields,
         path_name: tag.pathName,
+        location: tag.location,
         metadata: (described && metadata.get(described)) ?? {},
       };
     }

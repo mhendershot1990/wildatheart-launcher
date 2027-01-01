@@ -162,7 +162,7 @@ export const admin = {
 export const copyChoices = (home?: string) =>
   request<CopyChoices>({ method: "GET", api: "v2", path: "/copy-choices", query: { home } });
 
-/** Paths people make for a type of thing in a program or project (dev-docs/17 Path presets). */
+/** Paths people make for a type of thing (dev-docs/17 Path presets). */
 export const paths = {
   preview: (body: PathPreview) =>
     request<{ folder: string; shared: boolean }>({
@@ -171,13 +171,12 @@ export const paths = {
       path: "/path-preview",
       body,
     }),
-  save: (holder: string, body: PathSave) =>
-    request<null>({ method: "PUT", api: "v2", path: `/assets/${holder}/paths`, body }),
-  remove: (holder: string, type: string, name: string) =>
+  save: (body: PathSave) => request<null>({ method: "PUT", api: "v2", path: "/paths", body }),
+  remove: (type: string, name: string) =>
     request<null>({
       method: "DELETE",
       api: "v2",
-      path: `/assets/${holder}/paths`,
+      path: "/paths",
       query: { type, name },
     }),
 };

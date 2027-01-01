@@ -95,11 +95,11 @@ it("copies to the server's folder, and gives files a folder of their own in a sh
   const onStarted = vi.fn();
   const copies = createServerCopies({ ...deps, startAll, onStarted });
   const source = at("SHUTTLE/A001");
-  const chosen = { type: "t", home: "h", pathName: "Flat", fields: {} };
+  const chosen = { type: "t", home: "h", pathName: "Flat", location: "nas", fields: {} };
   const ask: ServerCopy = { ...chosen, source, keepsName: false };
 
   expect(await copies.target(ask)).toBe(at("NAS/P/X"));
-  const body = { type: "t", belongs_to: "h", path_name: "Flat", fields: {} };
+  const body = { type: "t", belongs_to: "h", path_name: "Flat", location: "nas", fields: {} };
   expect(call).toHaveBeenCalledWith("POST", "/api/v2/place", { body });
   await copies.startOnServer([{ ...ask, keepsName: true }]);
   const server = { ...chosen, serverUrl: URL };
@@ -152,6 +152,7 @@ it("registers a clip with its sidecars, then the card's own files", async () => 
     name: "C1",
     fields: { reel: "A001" },
     path_name: "Flat",
+    location: "nas",
     metadata: { format: "mxf", fps: "25" },
   });
   expect(bodies[0].files.map((f) => [f.path, f.sidecar])).toEqual([

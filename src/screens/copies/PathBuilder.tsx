@@ -5,20 +5,16 @@ import {
   usePathPreview,
   useSavePath,
   type PathChoice,
-  type SaveChoice,
   type TypeChoice,
   type Variable,
 } from "@/api/copyChoices";
 import { Button } from "@/components/ui/Button";
-import { Field, Input, Select } from "@/components/ui/Field";
+import { Field, Input } from "@/components/ui/Field";
 import { Modal } from "@/components/ui/Modal";
-import { lastFolder } from "./copyText";
 import type { ServerCopy } from "../../../shared/copies";
 
 interface Props {
   home: string;
-  /** Where the home is; every path starts inside it. */
-  homeFolder: string | null;
   type: TypeChoice;
   /** The name of the folder it is made for. */
   source: string;
@@ -26,7 +22,6 @@ interface Props {
   fields: ServerCopy["fields"];
   /** The path to change; without one, a new path is made. */
   path?: PathChoice;
-  saveOn: SaveChoice[];
   /** Its name, or null once it is deleted. */
   onDone: (name: string | null) => void;
   onClose: () => void;
@@ -34,12 +29,10 @@ interface Props {
 
 /** Puts a variable where the cursor is. */
 function FolderInput({
-  homeFolder,
   folder,
   variables,
   onChange,
 }: {
-  homeFolder: string | null;
   folder: string;
   variables: Variable[];
   onChange: (folder: string) => void;
@@ -53,10 +46,7 @@ function FolderInput({
   };
   return (
     <div className="flex flex-col gap-2">
-      <Field
-        label={homeFolder ? `Folder inside ${lastFolder(homeFolder)}` : "Folder"}
-        hint="Use / between folders. {camera?} with a ? may be left blank."
-      >
+      <Field label="Folder" hint="Use / between folders. {camera?} with a ? may be left blank.">
         <Input
           ref={box}
           className="font-mono"
@@ -75,67 +65,32 @@ function FolderInput({
   );
 }
 
-function SaveOn({
-  choices,
-  value,
-  onChange,
-}: {
-  choices: SaveChoice[];
-  value: string;
-  onChange: (id: string) => void;
-}) {
-  return (
-    <Field label="Save it for">
-      <Select value={value} onChange={(e) => onChange(e.target.value)}>
-        {choices.map(({ id, name, label }) => (
-          <option key={id} value={id}>
-            {label}: {name}
-          </option>
-        ))}
-      </Select>
-    </Field>
-  );
-}
-
 /** Where the path would put files, or what is wrong with it. */
-function Result({
-  homeFolder,
-  folder = "",
-  error,
-}: {
-  homeFolder: string | null;
-  folder?: string;
-  error: Error | null;
-}) {
+function Result({ folder, error }: { folder?: string; error: Error | null }) {
   if (error) {
     return (
-      <p role="alert" className="min-h-8 text-xs text-err">
+      <p role="alert" className="min-h-12 text-xs text-err">
         {errorMessage(error)}
       </p>
     );
   }
-  const start = homeFolder && folder.startsWith(`${homeFolder}/`) ? `${homeFolder}/` : "";
   return (
     <div className="flex min-h-12 flex-col gap-1.5">
       <span className="text-xs font-medium text-muted">Files go to</span>
-      <p className="font-mono text-xs break-all">
-        <span className="text-faint">{start}</span>
-        {folder.slice(start.length)}
-      </p>
+      <p className="font-mono text-xs break-all">{folder}</p>
     </div>
   );
 }
 
 /** What is being typed, and what the server makes of it. */
-function useDraft({ home, type, source, fields, path, saveOn }: Props) {
-  const start = path ?? { ...type.paths[0], saved_on: saveOn[0].id };
+function useDraft({ home, type, source, fields, path }: Props) {
+  const start = path ?? type.paths[0];
   const [name, setName] = useState(start.name ?? "");
   const [folder, setFolder] = useState(start.folder);
-  const [holder, setHolder] = useState(start.saved_on!);
   const asked = useDeferredValue(folder);
   const preview = usePathPreview({ type: type.key, belongs_to: home, fields, folder: asked });
   const goal = preview.data?.shared ? `${preview.data.folder}/${source}` : preview.data?.folder;
-  return { name, setName, folder, setFolder, holder, setHolder, preview, goal };
+  return { name, setName, folder, setFolder, preview, goal };
 }
 
 function DeleteButton({ type, path, onDone }: Props & { path: PathChoice }) {
@@ -143,10 +98,7 @@ function DeleteButton({ type, path, onDone }: Props & { path: PathChoice }) {
   const name = path.name!;
   const ask = () => {
     if (!window.confirm(`Delete the path ${name}? Files already there stay.`)) return;
-    remove.mutate(
-      { holder: path.saved_on!, type: type.key, name },
-      { onSuccess: () => onDone(null) },
-    );
+    remove.mutate({ type: type.key, name }, { onSuccess: () => onDone(null) });
   };
   return (
     <Button variant="danger" className="mr-auto" onClick={ask}>
@@ -157,12 +109,12 @@ function DeleteButton({ type, path, onDone }: Props & { path: PathChoice }) {
 
 /** Makes or changes a path for one type, and shows where it would put the files. */
 export function PathBuilder(props: Props) {
-  const { homeFolder, type, path, saveOn, onDone, onClose } = props;
-  const { name, setName, folder, setFolder, holder, setHolder, preview, goal } = useDraft(props);
+  const { type, path, onDone, onClose } = props;
+  const { name, setName, folder, setFolder, preview, goal } = useDraft(props);
   const save = useSavePath();
   const onSave = () => {
     const body = { type: type.key, name: name.trim(), folder, replaces: path?.name ?? null };
-    save.mutate({ holder, body }, { onSuccess: () => onDone(body.name) });
+    save.mutate(body, { onSuccess: () => onDone(body.name) });
   };
   const canSave = name.trim() !== "" && preview.isSuccess && !save.isPending;
   return (
@@ -182,14 +134,8 @@ export function PathBuilder(props: Props) {
         <Field label="Name">
           <Input value={name} maxLength={64} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <FolderInput
-          homeFolder={homeFolder}
-          folder={folder}
-          variables={type.variables}
-          onChange={setFolder}
-        />
-        {!path && <SaveOn choices={saveOn} value={holder} onChange={setHolder} />}
-        <Result homeFolder={homeFolder} folder={goal} error={save.error ?? preview.error} />
+        <FolderInput folder={folder} variables={type.variables} onChange={setFolder} />
+        <Result folder={goal} error={save.error ?? preview.error} />
       </div>
     </Modal>
   );
