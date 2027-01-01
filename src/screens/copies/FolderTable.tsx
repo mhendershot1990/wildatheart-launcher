@@ -1,4 +1,4 @@
-import type { FieldChoice, SaveChoice, TypeChoice } from "@/api/copyChoices";
+import type { FieldChoice, TypeChoice } from "@/api/copyChoices";
 import { Select } from "@/components/ui/Field";
 import { cx } from "@/lib/cx";
 import { lastFolder } from "./copyText";
@@ -17,7 +17,7 @@ interface Props {
   values: Record<string, RowValues>;
   goals: RowGoal[];
   selected: string[];
-  saveOn: SaveChoice[];
+  canEditPaths: boolean;
   onSelect: (folders: string[]) => void;
   onType: (folder: string, type: string) => void;
   onField: (folder: string, key: string, value: Value) => void;
@@ -40,7 +40,7 @@ interface RowProps {
 
 /** What is filled in for a folder once it is clear what it is. */
 function Details({ table, index, columns, showPaths }: RowProps) {
-  const { types, values, saveOn, onField, onPath, onBuild } = table;
+  const { types, values, canEditPaths, onField, onPath, onBuild } = table;
   const folder = table.folders[index];
   const name = lastFolder(folder);
   const row = values[folder] ?? EMPTY_ROW;
@@ -54,7 +54,7 @@ function Details({ table, index, columns, showPaths }: RowProps) {
               type={type}
               row={name}
               values={row}
-              saveOn={saveOn}
+              canEdit={canEditPaths}
               onPick={(path) => onPath(folder, path)}
               onBuild={(isNew) => onBuild(folder, isNew)}
             />
@@ -134,7 +134,7 @@ export function FolderTable(props: Props) {
   const picked = new Set(Object.values(props.values).map((row) => row.type));
   const chosen = props.types.filter((type) => picked.has(type.key));
   const columns = columnsOf(chosen);
-  const showPaths = chosen.some((type) => hasPathChoice(type, props.saveOn));
+  const showPaths = chosen.some((type) => hasPathChoice(type, props.canEditPaths));
   const titles = ["From", "What it is", ...(showPaths ? ["Path"] : [])];
   return (
     <table className="w-full text-xs">

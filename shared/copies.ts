@@ -47,6 +47,8 @@ export interface ServerCopy {
   home: string;
   /** One of the server's paths by name; null for the standard one. */
   pathName: string | null;
+  /** One of the server's locations; null for where the files usually go. */
+  location: string | null;
   fields: Record<string, string | boolean>;
   /** The server's folder is shared, so the files keep a folder of their own inside it. */
   keepsName: boolean;

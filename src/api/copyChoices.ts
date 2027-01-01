@@ -22,9 +22,7 @@ export interface FieldChoice {
 export interface PathChoice {
   /** null: the standard path. */
   name: string | null;
-  /** The program, project or other thing it is saved on. */
-  saved_on: string | null;
-  /** Its pattern, e.g. `VIDEO/{day}/{roll}`. */
+  /** Its pattern, e.g. `{project.folder}/VIDEO/{day}/{roll}`. */
   folder: string;
   /** The fields that must be filled in. */
   required: string[];
@@ -37,9 +35,9 @@ export interface Variable {
   label: string;
 }
 
-export interface SaveChoice {
-  id: string;
-  name: string;
+/** Storage the server knows, such as a NAS. */
+export interface LocationChoice {
+  key: string;
   label: string;
 }
 
@@ -73,8 +71,11 @@ export interface CopyChoices {
   homes_label: string | null;
   homes: { id: string; name: string; folder: string | null }[];
   types: TypeChoice[];
-  /** Where this person can save a path. */
-  save_on: SaveChoice[];
+  /** Where the files go unless someone chooses; null when that varies. */
+  location: string | null;
+  /** That one, and the others this Mac has. */
+  locations: LocationChoice[];
+  can_edit_paths: boolean;
 }
 
 /** What can be chosen inside `home`; without one, at the top. */
@@ -106,13 +107,10 @@ function usePathChange<A>(change: (args: A) => Promise<null>) {
   });
 }
 
-export const useSavePath = () =>
-  usePathChange(({ holder, body }: { holder: string; body: PathSave }) => paths.save(holder, body));
+export const useSavePath = () => usePathChange((body: PathSave) => paths.save(body));
 
 export const useDeletePath = () =>
-  usePathChange(({ holder, type, name }: { holder: string; type: string; name: string }) =>
-    paths.remove(holder, type, name),
-  );
+  usePathChange(({ type, name }: { type: string; name: string }) => paths.remove(type, name));
 
 /** Whether Server Management can be used now, and if not, why. */
 export function useServerReady(): { ready: boolean; signedOut: boolean; problem?: string } {

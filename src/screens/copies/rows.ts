@@ -43,11 +43,12 @@ export function filledIn(type: TypeChoice, source: string, row: RowValues): Serv
 export function toCopy(
   source: string,
   home: string,
+  location: string | null,
   type: TypeChoice | undefined,
   row: RowValues,
 ): ServerCopy | null {
   if (!type || missingFields(type, source, row).length > 0) return null;
   const { name, shared } = pathOf(type, row);
   const fields = filledIn(type, source, row);
-  return { source, home, type: type.key, pathName: name, fields, keepsName: shared };
+  return { source, home, location, type: type.key, pathName: name, fields, keepsName: shared };
 }
