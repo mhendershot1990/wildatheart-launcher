@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -6,11 +7,23 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ServerCopy } from "../../shared/copies";
 import type { ApiResult, ServerClient } from "../copyd/serverClient";
 import type { JsonObject } from "../copyd/types";
+import type { ClipLine } from "./clipList";
 import { createRegister } from "./register";
 import { createServerCopies } from "./serverCopies";
 
 const URL = "https://server";
 const VERIFIED = { d1: { state: "verified", xxh64: "aa" } };
+
+const CLIPS: ClipLine[] = [
+  {
+    name: "C1",
+    files: [
+      { path: "C1.mxf", role: "essence" },
+      { path: "C1.xml", role: "sidecar" },
+    ],
+  },
+  { cardFiles: [{ path: "INDEX.xml" }] },
+];
 
 let root: string;
 const at = (...names: string[]) => path.join(root, ...names);
@@ -25,7 +38,7 @@ const ndjson = (name: string, lines: JsonObject[]) => {
   return at(name);
 };
 
-function setup(answer: (url: string) => ApiResult) {
+function setup(answer: (url: string) => ApiResult, clips = CLIPS) {
   const call = vi.fn<ServerClient["call"]>(async (_method, url) => answer(url));
   const tag = { serverUrl: URL, type: "t", home: "h", location: "nas", folder: "P/A001" };
   const job = {
@@ -38,16 +51,13 @@ function setup(answer: (url: string) => ApiResult) {
   const request = vi.fn(async (cmd: string) => {
     if (cmd === "job") return job;
     if (cmd === "transferLog") {
-      const paths = ["C1.mxf", "C1.xml", "INDEX.xml"];
+      const paths = clips
+        .flatMap((c) => [...(c.files ?? []), ...(c.cardFiles ?? [])])
+        .map((f) => f.path);
       const lines = paths.map((p) => ({ path: p, size: 5, destinations: VERIFIED }));
       return { transferLogPath: ndjson("log", [{ schema: "x" }, ...lines]) };
     }
-    const clip = [
-      { path: "C1.mxf", role: "essence" },
-      { path: "C1.xml", role: "sidecar" },
-    ];
-    const lines = [{ name: "C1", files: clip }, { cardFiles: [{ path: "INDEX.xml" }] }];
-    return { clipsPath: ndjson("clips", lines) };
+    return { clipsPath: ndjson("clips", clips as JsonObject[]) };
   });
   const deps = {
     copyd: async () => ({ request }) as never,
@@ -75,21 +85,25 @@ it("copies to the server's folder, and gives files a folder of their own in a sh
   const place = { location: "nas", folder: "P/X", absolute_folder: at("NAS/P/X") };
   const { deps } = setup(() => ok(place));
   const startAll = vi.fn(async () => [{ jobId: "j-1" }] as never);
-  const copies = createServerCopies({ ...deps, startAll, onStarted: vi.fn() });
+  const onStarted = vi.fn();
+  const copies = createServerCopies({ ...deps, startAll, onStarted });
   const source = at("SHUTTLE/A001");
   const ask: ServerCopy = { source, type: "t", home: "h", fields: {}, keepsName: false };
 
   expect(await copies.target(ask)).toBe(at("NAS/P/X"));
   await copies.startOnServer([{ ...ask, keepsName: true }]);
   const server = { type: "t", home: "h", fields: {}, serverUrl: URL };
-  expect(startAll).toHaveBeenCalledWith([
-    {
-      source,
-      targets: [at("NAS/P/X/A001")],
-      label: "A001",
-      metadata: { server: { ...server, location: "nas", folder: "P/X/A001" } },
-    },
-  ]);
+  expect(startAll).toHaveBeenCalledWith(
+    [
+      {
+        source,
+        targets: [at("NAS/P/X/A001")],
+        label: "A001",
+        metadata: { server: { ...server, location: "nas", folder: "P/X/A001" } },
+      },
+    ],
+    onStarted,
+  );
 
   fs.mkdirSync(at("NAS/P/X"), { recursive: true });
   fs.writeFileSync(at("NAS/P/X/old.mov"), "x");
@@ -134,6 +148,26 @@ it("registers a clip with its sidecars, then the card's own files", async () => 
     ["P/A001/C1.mxf", false],
   ]);
   expect(bodies[1]).toMatchObject({ name: "A001", files: [{ path: "P/A001/INDEX.xml" }] });
+});
+
+it("registers an image sequence as one file", async () => {
+  const files = ["R.0999.arx", "R.1000.arx", "R.1002.arx"].map((p) => ({
+    path: p,
+    role: "essence",
+  }));
+  const { start, call } = setup(() => ok(), [{ name: "R", rule: "arri", files }]);
+  start().onEvent(ready());
+  await vi.waitFor(() => expect(call).toHaveBeenCalled());
+  const body = call.mock.calls[0][2]?.body as { files: JsonObject[] };
+  const lines = "R.0999.arx aa\nR.1000.arx aa\nR.1002.arx aa\n";
+  expect(body.files).toEqual([
+    expect.objectContaining({
+      path: "P/A001/R.####.arx",
+      frames: "999-1000,1002",
+      size: 15,
+      checksum: `frames-sha256:${createHash("sha256").update(lines).digest("hex")}`,
+    }),
+  ]);
 });
 
 it("waits while the server is down, also after a restart, and sends the same ids", async () => {

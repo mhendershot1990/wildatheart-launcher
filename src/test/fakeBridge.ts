@@ -224,7 +224,7 @@ export function installFakeBridge(signedIn: SessionInfo | null = session): Launc
     copies: {
       start: vi.fn(async () => job()),
       list: vi.fn(async () => []),
-      result: vi.fn(async () => ({ backups: [], files: [], fileCount: 0 })),
+      result: vi.fn(async () => ({ backups: [], files: [], hidden: 0 })),
       cancel: vi.fn(async () => {}),
       retry: vi.fn(async () => {}),
       folders: vi.fn(async () => ({ isCard: false, folders: [], looseFiles: 0 })),

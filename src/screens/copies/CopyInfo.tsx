@@ -7,7 +7,7 @@ import { cx } from "@/lib/cx";
 import { formatBytes, formatTime } from "@/lib/format";
 import type { CopyResult, Registration } from "../../../shared/copies";
 import type { JobDetail, JobState } from "../../../shared/copyd";
-import { copyText, copyTone } from "./copyText";
+import { copyText, copyTone, framesText } from "./copyText";
 
 const CAN_STOP: JobState[] = ["running", "scheduled", "paused", "suspended"];
 
@@ -82,7 +82,7 @@ function OnServer({ job }: { job: JobDetail }) {
 }
 
 function Files({ result }: { result: CopyResult }) {
-  const hidden = result.fileCount - result.files.length;
+  const { hidden } = result;
   return (
     <table className="w-full text-xs">
       <thead className="text-left text-faint">
@@ -96,6 +96,7 @@ function Files({ result }: { result: CopyResult }) {
           <tr key={file.path} className="border-t border-line">
             <td className="py-1.5 font-mono">
               {file.path}
+              {file.frames && <span className="block text-muted">{framesText(file.frames)}</span>}
               {file.problem && <span className="block text-err">{file.problem}</span>}
             </td>
             <td className="py-1.5 text-right whitespace-nowrap tabular-nums">

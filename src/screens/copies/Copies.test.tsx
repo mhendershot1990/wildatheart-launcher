@@ -37,8 +37,11 @@ it("shows a copy's progress, then its verified backups and what went wrong", asy
   bridge.copies.list = list;
   bridge.copies.result = vi.fn(async () => ({
     backups: [{ path: NAS.rootPath, files: 10, verified: 9 }],
-    files: [{ path: "C001.braw", size: 5, problem: "read error" }],
-    fileCount: 10,
+    files: [
+      { path: "C001.braw", size: 5, problem: "read error" },
+      { path: "C002.####.arx", size: 5, frames: "1-5,7,10-11" },
+    ],
+    hidden: 0,
   }));
   window.location.hash = "#/copy";
   render(<App />);
@@ -50,6 +53,7 @@ it("shows a copy's progress, then its verified backups and what went wrong", asy
   emitCopyd({ event: "jobState", jobId: "job-9", state: "failed" });
   expect(await screen.findByText(/9 of 10 files verified/)).toBeTruthy();
   expect(screen.getByText("read error")).toBeTruthy();
+  expect(screen.getByText("8 frames, 1 to 11, missing 6, 8 to 9")).toBeTruthy();
   fireEvent.click(screen.getByText("Copy what's missing"));
   expect(bridge.copies.retry).toHaveBeenCalledWith("job-9");
 });

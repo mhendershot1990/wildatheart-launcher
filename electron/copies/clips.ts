@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
+import path from "node:path";
 import { readNdjson } from "../copyd/ndjson";
 import type { JobDetail, JsonObject } from "../copyd/types";
+import { type ClipLine, frameRanges, hideNumber, sequenceOf } from "./clipList";
 
 // Turns a finished copy into the messages the server records, one per clip.
 
@@ -23,6 +25,8 @@ const FILES_PER_MESSAGE = 1000;
 interface FileMessage {
   location: string;
   path: string;
+  /** Only for an image sequence. */
+  frames?: string;
   size: number;
   checksum: string;
   verified_at: string;
@@ -37,13 +41,6 @@ export interface ClipMessage {
   files: FileMessage[];
   fields: ServerTag["fields"];
   metadata: JsonObject;
-}
-
-/** A line of the copy tool's clip list; the last one has the card's own files instead. */
-interface ClipLine {
-  name?: string;
-  files?: { path: string; role: string }[];
-  cardFiles?: { path: string }[];
 }
 
 interface Copied {
@@ -71,7 +68,7 @@ async function linesByPath<T>(file: string, read: (line: JsonObject) => T) {
 export async function* clipMessages(
   job: JobDetail,
   tag: ServerTag,
-  files: { transferLog: string; clips: string; metadata: string },
+  files: { transferLog: string; clips: ClipLine[]; metadata: string },
 ): AsyncGenerator<ClipMessage> {
   const copied = await linesByPath(files.transferLog, (line) => line as unknown as Copied);
   const metadata = await linesByPath(files.metadata, ({ format, fields }) => ({
@@ -79,49 +76,69 @@ export async function* clipMessages(
     ...(fields as JsonObject),
   }));
 
-  function fileMessage(path: string, sidecar: boolean): FileMessage {
+  function verified(path: string) {
     const file = copied.get(path);
     const copy = Object.values(file?.destinations ?? {})[0];
     if (!file || copy?.state !== "verified") throw new Error(`${path} was not verified.`);
-    return {
-      location: tag.location,
-      path: `${tag.folder}/${file.target ?? path}`,
-      size: file.size,
-      checksum: `xxh64:${copy.xxh64}`,
-      verified_at: job.finishedAt ?? "",
-      sidecar,
-    };
+    return { target: file.target ?? path, size: file.size, xxh64: copy.xxh64 };
   }
 
-  function* clip(name: string, members: { path: string; sidecar: boolean }[]) {
-    const described = members.find((m) => metadata.has(m.path));
-    // Sidecars first, so they are always in a message with their clip.
-    const sorted = [...members].sort((a, b) => Number(b.sidecar) - Number(a.sidecar));
-    for (let i = 0; i < sorted.length; i += FILES_PER_MESSAGE) {
-      const part = sorted.slice(i, i + FILES_PER_MESSAGE);
+  const fileMessage = (target: string, size: number, checksum: string): FileMessage => ({
+    location: tag.location,
+    path: `${tag.folder}/${target}`,
+    size,
+    checksum,
+    verified_at: job.finishedAt ?? "",
+    sidecar: false,
+  });
+
+  function single(path: string): FileMessage {
+    const { target, size, xxh64 } = verified(path);
+    return fileMessage(target, size, `xxh64:${xxh64}`);
+  }
+
+  /** Its checksum is made from the name and checksum of every frame. */
+  function sequence(frames: string[]): FileMessage {
+    const hash = createHash("sha256");
+    let total = 0;
+    for (const frame of frames) {
+      const { target, size, xxh64 } = verified(frame);
+      hash.update(`${path.posix.basename(target)} ${xxh64}\n`);
+      total += size;
+    }
+    const target = hideNumber(verified(frames[0]).target);
+    const message = fileMessage(target, total, `frames-sha256:${hash.digest("hex")}`);
+    return { ...message, frames: frameRanges(frames) };
+  }
+
+  function* messages(name: string, paths: string[], sent: FileMessage[]) {
+    const described = paths.find((path) => metadata.has(path));
+    for (let i = 0; i < sent.length; i += FILES_PER_MESSAGE) {
       yield {
-        id: clipId(job.jobId, members[0].path),
+        id: clipId(job.jobId, paths[0]),
         type: tag.type,
         belongs_to: tag.home,
         name,
-        files: part.map((m) => fileMessage(m.path, m.sidecar)),
+        files: sent.slice(i, i + FILES_PER_MESSAGE),
         fields: tag.fields,
-        metadata: (described && metadata.get(described.path)) ?? {},
+        metadata: (described && metadata.get(described)) ?? {},
       };
     }
   }
 
-  for await (const line of readNdjson(files.clips)) {
-    const { name, files: members, cardFiles } = line as ClipLine;
-    if (name && members) {
-      yield* clip(
-        name,
-        members.map(({ path, role }) => ({ path, sidecar: role === "sidecar" })),
-      );
+  const sidecars = (paths: string[]) => paths.map((path) => ({ ...single(path), sidecar: true }));
+
+  for (const clip of files.clips) {
+    const { name, files: members = [], cardFiles = [] } = clip;
+    if (name) {
+      const beside = members.filter((m) => m.role === "sidecar").map((m) => m.path);
+      const own = members.filter((m) => m.role !== "sidecar").map((m) => m.path);
+      const media = sequenceOf(clip) ? [sequence(own)] : own.map(single);
+      // Sidecars first, so they are always in a message with their clip.
+      const paths = members.map((m) => m.path);
+      yield* messages(name, paths, [...sidecars(beside), ...media]);
     }
-    yield* clip(
-      job.label,
-      (cardFiles ?? []).map(({ path }) => ({ path, sidecar: true })),
-    );
+    const index = cardFiles.map((file) => file.path);
+    yield* messages(job.label, index, sidecars(index));
   }
 }

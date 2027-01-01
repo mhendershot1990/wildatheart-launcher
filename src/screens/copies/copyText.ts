@@ -23,3 +23,16 @@ export function copyTone(job: JobDetail): string {
 }
 
 export const lastFolder = (path: string) => path.split("/").filter(Boolean).at(-1) ?? "";
+
+const GAPS_SHOWN = 5;
+
+/** `1-99,101` becomes "100 frames, 1 to 101, missing 100". */
+export function framesText(frames: string): string {
+  const spans = frames.split(",").map((span) => span.split("-").map(Number));
+  const count = spans.reduce((sum, span) => sum + span.at(-1)! - span[0] + 1, 0);
+  const text = `${count.toLocaleString("en-US")} frames, ${spans[0][0]} to ${spans.at(-1)!.at(-1)}`;
+  const gaps = spans.slice(1).map((span, i) => [spans[i].at(-1)! + 1, span[0] - 1]);
+  if (gaps.length === 0) return text;
+  const missing = gaps.slice(0, GAPS_SHOWN).map(([a, b]) => (a < b ? `${a} to ${b}` : a));
+  return `${text}, missing ${missing.join(", ")}${gaps.length > GAPS_SHOWN ? " and more" : ""}`;
+}

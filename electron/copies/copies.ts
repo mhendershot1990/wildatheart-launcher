@@ -4,6 +4,7 @@ import type { CopydClient } from "../copyd/flowContext";
 import { readNdjson } from "../copyd/ndjson";
 import type { JobDetail, JsonObject, ScanResult } from "../copyd/types";
 import { checkFolders, checkSpace } from "./checks";
+import { type ClipLine, frameRanges, readClips, sequenceOf } from "./clipList";
 
 // Copies folders to other folders and keeps the list. Needs no server or login (dev-docs/19).
 
@@ -41,27 +42,62 @@ async function* fileLines(log: string): AsyncGenerator<FileLine> {
   }
 }
 
-export async function readResult(job: JobDetail, log: string): Promise<CopyResult> {
+/** The files as they are shown: each image sequence is one. */
+function fileRows(clips: ClipLine[]) {
+  const sequences = clips
+    .flatMap((clip) => sequenceOf(clip) ?? [])
+    .map((sequence) => ({ ...sequence, size: 0, bad: [] as string[], problem: "" }));
+  const byFrame = new Map(sequences.flatMap((s) => s.frames.map((frame) => [frame, s] as const)));
+  const singles: CopiedFile[] = [];
+  return {
+    add({ path, size }: FileLine, problem?: string): void {
+      const sequence = byFrame.get(path);
+      if (!sequence) {
+        singles.push({ path, size, problem });
+        return;
+      }
+      sequence.size += size;
+      if (problem) {
+        sequence.bad.push(path);
+        sequence.problem ||= problem;
+      }
+    },
+    all: (): CopiedFile[] => [
+      ...sequences.map(({ path, size, frames, bad, problem }) => ({
+        path,
+        size,
+        frames: frameRanges(frames),
+        problem: problem && `Frames ${frameRanges(bad.sort())}: ${problem}`,
+      })),
+      ...singles,
+    ],
+  };
+}
+
+export async function readResult(
+  job: JobDetail,
+  log: string,
+  clips: ClipLine[],
+): Promise<CopyResult> {
   const ids = job.destinations.map((d) => d.id);
   const verified = new Map(ids.map((id) => [id, 0]));
-  const good: CopiedFile[] = [];
-  const bad: CopiedFile[] = [];
+  const rows = fileRows(clips);
   let fileCount = 0;
   for await (const line of fileLines(log)) {
     fileCount += 1;
     for (const id of ids) {
       if (line.destinations?.[id]?.state === "verified") verified.set(id, verified.get(id)! + 1);
     }
-    const problem = problemOf(line, ids);
-    const list = problem ? bad : good;
-    if (list.length < FILES_SHOWN) list.push({ path: line.path, size: line.size, problem });
+    rows.add(line, problemOf(line, ids));
   }
   const backups = job.destinations.map((d) => ({
     path: d.rootPath,
     files: fileCount,
     verified: verified.get(d.id)!,
   }));
-  return { backups, files: [...bad, ...good].slice(0, FILES_SHOWN), fileCount };
+  const files = rows.all().sort((a, b) => Number(!!b.problem) - Number(!!a.problem));
+  const hidden = Math.max(0, files.length - FILES_SHOWN);
+  return { backups, files: files.slice(0, FILES_SHOWN), hidden };
 }
 
 export function createCopies(copyd: () => Promise<CopydClient>) {
@@ -96,7 +132,10 @@ export function createCopies(copyd: () => Promise<CopydClient>) {
   }
 
   /** Checks every plan before the first one starts. */
-  async function startAll(plans: CopyPlan[]): Promise<JobDetail[]> {
+  async function startAll(
+    plans: CopyPlan[],
+    onStarted?: (jobId: string) => void,
+  ): Promise<JobDetail[]> {
     const targets = plans.flatMap((plan) => plan.targets);
     const twice = targets.find((t, i) => targets.indexOf(t) < i);
     if (twice) throw new Error(`Two folders would go to ${twice}.`);
@@ -111,7 +150,10 @@ export function createCopies(copyd: () => Promise<CopydClient>) {
     const jobs: JobDetail[] = [];
     for (const { targets: destinations, ...plan } of plans) {
       const params = { ...plan, destinations, verifyMode: "standard" };
-      jobs.push(await client.request<JobDetail>("startJob", params));
+      const job = await client.request<JobDetail>("startJob", params);
+      // Not after the last one: this copy can be done before the next has started.
+      onStarted?.(job.jobId);
+      jobs.push(job);
     }
     return jobs;
   }
@@ -129,7 +171,8 @@ export function createCopies(copyd: () => Promise<CopydClient>) {
       const job = await mine(jobId);
       const client = await copyd();
       const log = await client.request<{ transferLogPath: string }>("transferLog", { jobId });
-      return readResult(job, log.transferLogPath);
+      const clips = await readClips(client, log.transferLogPath);
+      return readResult(job, log.transferLogPath, clips);
     },
     async cancel(jobId: string): Promise<void> {
       await mine(jobId);

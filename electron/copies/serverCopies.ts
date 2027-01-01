@@ -15,7 +15,7 @@ export interface ServerCopiesDeps {
   copyd: () => Promise<CopydClient>;
   server: ServerClient;
   serverUrl: () => string;
-  startAll: (plans: CopyPlan[]) => Promise<JobDetail[]>;
+  startAll: (plans: CopyPlan[], onStarted: (jobId: string) => void) => Promise<JobDetail[]>;
   /** A copy whose clips are to be registered has started. */
   onStarted: (jobId: string) => void;
 }
@@ -91,9 +91,7 @@ export function createServerCopies(deps: ServerCopiesDeps) {
     async startOnServer(asks: ServerCopy[]): Promise<JobDetail[]> {
       const plans: CopyPlan[] = [];
       for (const ask of asks) plans.push(await plan(ask));
-      const jobs = await deps.startAll(plans);
-      jobs.forEach((job) => deps.onStarted(job.jobId));
-      return jobs;
+      return deps.startAll(plans, deps.onStarted);
     },
   };
 }

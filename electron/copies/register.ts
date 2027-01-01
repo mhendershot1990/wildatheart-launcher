@@ -4,6 +4,7 @@ import type { Registration } from "../../shared/copies";
 import type { CopydClient } from "../copyd/flowContext";
 import type { ApiResult, ServerClient } from "../copyd/serverClient";
 import type { CopydEvent, JobDetail } from "../copyd/types";
+import { readClips } from "./clipList";
 import { clipMessages, tagOf } from "./clips";
 
 // Registers a verified copy's clips on the server. What it couldn't send waits in a file, so it
@@ -48,23 +49,16 @@ export function createRegister({ copyd, server, serverUrl, file }: RegisterDeps)
       "transferLog",
       { jobId: job.jobId },
     );
-    // Any list of paths and sizes can be sorted into clips, so the card isn't needed any more.
-    const { clipsPath: clips } = await client.request<{ clipsPath: string }>("group", {
-      manifestPath: transferLog,
-    });
+    const clips = await readClips(client, transferLog);
     const sent = new Set<string>();
-    try {
-      for await (const body of clipMessages(job, tagOf(job)!, { transferLog, clips, metadata })) {
-        const answer = await server.call("POST", "/api/v2/assets", { body });
-        if (!answer.ok) {
-          const problem = `${body.name}: ${answer.error.message}`;
-          return { state: isTemporary(answer) ? "waiting" : "refused", problem };
-        }
-        // The card's own files go along, but aren't a clip.
-        if (body.files.some((f) => !f.sidecar)) sent.add(body.id);
+    for await (const body of clipMessages(job, tagOf(job)!, { transferLog, clips, metadata })) {
+      const answer = await server.call("POST", "/api/v2/assets", { body });
+      if (!answer.ok) {
+        const problem = `${body.name}: ${answer.error.message}`;
+        return { state: isTemporary(answer) ? "waiting" : "refused", problem };
       }
-    } finally {
-      fs.rmSync(clips, { force: true });
+      // The card's own files go along, but aren't a clip.
+      if (body.files.some((f) => !f.sidecar)) sent.add(body.id);
     }
     return { state: "done", clips: sent.size };
   }
