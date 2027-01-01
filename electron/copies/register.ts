@@ -5,7 +5,8 @@ import type { CopydClient } from "../copyd/flowContext";
 import type { ApiResult, ServerClient } from "../copyd/serverClient";
 import type { CopydEvent, JobDetail } from "../copyd/types";
 import { readClips } from "./clipList";
-import { clipMessages, tagOf } from "./clips";
+import { clipMessages, type ServerTag, tagOf } from "./clips";
+import { type Footage, footageOf } from "../proxies/footage";
 
 // Registers a verified copy's clips on the server. What it couldn't send waits in a file, so it
 // survives a restart or a server that is down.
@@ -16,6 +17,7 @@ export interface RegisterDeps {
   serverUrl: () => string;
   /** Where the state of every copy is kept. */
   file: string;
+  onRegistered: (jobId: string, tag: ServerTag, footage: Footage[]) => void;
 }
 
 type Failure = Extract<ApiResult, { ok: false }>;
@@ -31,7 +33,7 @@ function readStates(file: string): Record<string, Registration> {
   }
 }
 
-export function createRegister({ copyd, server, serverUrl, file }: RegisterDeps) {
+export function createRegister({ copyd, server, serverUrl, file, onRegistered }: RegisterDeps) {
   const states = readStates(file);
   const sending = new Set<string>();
 
@@ -50,8 +52,10 @@ export function createRegister({ copyd, server, serverUrl, file }: RegisterDeps)
       { jobId: job.jobId },
     );
     const clips = await readClips(client, transferLog);
+    const tag = tagOf(job)!;
     const sent = new Set<string>();
-    for await (const body of clipMessages(job, tagOf(job)!, { transferLog, clips, metadata })) {
+    const footage: Footage[] = [];
+    for await (const body of clipMessages(job, tag, { transferLog, clips, metadata })) {
       const answer = await server.call("POST", "/api/v2/assets", { body });
       if (!answer.ok) {
         const problem = `${body.name}: ${answer.error.message}`;
@@ -59,7 +63,9 @@ export function createRegister({ copyd, server, serverUrl, file }: RegisterDeps)
       }
       // The card's own files go along, but aren't a clip.
       if (body.files.some((f) => !f.sidecar)) sent.add(body.id);
+      footage.push(...footageOf(body, tag.folder, job.destinations[0].rootPath));
     }
+    onRegistered(job.jobId, tag, footage);
     return { state: "done", clips: sent.size };
   }
 

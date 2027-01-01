@@ -24,7 +24,11 @@ export interface ApiCall {
 
 export interface ServerClient {
   /** `path` is absolute from the server root, e.g. "/api/v1/offloads" or "/hooks/transfer/events". */
-  call(method: "GET" | "POST" | "PATCH", path: string, options?: ApiCall): Promise<ApiResult>;
+  call(
+    method: "GET" | "POST" | "PATCH" | "DELETE",
+    path: string,
+    options?: ApiCall,
+  ): Promise<ApiResult>;
 }
 
 export interface ServerClientDeps {

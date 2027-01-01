@@ -1,5 +1,7 @@
 // Copying folders, with or without the server (dev-docs/19): the types the main process and the window share.
 
+import type { ProxyChoice } from "./proxies";
+
 export interface CopyRequest {
   source: string;
   /** The new folder made in each destination. */
@@ -52,6 +54,8 @@ export interface ServerCopy {
   fields: Record<string, string | boolean>;
   /** The server's folder is shared, so the files keep a folder of their own inside it. */
   keepsName: boolean;
+  /** What to make from its clips when it is done. */
+  proxies?: ProxyChoice;
 }
 
 /** Whether a copy's clips are on the server as assets. */

@@ -55,9 +55,10 @@ export function createServerCopies(deps: ServerCopiesDeps) {
     const source = realFolder(ask.source);
     const { location, folder, absolute_folder: target } = await findPlace(ask);
     checkTarget(target, source);
-    const { type, home, pathName, fields } = ask;
+    const { type, home, pathName, fields, proxies } = ask;
     const where = { home, pathName, location, folder };
     const server: ServerTag = { serverUrl: deps.serverUrl(), type, fields, ...where };
+    if (proxies) server.proxies = { ...proxies };
     return { source, targets: [target], label: path.basename(source), metadata: { server } };
   }
 

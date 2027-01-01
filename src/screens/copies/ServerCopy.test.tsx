@@ -22,6 +22,7 @@ const path = (name: string | null, more: Partial<PathChoice> = {}): PathChoice =
   required: ["unit", "reel"],
   shared: false,
   plain: true,
+  needs_source: false,
   ...more,
 });
 const home = (id: string) => ({ id, name: id, folder: null });
@@ -47,6 +48,7 @@ const CHOICES: Record<string, Choices> = {
         key: "scan",
         label: "Scans",
         location: "nas",
+        made_from: [],
         fields: [field("unit"), field("reel", { names_folder: true })],
         paths: [path(null), path("Flat", { required: ["reel"], shared: true })],
         variables: [{ token: "unit", label: "Unit", plain: true }],
@@ -55,6 +57,7 @@ const CHOICES: Record<string, Choices> = {
         key: "note",
         label: "Notes",
         location: "nas",
+        made_from: [],
         fields: [],
         paths: [path(null)],
         variables: [],
@@ -63,8 +66,18 @@ const CHOICES: Record<string, Choices> = {
         key: "cut",
         label: "Cuts",
         location: "cloud",
+        made_from: [],
         fields: [],
         paths: [path(null, { plain: false })],
+        variables: [],
+      },
+      {
+        key: "small",
+        label: "Small copies",
+        location: "cloud",
+        made_from: ["scan"],
+        fields: [],
+        paths: [path(null, { plain: false, needs_source: true, required: [] })],
         variables: [],
       },
     ],
@@ -238,4 +251,48 @@ it("keeps to what a copy can use", async () => {
   expect(types).toContain("Scans");
   expect(types).not.toContain("Cuts");
   expect(texts("Copy to")).toEqual(["NAS", "Cloud"]);
+});
+
+it("makes proxies of the rows that can have them, with the chosen preset", async () => {
+  const bridge = await openRows();
+  expect(screen.queryByText(/when the copy is done/)).toBeNull();
+  await pick("Asset type, DOCS", "note");
+  await pick("Asset type, A001", "scan");
+  await pick("UNIT, A001", "main");
+  await vi.waitFor(() => expect(screen.getAllByText("/Volumes/NAS/x")).toHaveLength(2));
+  fireEvent.click(await screen.findByLabelText("Make small copies when the copy is done"));
+  const copy = screen.getByRole<HTMLButtonElement>("button", { name: "Copy 2 of 3" });
+  expect(copy.disabled).toBe(true);
+  await pick("Render preset", "Large");
+  await vi.waitFor(() => expect(copy.disabled).toBe(false));
+  fireEvent.click(copy);
+  const proxies = { type: "small", label: "Small copies", preset: "Large" };
+  await vi.waitFor(() => expect(bridge.copies.startOnServer).toHaveBeenCalled());
+  const [asks] = vi.mocked(bridge.copies.startOnServer).mock.calls[0];
+  expect(asks.map((ask) => ask.proxies)).toEqual([proxies, undefined]);
+});
+
+it("says why this Mac can't make proxies", async () => {
+  const bridge = await openRows();
+  bridge.copies.proxySetup = vi.fn(async () => ({ presets: [], problem: "No Resolve here." }));
+  await pick("Asset type, A001", "scan");
+  await screen.findByText("No Resolve here.");
+  const box = screen.getByLabelText<HTMLInputElement>("Make small copies when the copy is done");
+  expect(box.disabled).toBe(true);
+});
+
+it("says why proxies weren't made, and tries again", async () => {
+  const bridge = openShuttle();
+  const proxies = { type: "small", label: "Small copies", preset: "Large" };
+  const copied = job({ state: "completed", metadata: { server: { proxies } } });
+  bridge.copies.list = vi.fn(async () => [copied]);
+  bridge.copies.proxyState = vi.fn(async () => ({
+    state: "failed" as const,
+    problem: "C1: Resolve says: Failed.",
+  }));
+  cleanup();
+  render(<App />);
+  await screen.findByText("Small copies: not all made. C1: Resolve says: Failed.");
+  fireEvent.click(screen.getByText("Try again"));
+  await vi.waitFor(() => expect(bridge.copies.makeAgain).toHaveBeenCalledWith("job-9"));
 });

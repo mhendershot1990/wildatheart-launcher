@@ -37,6 +37,8 @@ export const keys = {
   sourceFolders: (source: string) => ["source-folders", source] as const,
   copyTarget: (row: number, ask: ServerCopy | null) => ["copy-target", row, ask] as const,
   registration: (jobId: string) => ["copy-registration", jobId] as const,
+  proxySetup: ["proxy-setup"] as const,
+  proxyState: (jobId: string) => ["proxy-state", jobId] as const,
   copyQueue: ["copyd", "queue"] as const,
   clip: (uuid: string) => ["clip", uuid] as const,
   // Resolve. Everything a job changes sits under "resolve-jobs", so one live event refetches it.
