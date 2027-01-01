@@ -1,4 +1,4 @@
-// Copying folders with no server (dev-docs/19): the types the main process and the window share.
+// Copying folders, with or without the server (dev-docs/19): the types the main process and the window share.
 
 export interface CopyRequest {
   source: string;
@@ -27,3 +27,27 @@ export interface CopyResult {
   files: CopiedFile[];
   fileCount: number;
 }
+
+/** What is in a source, to decide its rows. */
+export interface SourceFolders {
+  isCard: boolean;
+  folders: string[];
+  /** Files at the top, in none of the folders. */
+  looseFiles: number;
+}
+
+/** One folder to copy where the server says. Type, home and fields come from its choices. */
+export interface ServerCopy {
+  source: string;
+  type: string;
+  home: string;
+  fields: Record<string, string | boolean>;
+  /** The server's folder is shared, so the files keep a folder of their own inside it. */
+  keepsName: boolean;
+}
+
+/** Whether a copy's clips are on the server as assets. */
+export type Registration =
+  | { state: "waiting"; problem?: string }
+  | { state: "done"; clips: number }
+  | { state: "refused"; problem: string };

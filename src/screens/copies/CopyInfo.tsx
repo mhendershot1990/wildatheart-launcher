@@ -1,11 +1,11 @@
 import { bridge, errorMessage } from "@/api/client";
-import { useCopyResult } from "@/api/copies";
+import { useCopyResult, useRegisterAgain, useRegistration } from "@/api/copies";
 import { useBridgeAction } from "@/api/mutations";
 import { Button } from "@/components/ui/Button";
 import { ShowInFinder } from "@/screens/offload/ShowInFinder";
 import { cx } from "@/lib/cx";
 import { formatBytes, formatTime } from "@/lib/format";
-import type { CopyResult } from "../../../shared/copies";
+import type { CopyResult, Registration } from "../../../shared/copies";
 import type { JobDetail, JobState } from "../../../shared/copyd";
 import { copyText, copyTone } from "./copyText";
 
@@ -59,6 +59,28 @@ function Backups({ job, result }: { job: JobDetail; result?: CopyResult }) {
   );
 }
 
+function registrationText(registration: Registration): string {
+  if (registration.state === "done") return `On the server: ${registration.clips} clips`;
+  if (registration.state === "refused") return `Not on the server. ${registration.problem}`;
+  return "Waiting to be registered on the server";
+}
+
+function OnServer({ job }: { job: JobDetail }) {
+  const registration = useRegistration(job).data;
+  const again = useRegisterAgain(job.jobId);
+  if (!registration) return null;
+  return (
+    <div className="flex items-center gap-3 text-xs">
+      <span className={registration.state === "refused" ? "text-err" : "text-muted"}>
+        {registrationText(registration)}
+      </span>
+      <Button size="sm" disabled={again.isPending} onClick={() => again.mutate()}>
+        Send again
+      </Button>
+    </div>
+  );
+}
+
 function Files({ result }: { result: CopyResult }) {
   const hidden = result.fileCount - result.files.length;
   return (
@@ -104,6 +126,7 @@ export function CopyInfo({ job }: { job: JobDetail }) {
         <span className="font-mono">{job.sourcePath}</span>
       </p>
       <Backups job={job} result={result.data} />
+      <OnServer job={job} />
       {result.error && <p className="text-xs text-err">{errorMessage(result.error)}</p>}
       {result.data && <Files result={result.data} />}
     </main>

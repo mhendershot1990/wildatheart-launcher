@@ -5,7 +5,7 @@ import { readNdjson } from "../copyd/ndjson";
 import type { JobDetail, JsonObject, ScanResult } from "../copyd/types";
 import { checkFolders, checkSpace } from "./checks";
 
-// Copies a folder to other folders and keeps the list. No server and no login (dev-docs/19).
+// Copies folders to other folders and keeps the list. Needs no server or login (dev-docs/19).
 
 /** The most the copy tool lists. */
 const LISTED = 500;
@@ -14,6 +14,14 @@ const DONE = new Set(["completed", "failed", "cancelled"]);
 
 /** Today's offloads carry the server's id; they have their own screen. */
 const isMine = (job: JobDetail) => job.mode === "offload" && !job.externalRef;
+
+/** One folder and the new folders it becomes. */
+export interface CopyPlan {
+  source: string;
+  targets: string[];
+  label: string;
+  metadata?: JsonObject;
+}
 
 type FileLine = JsonObject & {
   path: string;
@@ -80,20 +88,42 @@ export function createCopies(copyd: () => Promise<CopydClient>) {
     if (target) throw new Error(`Another copy is already going to ${target}.`);
   }
 
-  async function start(ask: CopyRequest): Promise<JobDetail> {
-    const { source, targets } = checkFolders(ask);
-    await checkWaiting(targets);
-    const client = await copyd();
-    const scan = await client.request<ScanResult>("scan", { source });
+  async function countBytes(source: string): Promise<number> {
+    const scan = await (await copyd()).request<ScanResult>("scan", { source });
     fs.rmSync(scan.manifestPath, { force: true });
-    if (scan.fileCount === 0) throw new Error("There are no files in that folder.");
-    checkSpace(targets, scan.totalBytes);
-    const params = { source, destinations: targets, label: ask.name.trim() };
-    return client.request<JobDetail>("startJob", { ...params, verifyMode: "standard" });
+    if (scan.fileCount === 0) throw new Error(`There are no files in ${source}.`);
+    return scan.totalBytes;
+  }
+
+  /** Checks every plan before the first one starts. */
+  async function startAll(plans: CopyPlan[]): Promise<JobDetail[]> {
+    const targets = plans.flatMap((plan) => plan.targets);
+    const twice = targets.find((t, i) => targets.indexOf(t) < i);
+    if (twice) throw new Error(`Two folders would go to ${twice}.`);
+    await checkWaiting(targets);
+    const copies: { target: string; bytes: number }[] = [];
+    for (const plan of plans) {
+      const bytes = await countBytes(plan.source);
+      copies.push(...plan.targets.map((target) => ({ target, bytes })));
+    }
+    checkSpace(copies);
+    const client = await copyd();
+    const jobs: JobDetail[] = [];
+    for (const { targets: destinations, ...plan } of plans) {
+      const params = { ...plan, destinations, verifyMode: "standard" };
+      jobs.push(await client.request<JobDetail>("startJob", params));
+    }
+    return jobs;
+  }
+
+  async function start(ask: CopyRequest): Promise<JobDetail> {
+    const [job] = await startAll([{ ...checkFolders(ask), label: ask.name.trim() }]);
+    return job;
   }
 
   return {
     start,
+    startAll,
     list,
     async result(jobId: string): Promise<CopyResult> {
       const job = await mine(jobId);

@@ -227,6 +227,11 @@ export function installFakeBridge(signedIn: SessionInfo | null = session): Launc
       result: vi.fn(async () => ({ backups: [], files: [], fileCount: 0 })),
       cancel: vi.fn(async () => {}),
       retry: vi.fn(async () => {}),
+      folders: vi.fn(async () => ({ isCard: false, folders: [], looseFiles: 0 })),
+      target: vi.fn(async () => "/Volumes/NAS/x"),
+      startOnServer: vi.fn(async () => [job()]),
+      registration: vi.fn(async () => null),
+      registerAgain: vi.fn(async () => {}),
     },
     updater: {
       status: async () => null,
