@@ -12,10 +12,13 @@ import {
 import { Button } from "@/components/ui/Button";
 import { Field, Input, Select } from "@/components/ui/Field";
 import { Modal } from "@/components/ui/Modal";
+import { lastFolder } from "./copyText";
 import type { ServerCopy } from "../../../shared/copies";
 
 interface Props {
   home: string;
+  /** Where the home is; every path starts inside it. */
+  homeFolder: string | null;
   type: TypeChoice;
   /** The name of the folder it is made for. */
   source: string;
@@ -31,10 +34,12 @@ interface Props {
 
 /** Puts a variable where the cursor is. */
 function FolderInput({
+  homeFolder,
   folder,
   variables,
   onChange,
 }: {
+  homeFolder: string | null;
   folder: string;
   variables: Variable[];
   onChange: (folder: string) => void;
@@ -48,7 +53,10 @@ function FolderInput({
   };
   return (
     <div className="flex flex-col gap-2">
-      <Field label="Folder" hint="Use / between folders. {camera?} with a ? may be left blank.">
+      <Field
+        label={homeFolder ? `Folder inside ${lastFolder(homeFolder)}` : "Folder"}
+        hint="Use / between folders. {camera?} with a ? may be left blank."
+      >
         <Input
           ref={box}
           className="font-mono"
@@ -90,7 +98,15 @@ function SaveOn({
 }
 
 /** Where the path would put files, or what is wrong with it. */
-function Result({ folder, error }: { folder?: string; error: Error | null }) {
+function Result({
+  homeFolder,
+  folder = "",
+  error,
+}: {
+  homeFolder: string | null;
+  folder?: string;
+  error: Error | null;
+}) {
   if (error) {
     return (
       <p role="alert" className="min-h-8 text-xs text-err">
@@ -98,7 +114,16 @@ function Result({ folder, error }: { folder?: string; error: Error | null }) {
       </p>
     );
   }
-  return <p className="min-h-8 font-mono text-xs break-all text-muted">{folder}</p>;
+  const start = homeFolder && folder.startsWith(`${homeFolder}/`) ? `${homeFolder}/` : "";
+  return (
+    <div className="flex min-h-12 flex-col gap-1.5">
+      <span className="text-xs font-medium text-muted">Files go to</span>
+      <p className="font-mono text-xs break-all">
+        <span className="text-faint">{start}</span>
+        {folder.slice(start.length)}
+      </p>
+    </div>
+  );
 }
 
 /** What is being typed, and what the server makes of it. */
@@ -132,7 +157,7 @@ function DeleteButton({ type, path, onDone }: Props & { path: PathChoice }) {
 
 /** Makes or changes a path for one type, and shows where it would put the files. */
 export function PathBuilder(props: Props) {
-  const { type, path, saveOn, onDone, onClose } = props;
+  const { homeFolder, type, path, saveOn, onDone, onClose } = props;
   const { name, setName, folder, setFolder, holder, setHolder, preview, goal } = useDraft(props);
   const save = useSavePath();
   const onSave = () => {
@@ -157,9 +182,14 @@ export function PathBuilder(props: Props) {
         <Field label="Name">
           <Input value={name} maxLength={64} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <FolderInput folder={folder} variables={type.variables} onChange={setFolder} />
+        <FolderInput
+          homeFolder={homeFolder}
+          folder={folder}
+          variables={type.variables}
+          onChange={setFolder}
+        />
         {!path && <SaveOn choices={saveOn} value={holder} onChange={setHolder} />}
-        <Result folder={goal} error={save.error ?? preview.error} />
+        <Result homeFolder={homeFolder} folder={goal} error={save.error ?? preview.error} />
       </div>
     </Modal>
   );

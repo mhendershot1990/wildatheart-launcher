@@ -15,6 +15,7 @@ interface FoldersProps {
   source: string;
   found: SourceFolders;
   home: string;
+  homeFolder: string | null;
   types: TypeChoice[];
   saveOn: SaveChoice[];
   onStarted: (jobId: string) => void;
@@ -46,7 +47,7 @@ function useRows() {
 
 /** The window for making a path, opened from one folder's row. */
 function usePathBuilder(
-  { home, types, saveOn }: FoldersProps,
+  { home, homeFolder, types, saveOn }: FoldersProps,
   { values, change, replacePath }: ReturnType<typeof useRows>,
 ) {
   const [open, setOpen] = useState<{ folder: string; isNew: boolean } | null>(null);
@@ -58,6 +59,7 @@ function usePathBuilder(
   const builder = (
     <PathBuilder
       home={home}
+      homeFolder={homeFolder}
       type={type}
       source={lastFolder(open.folder)}
       fields={filledIn(type, open.folder, row)}
@@ -185,6 +187,12 @@ function Folders(props: FoldersProps) {
   );
 }
 
+/** Where the last thing picked is. */
+function useHomeFolder(path: string[]) {
+  const homes = useCopyChoices(path.at(-2)).data?.homes;
+  return homes?.find(({ id }) => id === path.at(-1))?.folder ?? null;
+}
+
 /** Copy where the server says, and register the clips there (dev-docs/19 Server Management). */
 export function ServerCopyForm({
   source,
@@ -196,6 +204,7 @@ export function ServerCopyForm({
   const [path, setPath] = useState<string[]>([]);
   const home = path.at(-1);
   const { types, save_on: saveOn } = useCopyChoices(home).data ?? { types: [], save_on: [] };
+  const homeFolder = useHomeFolder(path);
   const found = useSourceFolders(source);
   return (
     <div className="flex flex-col gap-4">
@@ -208,6 +217,7 @@ export function ServerCopyForm({
           source={source}
           found={found.data}
           home={home}
+          homeFolder={homeFolder}
           types={types}
           saveOn={saveOn}
           onStarted={onStarted}

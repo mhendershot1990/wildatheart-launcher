@@ -29,7 +29,12 @@ const home = (id: string) => ({ id, name: id, folder: null });
 // A made-up studio: the launcher must show whatever the server describes.
 const CHOICES: Record<string, CopyChoices> = {
   top: { homes_label: "Show", homes: [home("Northstar")], types: [], save_on: [] },
-  Northstar: { homes_label: "Episode", homes: [home("Pilot")], types: [], save_on: [] },
+  Northstar: {
+    homes_label: "Episode",
+    homes: [{ ...home("Pilot"), folder: "SHOW/E01" }],
+    types: [],
+    save_on: [],
+  },
   Pilot: {
     homes_label: null,
     homes: [],
@@ -77,7 +82,7 @@ async function openRows() {
   fireEvent.click(screen.getByText("Choose a card or folder…"));
   await screen.findByRole("option", { name: "Northstar" });
   await pick("Show", "Northstar");
-  await screen.findByRole("option", { name: "Pilot" });
+  await screen.findByRole("option", { name: "Pilot (E01)" });
   await pick("Episode", "Pilot");
   await screen.findByText(/2 files aren't in a folder/);
   return bridge;
@@ -126,7 +131,11 @@ it("makes a path, shows where it goes, and uses it", async () => {
   bridge.api.request = vi.fn(async (req) => {
     if (req.path === "/path-preview") {
       const { folder } = req.body as { folder: string };
-      return { ok: true as const, status: 200, data: { folder: `SHOW/${folder}`, shared: true } };
+      return {
+        ok: true as const,
+        status: 200,
+        data: { folder: `SHOW/E01/${folder}`, shared: true },
+      };
     }
     if (req.method !== "PUT") return answer(req);
     const { name } = req.body as { name: string };
@@ -135,11 +144,13 @@ it("makes a path, shows where it goes, and uses it", async () => {
   });
   await pick("What it is, A001", "scan");
   await pick("Path, A001", "/new");
-  const folder = screen.getByDisplayValue<HTMLInputElement>("SCANS/{unit}/{reel}");
+  const folder = screen.getByLabelText<HTMLInputElement>(/^Folder inside E01/);
+  expect(folder.value).toBe("SCANS/{unit}/{reel}");
   fireEvent.change(folder, { target: { value: "B/" } });
   folder.setSelectionRange(2, 2);
   fireEvent.click(screen.getByRole("button", { name: "Unit" }));
-  await screen.findByText("SHOW/B/{unit}/A001");
+  await screen.findByText("B/{unit}/A001");
+  expect(screen.getByText("SHOW/E01/")).toBeTruthy();
   fireEvent.change(screen.getByLabelText("Name"), { target: { value: "By unit" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
