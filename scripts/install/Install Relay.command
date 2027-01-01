@@ -1,13 +1,13 @@
 #!/bin/bash
-# Install or update Wild at Heart Launcher from the NAS, with no Gatekeeper prompt.
+# Install or update Relay from the NAS, with no Gatekeeper prompt.
 #
 # Put this file in <NAS share>/_WildAtHeart/software/launcher/ (next to the version folders the
 # server syncs) and double-click it in Finder. It:
 #   1. lists the version folders, newest first, and asks which one to install
 #      (pick the version promoted in Admin → Software),
 #   2. checks the zip against its .sha256 and checks the bundle id and version,
-#   3. quits the launcher if it's running (after asking),
-#   4. replaces /Applications/Wild at Heart Launcher.app (asks for an admin password only if
+#   3. quits Relay if it's running (after asking),
+#   4. replaces /Applications/Relay.app (asks for an admin password only if
 #      this account can't write to /Applications), restoring the old copy if that fails,
 #   5. removes the quarantine flag, so macOS doesn't block the unsigned app, and opens it.
 #
@@ -16,7 +16,7 @@
 
 set -euo pipefail
 
-APP_NAME="Wild at Heart Launcher"
+APP_NAME="Relay"
 BUNDLE_ID="film.wildatheart.launcher"
 DEST="${WAH_INSTALL_DEST:-/Applications/$APP_NAME.app}"
 AUTO="${WAH_INSTALL_YES:-0}"
@@ -56,7 +56,7 @@ choose() { # choose <item>...; prints the chosen item, or nothing if cancelled
   if [ "$AUTO" = 1 ]; then printf '%s' "$1"; return 0; fi
   osascript - "$@" 2>/dev/null <<'EOF' || true
 on run argv
-  set picked to choose from list argv with title "Wild at Heart Launcher" with prompt "Which version? Pick the one promoted in Admin → Software (newest is selected)." default items {item 1 of argv}
+  set picked to choose from list argv with title "Relay" with prompt "Which version? Pick the one promoted in Admin → Software (newest is selected)." default items {item 1 of argv}
   if picked is false then return ""
   return item 1 of picked
 end run

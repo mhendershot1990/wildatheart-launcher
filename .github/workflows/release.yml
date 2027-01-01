@@ -73,7 +73,7 @@ jobs:
           npm run dist
       - name: Check the helper is in the app
         run: |
-          app="release/mac-universal/Wild at Heart Launcher.app"
+          app="release/mac-universal/Relay.app"
           for bin in wah-copyd ffprobe; do
             f="$app/Contents/Resources/bin/$bin"
             test -x "$f" || { echo "::error::$f missing from the app"; exit 1; }

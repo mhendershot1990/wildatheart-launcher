@@ -17,7 +17,7 @@ import {
 
 export interface LauncherInstall {
   exec: Exec;
-  /** The running bundle, e.g. "/Applications/Wild at Heart Launcher.app". */
+  /** The running bundle, e.g. "/Applications/Relay.app". */
   appBundle: string;
   bundleId: string;
   /** userData/updates: one sub-folder per version. */
@@ -33,7 +33,7 @@ export interface StagedLauncher {
 }
 
 export const SWAP_SCRIPT = `#!/bin/bash
-# Written by the Wild at Heart launcher. Waits for the launcher to quit, re-checks the staged
+# Written by Relay. Waits for the launcher to quit, re-checks the staged
 # app's signature, swaps it into place (rolling back if the move fails) and optionally relaunches.
 set -u
 PID="$1"; TARGET="$2"; STAGED="$3"; RELAUNCH="$4"
@@ -75,7 +75,8 @@ async function checkBundle(install: LauncherInstall, app: string, version: strin
 
 async function checkTeam(install: LauncherInstall, app: string): Promise<void> {
   const current = await teamIdentifier(install.exec, install.appBundle);
-  if (!current) throw new UpdateRefused("This launcher isn't signed, so it can't verify updates");
+  if (!current)
+    throw new UpdateRefused("This copy of Relay isn't signed, so it can't verify updates");
   const staged = await teamIdentifier(install.exec, app);
   if (staged !== current) throw new UpdateRefused(`Signed by team ${staged}, expected ${current}`);
 }

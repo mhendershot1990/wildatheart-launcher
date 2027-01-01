@@ -56,7 +56,7 @@ export function Login() {
   };
 
   return (
-    <AuthCard title="Wild at Heart Launcher" subtitle="Sign in to the pipeline server">
+    <AuthCard title="Relay" subtitle="Sign in to the pipeline server">
       <form className="flex flex-col gap-4" onSubmit={(e) => void submit(e)}>
         {notice && <p className="rounded-md bg-warn/10 px-3 py-2 text-xs text-warn">{notice}</p>}
         <Field label="Username">

@@ -89,7 +89,7 @@ export function createCopydService(deps: CopydServiceDeps): CopydService {
       const ready = await helper.start();
       if (ready.protocol !== PROTOCOL) {
         await helper.stop();
-        throw new Error(`wah-copyd speaks ${ready.protocol}; this launcher needs ${PROTOCOL}`);
+        throw new Error(`wah-copyd speaks ${ready.protocol}; Relay needs ${PROTOCOL}`);
       }
       sender.start();
       return ready;

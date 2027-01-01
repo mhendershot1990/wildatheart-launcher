@@ -114,7 +114,7 @@ describe("copyFromNas", () => {
 });
 
 describe("stageLauncher", () => {
-  const appName = "Wild at Heart Launcher.app";
+  const appName = "Relay.app";
   const unpack = (dest: string) =>
     fs.mkdirSync(path.join(dest, appName, "Contents"), { recursive: true });
 

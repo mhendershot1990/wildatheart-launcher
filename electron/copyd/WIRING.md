@@ -151,5 +151,5 @@ root; this needs the wah-copyd release after 0.1.0.
 If `copyd.status().helper` is `"failed"`, the helper stopped with a fatal code a restart can't
 fix and the launcher won't restart it. Today that's only `store_newer_than_helper`: a rollback
 installed a helper older than its database (dev-docs/04, wah-copyd fatal codes). Show "Copy engine
-is older than its database: ask an admin to promote a newer launcher" and disable offloads; nothing
+is older than its database: ask an admin to promote a newer Relay" and disable offloads; nothing
 on disk was changed, and promoting a newer build fixes it.

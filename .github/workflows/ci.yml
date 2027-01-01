@@ -70,7 +70,7 @@ jobs:
         run: npm run dist:dir
       - name: Check the app bundle
         run: |
-          app=$(ls -d release/mac*/"Wild at Heart Launcher.app")
-          test -x "$app/Contents/MacOS/Wild at Heart Launcher"
+          app=$(ls -d release/mac*/"Relay.app")
+          test -x "$app/Contents/MacOS/Relay"
           npx --no-install asar list "$app/Contents/Resources/app.asar" | grep -q '^/dist/index.html$'
           echo "OK: $app"

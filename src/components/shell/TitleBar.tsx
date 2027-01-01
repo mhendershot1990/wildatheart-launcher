@@ -38,7 +38,7 @@ export function TitleBar({ live }: { live: EventStreamState }) {
   return (
     <header className="drag flex h-11 shrink-0 items-center gap-3 border-b border-line bg-panel pr-3 pl-20">
       <div className="no-drag flex items-center gap-2">
-        <span className="text-[13px] font-semibold tracking-tight">Wild at Heart</span>
+        <span className="text-[13px] font-semibold tracking-tight">Relay</span>
         <span className="text-faint">/</span>
         <ProjectSwitcher />
       </div>
