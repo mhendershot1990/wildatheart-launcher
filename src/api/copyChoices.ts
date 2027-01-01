@@ -1,7 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "@/state/session";
 import { errorMessage } from "./client";
-import { copyChoices } from "./endpoints";
+import { copyChoices, paths } from "./endpoints";
 import { keys } from "./keys";
 import { useRegisterThisMac } from "./thisMac";
 
@@ -13,17 +13,59 @@ export interface FieldChoice {
   label: string;
   kind: "text" | "choice" | "date" | "yes_no";
   choices: string[];
-  required: boolean;
   /** The files' own folder is named after it, so it starts as the source folder's name. */
   names_folder: boolean;
   /** Values already used in the same place. */
   known: string[];
 }
 
+export interface PathChoice {
+  /** null: the standard path. */
+  name: string | null;
+  /** The program, project or other thing it is saved on. */
+  saved_on: string | null;
+  /** Its pattern, e.g. `VIDEO/{day}/{roll}`. */
+  folder: string;
+  /** The fields that must be filled in. */
+  required: string[];
+  /** More than one source can go in its folder, so each keeps a folder of its own there. */
+  shared: boolean;
+}
+
+export interface Variable {
+  token: string;
+  label: string;
+}
+
+export interface SaveChoice {
+  id: string;
+  name: string;
+  label: string;
+}
+
 export interface TypeChoice {
   key: string;
   label: string;
   fields: FieldChoice[];
+  /** The standard path first. */
+  paths: PathChoice[];
+  /** What a new path can be made of; none when the type can't have one. */
+  variables: Variable[];
+}
+
+export interface PathPreview {
+  type: string;
+  belongs_to: string;
+  fields: Record<string, string | boolean>;
+  folder: string;
+}
+
+export interface PathSave {
+  type: string;
+  name: string;
+  folder: string;
+  /** The name of the path it changes. */
+  replaces: string | null;
 }
 
 export interface CopyChoices {
@@ -31,6 +73,8 @@ export interface CopyChoices {
   homes_label: string | null;
   homes: { id: string; name: string; folder: string | null }[];
   types: TypeChoice[];
+  /** Where this person can save a path. */
+  save_on: SaveChoice[];
 }
 
 /** What can be chosen inside `home`; without one, at the top. */
@@ -40,6 +84,35 @@ export const useCopyChoices = (home?: string, enabled = true) =>
     queryFn: () => copyChoices(home),
     enabled,
   });
+
+/** The folder a path that isn't saved yet would give. */
+export const usePathPreview = (ask: PathPreview) =>
+  useQuery({
+    queryKey: keys.pathPreview(ask),
+    queryFn: () => paths.preview(ask),
+    enabled: ask.folder.trim() !== "",
+    retry: false,
+  });
+
+/** After a path changes, so may every choice and target that uses it. */
+function usePathChange<A>(change: (args: A) => Promise<null>) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: change,
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: keys.allCopyChoices });
+      await client.invalidateQueries({ queryKey: keys.copyTargets });
+    },
+  });
+}
+
+export const useSavePath = () =>
+  usePathChange(({ holder, body }: { holder: string; body: PathSave }) => paths.save(holder, body));
+
+export const useDeletePath = () =>
+  usePathChange(({ holder, type, name }: { holder: string; type: string; name: string }) =>
+    paths.remove(holder, type, name),
+  );
 
 /** Whether Server Management can be used now, and if not, why. */
 export function useServerReady(): { ready: boolean; signedOut: boolean; problem?: string } {

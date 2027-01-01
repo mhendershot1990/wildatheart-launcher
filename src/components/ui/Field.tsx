@@ -1,4 +1,4 @@
-import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
+import type { ComponentProps, ReactNode, SelectHTMLAttributes } from "react";
 import { cx } from "@/lib/cx";
 
 const CONTROL =
@@ -27,7 +27,7 @@ export function Hint({ problem, note }: { problem?: string | null; note?: ReactN
   return problem ? <span className="text-err">{problem}</span> : note;
 }
 
-export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
+export function Input({ className, ...rest }: ComponentProps<"input">) {
   return <input className={cx(CONTROL, className)} {...rest} />;
 }
 

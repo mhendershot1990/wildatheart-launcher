@@ -44,7 +44,7 @@ npm test           # vitest: every screen renders from fixture API responses
 
 **Copy without a server** (on the sign-in window, or **Copy (new)** in the sidebar) copies a folder to one or more others, checks every file and keeps a list on this Mac. It needs no login (`src/screens/copies/`, `electron/copies/`).
 
-With **Server Management** ticked there, the server says what can be chosen and where each folder goes, and the clips become assets once every file is verified. The launcher shows the server's types and fields without knowing what they mean. What couldn't be sent waits in `registered-copies.json` and is tried again every minute. It needs a copy helper with the `group` command, which 0.1.0 doesn't have.
+With **Server Management** ticked there, the server says what can be chosen and where each folder goes, and the clips become assets once every file is verified. The launcher shows the server's types and fields without knowing what they mean. A row can use one of the server's paths, or a new one made there, which is saved on the server for everyone. What couldn't be sent waits in `registered-copies.json` and is tried again every minute. It needs a copy helper with the `group` command, which 0.1.0 doesn't have.
 
 Offloads need the copy helper. In development the app uses `WAH_COPYD_PATH` if set, else
 `bin/wah-copyd`, else a release build in a sibling checkout:

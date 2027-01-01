@@ -5,6 +5,7 @@ import type { Value } from "./rows";
 
 interface Props {
   field: FieldChoice;
+  isRequired: boolean;
   /** The row it is for, so each box has its own name. */
   row: string;
   value: Value;
@@ -43,7 +44,7 @@ export function FieldInput(props: Props) {
         aria-label={`${field.label}, ${row}`}
         type={field.kind === "date" ? "date" : "text"}
         list={field.known.length > 0 ? list : undefined}
-        placeholder={field.required ? "Needed" : ""}
+        placeholder={props.isRequired ? "Needed" : ""}
         value={String(value)}
         onChange={(e) => onChange(e.target.value)}
       />

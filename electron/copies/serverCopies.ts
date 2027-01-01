@@ -27,8 +27,8 @@ interface Place {
 }
 
 export function createServerCopies(deps: ServerCopiesDeps) {
-  async function askPlace({ type, home, fields }: ServerCopy): Promise<Place> {
-    const body = { type, belongs_to: home, fields };
+  async function askPlace({ type, home, pathName, fields }: ServerCopy): Promise<Place> {
+    const body = { type, belongs_to: home, path_name: pathName, fields };
     const answer = await deps.server.call("POST", "/api/v2/place", { body });
     if (answer.ok) return answer.data as Place;
     const { code, message } = answer.error;
@@ -55,8 +55,9 @@ export function createServerCopies(deps: ServerCopiesDeps) {
     const source = realFolder(ask.source);
     const { location, folder, absolute_folder: target } = await findPlace(ask);
     checkTarget(target, source);
-    const { type, home, fields } = ask;
-    const server: ServerTag = { serverUrl: deps.serverUrl(), type, home, fields, location, folder };
+    const { type, home, pathName, fields } = ask;
+    const where = { home, pathName, location, folder };
+    const server: ServerTag = { serverUrl: deps.serverUrl(), type, fields, ...where };
     return { source, targets: [target], label: path.basename(source), metadata: { server } };
   }
 

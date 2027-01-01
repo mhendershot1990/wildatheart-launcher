@@ -13,6 +13,7 @@ export interface ServerTag extends JsonObject {
   home: string;
   location: string;
   folder: string;
+  pathName: string | null;
   fields: Record<string, string | boolean>;
 }
 
@@ -40,6 +41,7 @@ export interface ClipMessage {
   name: string;
   files: FileMessage[];
   fields: ServerTag["fields"];
+  path_name: string | null;
   metadata: JsonObject;
 }
 
@@ -121,6 +123,7 @@ export async function* clipMessages(
         name,
         files: sent.slice(i, i + FILES_PER_MESSAGE),
         fields: tag.fields,
+        path_name: tag.pathName,
         metadata: (described && metadata.get(described)) ?? {},
       };
     }
