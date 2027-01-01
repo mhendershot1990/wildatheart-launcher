@@ -1,8 +1,8 @@
 {
   "name": "wah-launcher",
-  "productName": "Wild at Heart Launcher",
+  "productName": "Relay",
   "version": "0.1.0",
-  "description": "Workstation launcher for the Wild at Heart media pipeline",
+  "description": "Copies cards and drives, checks every file and makes proxies with DaVinci Resolve",
   "private": true,
   "license": "UNLICENSED",
   "type": "module",

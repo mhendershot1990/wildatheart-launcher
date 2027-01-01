@@ -1,4 +1,4 @@
-# wah-launcher
+# Relay (wah-launcher)
 
 Electron + React + Vite + Tailwind v4 workstation app for the Wild at Heart pipeline. Design docs: `../dev-docs/` (API `04`, data model `02`, write flow `03`, CI/CD `09`).
 

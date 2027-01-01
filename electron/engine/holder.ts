@@ -15,7 +15,7 @@ export interface EngineHolderDeps {
 const IDLE_SENDER: CopydStatus["sender"] = { state: "stopped", pending: 0, sent: 0, rejected: 0 };
 
 export const FAILED =
-  "Copy engine is older than its database: ask an admin to promote a newer launcher.";
+  "Copy engine is older than its database: ask an admin to promote a newer Relay.";
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 

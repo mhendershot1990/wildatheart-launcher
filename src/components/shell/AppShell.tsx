@@ -48,7 +48,7 @@ export function AppShell() {
         <EmptyState
           icon={<Download size={28} />}
           title="Update required"
-          body={`The server needs launcher ${minimum} or newer. Install the latest release to continue.`}
+          body={`The server needs Relay ${minimum} or newer. Install the latest release to continue.`}
         />
       ) : (
         <div className="flex min-h-0 flex-1">

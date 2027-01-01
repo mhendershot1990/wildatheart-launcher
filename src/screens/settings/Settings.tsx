@@ -31,7 +31,7 @@ function GeneralSettings() {
         />
       </Section>
       <Section title="About">
-        <div className="text-xs text-muted">Wild at Heart Launcher {version.data ?? ""}</div>
+        <div className="text-xs text-muted">Relay {version.data ?? ""}</div>
       </Section>
     </>
   );
