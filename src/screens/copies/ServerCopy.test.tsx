@@ -265,8 +265,16 @@ it("makes proxies of the rows that can have them, with the chosen preset", async
   expect(copy.disabled).toBe(true);
   await pick("Render preset", "Large");
   await vi.waitFor(() => expect(copy.disabled).toBe(false));
+  await pick("Resolve project", " ");
+  expect(copy.disabled).toBe(true);
+  await pick("Resolve project", "Retreat proxies");
   fireEvent.click(copy);
-  const proxies = { type: "small", label: "Small copies", preset: "Large" };
+  const proxies = {
+    type: "small",
+    label: "Small copies",
+    preset: "Large",
+    project: "Retreat proxies",
+  };
   await vi.waitFor(() => expect(bridge.copies.startOnServer).toHaveBeenCalled());
   const [asks] = vi.mocked(bridge.copies.startOnServer).mock.calls[0];
   expect(asks.map((ask) => ask.proxies)).toEqual([proxies, undefined]);

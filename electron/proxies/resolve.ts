@@ -22,6 +22,8 @@ export interface RenderClip {
 
 export interface RenderJob {
   preset: string;
+  /** Opened by name in the local library, or made when there is none. */
+  project: string;
   clips: RenderClip[];
 }
 

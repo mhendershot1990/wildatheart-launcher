@@ -11,6 +11,7 @@ const DEFAULTS: LauncherSettings = {
   showInMenuBar: true,
   notifications: true,
   proxyPreset: "",
+  proxyProject: "Relay Proxies",
 };
 
 function settingsFile(): string {

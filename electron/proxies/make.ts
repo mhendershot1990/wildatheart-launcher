@@ -62,7 +62,7 @@ export async function makeMissing(job: MakeJob, deps: MakeDeps): Promise<string[
     fs.rmSync(folder, { recursive: true, force: true });
     const clips = missing.map((item, i) => toRenderClip(item, path.join(folder, String(i + 1))));
     for (const clip of clips) fs.mkdirSync(clip.folder, { recursive: true });
-    const ask = { preset: choice.preset, clips };
+    const ask = { preset: choice.preset, project: choice.project, clips };
     onProgress(0, missing.length);
     const results = await render(ask, (made) => onProgress(made, missing.length), signal);
     const problems: string[] = [];

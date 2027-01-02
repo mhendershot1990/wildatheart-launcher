@@ -6,6 +6,8 @@ export interface ProxyChoice {
   label: string;
   /** A render preset saved in Resolve. */
   preset: string;
+  /** The Resolve project they are made in. A new name makes a new project. */
+  project: string;
 }
 
 /** Whether this Mac can make them. */
