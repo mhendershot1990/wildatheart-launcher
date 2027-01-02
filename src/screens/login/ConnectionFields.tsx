@@ -7,7 +7,7 @@ import { keys } from "@/api/keys";
 import { useUpdateSettings } from "@/api/mutations";
 import { useHealth, useSettings } from "@/api/queries";
 import { Field, Input } from "@/components/ui/Field";
-import { Dot } from "@/components/ui/StatusPill";
+import { Dot } from "@/components/ui/Dot";
 
 function HealthLine() {
   const health = useHealth();

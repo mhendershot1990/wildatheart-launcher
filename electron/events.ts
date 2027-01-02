@@ -4,15 +4,15 @@ import { onServerEvent } from "./engine";
 import { apiUrl, baseHeaders } from "./http";
 import { DEFAULT_RETRY_MS, reconnectDelay, SseParser } from "./sse";
 
-// Reads the server's SSE stream (GET /api/v1/events, dev-docs/04 §Live events) and forwards each
-// event to the renderer. Reconnects with Last-Event-ID after the server's `retry:` delay, backing
+// Reads the server's SSE stream (GET /api/v1/events, dev-docs/04 §Live events) and tells the
+// window whether it is connected. Reconnects with Last-Event-ID after the server's `retry:` delay, backing
 // off while it stays unreachable; the server replays 10 minutes.
 
 let controller: AbortController | null = null;
 // Kept across reconnects: the server replays what came after lastEventId.
 const stream = { lastEventId: undefined as string | undefined, retryMs: DEFAULT_RETRY_MS };
 
-async function readStream(body: ReadableStream<Uint8Array>, target: WebContents): Promise<void> {
+async function readStream(body: ReadableStream<Uint8Array>): Promise<void> {
   const decoder = new TextDecoder();
   const sse = new SseParser();
   for await (const chunk of body as unknown as AsyncIterable<Uint8Array>) {
@@ -21,7 +21,6 @@ async function readStream(body: ReadableStream<Uint8Array>, target: WebContents)
     for (const event of events) {
       if (event.id) stream.lastEventId = event.id;
       onServerEvent(event.type);
-      target.send("events:event", event);
     }
   }
 }
@@ -38,7 +37,7 @@ async function connectOnce(
   if (!res.ok || !res.body) return "closed";
   target.send("events:state", "open");
   onOpen();
-  await readStream(res.body, target);
+  await readStream(res.body);
   return "closed";
 }
 

@@ -1,14 +1,11 @@
-import path from "node:path";
 import { app, net } from "electron";
-import { readAgentKey } from "./agentKey";
 import { copydCandidates, locateCopyd } from "./locate";
 import { CopydProcess } from "./process";
 import { createServerClient, type ServerClient } from "./serverClient";
 import { createCopydService, type CopydService } from "./service";
 
-// The real (Electron) wiring for createCopydService. Session and settings access is passed in
-// (the launcher's credentials/settings modules live with the IPC layer; see WIRING.md), so this
-// folder depends on nothing outside itself.
+// The real (Electron) wiring: the helper that comes with the app, and server calls with the
+// person's session.
 
 export interface SessionAccess {
   /** Server root, e.g. "https://wah-db.local" (settings.serverUrl). */
@@ -39,7 +36,7 @@ export function electronServerClient(
 }
 
 /** Builds the service, or throws if the helper binary can't be found. Call after app ready. */
-export function createElectronCopydService(session: SessionAccess): CopydService {
+export function createElectronCopydService(): CopydService {
   const input = {
     isPackaged: app.isPackaged,
     resourcesPath: process.resourcesPath,
@@ -49,11 +46,5 @@ export function createElectronCopydService(session: SessionAccess): CopydService
   if (!binaryPath) {
     throw new Error(`wah-copyd not found (looked in ${copydCandidates(input).join(", ")})`);
   }
-  return createCopydService({
-    process: new CopydProcess({ binaryPath }),
-    server: electronServerClient(session, session.sessionToken),
-    // copy_agent key when set up (works with nobody logged in), else the person's session.
-    hookServer: electronServerClient(session, () => readAgentKey() ?? session.sessionToken()),
-    planDir: path.join(app.getPath("userData"), "copyd-plans"),
-  });
+  return createCopydService(new CopydProcess({ binaryPath }));
 }

@@ -119,12 +119,12 @@ is_running() {
 
 quit_running() {
   is_running || return 0
-  confirm "$APP_NAME is running. Make sure no offload is in progress, then quit it to continue." "Quit and Install" ||
+  confirm "$APP_NAME is running. Make sure nothing is being copied, then quit it to continue." "Quit and Install" ||
     { say "Cancelled."; exit 0; }
   osascript -e "tell application id \"$BUNDLE_ID\" to quit" >/dev/null 2>&1 || true
   local i
   for i in $(seq 1 60); do is_running || return 0; sleep 1; done
-  fail "$APP_NAME didn't quit. Quit it yourself (it may be finishing an offload) and run this again."
+  fail "$APP_NAME didn't quit. Quit it yourself (it may be finishing a copy) and run this again."
 }
 
 # Runs as the user, or as root through the admin prompt. Keeps the old app until the new one is in.

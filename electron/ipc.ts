@@ -3,14 +3,11 @@ import type { ApiRequest, LauncherSettings } from "../shared/bridge";
 import { currentSession, login, logout } from "./auth";
 import { startEvents, stopEvents } from "./events";
 import { apiRequest } from "./http";
-import { clearAgentKey } from "./copyd/agentKey";
 import { clearSession } from "./credentials";
-import { afterLogin, onServerChanged, registerEngineIpc } from "./engine";
+import { afterLogin, registerEngineIpc } from "./engine";
 import { onServerUrlChange } from "./serverUrl";
-import { resolveStatus } from "./resolveStatus";
 import { readSettings, updateSettings } from "./settings";
 import { connectedFolders, registerThisMac } from "./thisMac";
-import { ejectVolume, listVolumes } from "./volumes";
 
 function handle<A extends unknown[], R>(channel: string, fn: (...args: A) => R): void {
   ipcMain.handle(channel, (_event, ...args) => fn(...(args as A)));
@@ -22,12 +19,10 @@ function registerCore(): void {
   handle("settings:update", (patch: Partial<LauncherSettings>) => {
     const before = readSettings().serverUrl;
     const next = updateSettings(patch);
-    // The token and copy-agent key belong to the old server: never send them to the new one.
+    // The token belongs to the old server: never send it to the new one.
     onServerUrlChange(before, next.serverUrl, {
       clearSession,
-      clearAgentKey,
       stopEvents,
-      pauseSender: onServerChanged,
     });
     return next;
   });
@@ -49,8 +44,6 @@ function registerCore(): void {
 }
 
 function registerLocal(): void {
-  handle("volumes:list", () => listVolumes());
-  handle("volumes:eject", (mountPath: string) => ejectVolume(mountPath));
   handle("shell:reveal", (path: string) => shell.showItemInFolder(path));
   ipcMain.handle("shell:choose-folder", async (event, defaultPath?: string) => {
     const win = BrowserWindow.fromWebContents(event.sender);
@@ -62,13 +55,8 @@ function registerLocal(): void {
   });
 }
 
-function registerIntegrations(): void {
-  handle("resolve:status", () => resolveStatus());
-  registerEngineIpc();
-}
-
 export function registerIpc(): void {
   registerCore();
   registerLocal();
-  registerIntegrations();
+  registerEngineIpc();
 }

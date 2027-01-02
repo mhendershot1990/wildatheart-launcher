@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
 
-// A tiny server client for the copy flow. Unlike electron/http.ts it can reach /hooks/* (outside
-// /api/v1), takes a per-call timeout and a per-call credential. fetch, URL and headers are
-// injected so the flow is testable without Electron.
+// The main process's own server calls. fetch, URL and headers are injected, so what uses it is
+// testable without Electron.
 
 /** Same shape as the renderer bridge's ApiResult (server error body: errors.py). */
 export interface ApiErrorBody {
@@ -18,12 +17,11 @@ export type ApiResult =
 export interface ApiCall {
   body?: unknown;
   query?: Record<string, string | number | undefined>;
-  idempotencyKey?: string;
   timeoutMs?: number;
 }
 
 export interface ServerClient {
-  /** `path` is absolute from the server root, e.g. "/api/v1/offloads" or "/hooks/transfer/events". */
+  /** `path` is absolute from the server root, e.g. "/api/v2/assets". */
   call(
     method: "GET" | "POST" | "PATCH" | "DELETE",
     path: string,
@@ -60,7 +58,6 @@ async function readJson(res: Response): Promise<unknown> {
 function callHeaders(deps: ServerClientDeps, options: ApiCall): Record<string, string> {
   const headers: Record<string, string> = { "X-Request-ID": randomUUID(), ...deps.headers() };
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
-  if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
   return headers;
 }
 

@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { App } from "@/App";
 import type { Choices, FieldChoice, PathChoice } from "@/api/copyChoices";
 import { installFakeBridge } from "@/test/fakeBridge";
-import { job } from "@/test/fixtures/offload";
+import { job } from "@/test/fixtures";
 
 afterEach(cleanup);
 
@@ -105,7 +105,7 @@ function openShuttle(signedIn?: null) {
     folders: ["A001", "A002", "DOCS"].map((name) => `/Volumes/SHUTTLE/${name}`),
     looseFiles: 2,
   }));
-  window.location.hash = "#/copy";
+  window.location.hash = "#/";
   render(<App />);
   return bridge;
 }
@@ -227,6 +227,15 @@ it("can't be ticked without signing in, and copying still works", async () => {
   await screen.findByText("Sign in to use it");
   expect(screen.getByLabelText<HTMLInputElement>("Server Management").disabled).toBe(true);
   expect(screen.getByText("Copy as")).toBeTruthy();
+});
+
+it("says when the server needs a newer Relay", async () => {
+  const bridge = openShuttle();
+  bridge.getVersion = async () => "0.0.9";
+  cleanup();
+  render(<App />);
+  await screen.findByText("The server needs Relay 0.1.0 or newer");
+  expect(screen.getByLabelText<HTMLInputElement>("Server Management").disabled).toBe(true);
 });
 
 it("says why a copy isn't on the server, and sends it again", async () => {

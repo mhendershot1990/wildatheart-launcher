@@ -33,6 +33,10 @@ function checkFootage(items: Item[]): void {
   }
 }
 
+function removeIfEmpty(folder: string): void {
+  if (fs.existsSync(folder) && fs.readdirSync(folder).length === 0) fs.rmdirSync(folder);
+}
+
 /** Why some couldn't be made; empty when everything is done. */
 export async function makeMissing(job: MakeJob, deps: MakeDeps): Promise<string[]> {
   const { jobId, home, choice, items } = job;
@@ -90,6 +94,6 @@ export async function makeMissing(job: MakeJob, deps: MakeDeps): Promise<string[
     // Files that couldn't be registered yet stay for the next time.
     if (!items.some((item) => !item.isDone && hasFile(item)))
       fs.rmSync(folder, { recursive: true, force: true });
-    fs.rmdir(path.dirname(folder), () => undefined); // only goes when it is empty
+    removeIfEmpty(path.dirname(folder)); // before a new try makes it again
   }
 }

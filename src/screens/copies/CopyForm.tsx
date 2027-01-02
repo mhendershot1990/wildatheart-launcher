@@ -69,7 +69,7 @@ function ServerCheckbox({ on, onChange }: { on: boolean; onChange: (on: boolean)
         Server Management
       </label>
       {signedOut && (
-        <Link to="/" className="text-muted underline hover:text-fg">
+        <Link to="/sign-in" className="text-muted underline hover:text-fg">
           Sign in to use it
         </Link>
       )}

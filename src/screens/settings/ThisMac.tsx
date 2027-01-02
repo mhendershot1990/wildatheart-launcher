@@ -1,32 +1,22 @@
 import { useState } from "react";
-import { useSearchParams } from "react-router";
-import { FolderOpen, Laptop } from "lucide-react";
+import { FolderOpen } from "lucide-react";
 import { bridge } from "@/api/client";
 import { useStorageRoots } from "@/api/queries";
-import { useResolveReadiness } from "@/api/useResolveReadiness";
-import type { Workstation } from "@/api/resolveTypes";
-import { useConnectedFolders, useSetFolder, useThisMac, useUpdateThisMac } from "@/api/thisMac";
-import type { StorageRoot } from "@/api/types";
+import { useConnectedFolders, useRenameThisMac, useSetFolder, useThisMac } from "@/api/thisMac";
+import type { StorageRoot, Workstation } from "@/api/types";
 import { Button } from "@/components/ui/Button";
-import { Field, Input, Toggle } from "@/components/ui/Field";
-import { MoreOptions } from "@/components/ui/MoreOptions";
-import { EmptyState } from "@/components/ui/Panel";
-import { Dot } from "@/components/ui/StatusPill";
+import { Dot } from "@/components/ui/Dot";
+import { Field, Input } from "@/components/ui/Field";
 import { useSession } from "@/state/session";
-import { CopyEngineSettings } from "./CopyEngineSettings";
-import { Section, SettingInput } from "./fields";
-import { ResolveChecks } from "./ResolveChecks";
-
-/** Roles that can offload may set up the Mac they work on (server: workstation.own). */
-const OWNERS = new Set(["admin", "producer", "assistant"]);
+import { Section } from "./fields";
 
 function NameField({ mac }: { mac: Workstation }) {
-  const update = useUpdateThisMac();
+  const rename = useRenameThisMac();
   const [name, setName] = useState(mac.display_name);
   const save = () => {
     const next = name.trim();
     if (!next) setName(mac.display_name);
-    else if (next !== mac.display_name) update.mutate({ display_name: next });
+    else if (next !== mac.display_name) rename.mutate(next);
   };
   return (
     <Field label="Name">
@@ -94,75 +84,35 @@ function Folders({ mac }: { mac: Workstation }) {
   });
 }
 
-/** Whether Resolve is ready, in one line; the checks are under More options. */
-function ResolveLine() {
-  const { readiness } = useResolveReadiness();
-  if (!readiness) return null;
+/** This Mac's name and folders, the same ones the Resolve plugin shows. */
+export function ThisMac() {
+  const { status, info } = useSession();
+  const signedIn = status === "signed-in";
+  const mac = useThisMac();
+  const viewer = info?.user.role === "viewer";
+  if (!mac.data) {
+    if (signedIn && mac.isPending) return null;
+    return (
+      <Section title="This Mac">
+        <p className="text-xs text-muted">
+          {viewer
+            ? "Viewers can't set up a Mac. Ask an admin for the editor role."
+            : "This Mac adds itself when you sign in and the server can be reached."}
+        </p>
+      </Section>
+    );
+  }
   return (
-    <p className="flex items-center gap-1.5 text-xs text-muted">
-      <Dot tone={readiness.tone} />
-      {readiness.summary}
-    </p>
-  );
-}
-
-function MacForm({ mac }: { mac: Workstation }) {
-  const update = useUpdateThisMac();
-  const owner = OWNERS.has(useSession().info?.user.role ?? "");
-  return (
-    <fieldset disabled={!owner} className="min-w-0">
-      {!owner && (
-        <p className="pt-6 text-xs text-muted">Only people who can offload can change this.</p>
-      )}
-      <Section title="This Mac" body="What this Mac is called on the server and in job lists.">
-        <NameField key={mac.display_name} mac={mac} />
+    <fieldset disabled={viewer} className="min-w-0 border-b border-line">
+      <Section title="This Mac" body="What this Mac is called on the server.">
+        <NameField key={mac.data.display_name} mac={mac.data} />
       </Section>
       <Section
         title="Folders"
         body="Where this Mac finds each location. Leave out any this Mac doesn't use."
       >
-        <Folders mac={mac} />
-      </Section>
-      <Section title="Resolve" body="Needs DaVinci Resolve Studio on this Mac.">
-        <Toggle
-          label="Can run Resolve jobs"
-          checked={mac.is_render_node}
-          onChange={(on) => update.mutate({ is_render_node: on })}
-        />
-        {mac.is_render_node && <ResolveLine />}
+        <Folders mac={mac.data} />
       </Section>
     </fieldset>
-  );
-}
-
-function MacSetup() {
-  const mac = useThisMac();
-  if (mac.isPending) return null;
-  if (mac.data) return <MacForm mac={mac.data} />;
-  return (
-    <EmptyState
-      icon={<Laptop size={28} />}
-      title="This Mac isn't set up yet"
-      body="It adds itself when someone who can offload signs in and the server can be reached."
-    />
-  );
-}
-
-export function ThisMac() {
-  // The title bar's Resolve dot opens the checks directly.
-  const [params] = useSearchParams();
-  return (
-    <>
-      <MacSetup />
-      <div className="py-6">
-        <MoreOptions forceOpen={params.has("more")}>
-          <Section title="DaVinci Resolve" body="What this Mac needs to run Resolve jobs.">
-            <ResolveChecks />
-            <SettingInput name="resolveAppPath" label="Resolve Studio app" />
-          </Section>
-          <CopyEngineSettings />
-        </MoreOptions>
-      </div>
-    </>
   );
 }

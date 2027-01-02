@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { JobDetail } from "../copyd/types";
+import type { JobDetail } from "../../shared/copyd";
 import { checkFolders, checkSpace } from "./checks";
 import { createCopies, readResult } from "./copies";
 

@@ -85,7 +85,7 @@ export function Login() {
           {busy ? "Signing in…" : "Sign in"}
         </Button>
         <ConnectionFields />
-        <Link to="/copy" className="text-center text-xs text-muted underline hover:text-fg">
+        <Link to="/" className="text-center text-xs text-muted underline hover:text-fg">
           Copy without a server
         </Link>
       </form>

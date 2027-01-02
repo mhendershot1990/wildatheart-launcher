@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import type { CopiedFile, CopyRequest, CopyResult } from "../../shared/copies";
-import type { CopydClient } from "../copyd/flowContext";
+import type { CopydClient } from "../copyd/types";
 import { readNdjson } from "../copyd/ndjson";
-import type { JobDetail, JsonObject, ScanResult } from "../copyd/types";
+import type { JobDetail, JsonObject } from "../../shared/copyd";
+import type { ScanResult } from "../copyd/types";
 import { checkFolders, checkSpace } from "./checks";
 import { type ClipLine, frameRanges, readClips, sequenceOf } from "./clipList";
 
@@ -12,9 +13,6 @@ import { type ClipLine, frameRanges, readClips, sequenceOf } from "./clipList";
 const LISTED = 500;
 const FILES_SHOWN = 500;
 const DONE = new Set(["completed", "failed", "cancelled"]);
-
-/** Today's offloads carry the server's id; they have their own screen. */
-const isMine = (job: JobDetail) => job.mode === "offload" && !job.externalRef;
 
 /** One folder and the new folders it becomes. */
 export interface CopyPlan {
@@ -106,14 +104,10 @@ export function createCopies(copyd: () => Promise<CopydClient>) {
     const { jobs } = await client.request<{ jobs: JobDetail[] }>("jobs", { limit: LISTED });
     // The list has no destinations; each job does.
     return Promise.all(
-      jobs.filter(isMine).map((j) => client.request<JobDetail>("job", { jobId: j.jobId })),
+      jobs
+        .filter(({ mode }) => mode === "offload")
+        .map((j) => client.request<JobDetail>("job", { jobId: j.jobId })),
     );
-  }
-
-  async function mine(jobId: string): Promise<JobDetail> {
-    const job = await (await copyd()).request<JobDetail>("job", { jobId });
-    if (!isMine(job)) throw new Error("That copy belongs to today's Offloads screen.");
-    return job;
   }
 
   /** Two copies waiting for the same folder would mix. */
@@ -168,18 +162,22 @@ export function createCopies(copyd: () => Promise<CopydClient>) {
     startAll,
     list,
     async result(jobId: string): Promise<CopyResult> {
-      const job = await mine(jobId);
       const client = await copyd();
+      const job = await client.request<JobDetail>("job", { jobId });
       const log = await client.request<{ transferLogPath: string }>("transferLog", { jobId });
       const clips = await readClips(client, log.transferLogPath);
       return readResult(job, log.transferLogPath, clips);
     },
     async cancel(jobId: string): Promise<void> {
-      await mine(jobId);
       await (await copyd()).request("cancel", { jobId });
     },
+    async pause(jobId: string): Promise<void> {
+      await (await copyd()).request("pause", { jobId });
+    },
+    async resume(jobId: string): Promise<void> {
+      await (await copyd()).request("resume", { jobId });
+    },
     async retry(jobId: string): Promise<void> {
-      await mine(jobId);
       await (await copyd()).request("retry", { jobId });
     },
   };

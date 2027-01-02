@@ -1,9 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { ServerCopy, SourceFolders } from "../../shared/copies";
-import type { CopydClient } from "../copyd/flowContext";
+import type { CopydClient } from "../copyd/types";
 import type { ServerClient } from "../copyd/serverClient";
-import type { JobDetail, ScanResult } from "../copyd/types";
+import type { JobDetail } from "../../shared/copyd";
+import type { ScanResult } from "../copyd/types";
 import { checkTarget, realFolder } from "./checks";
 import type { ServerTag } from "./clips";
 import type { CopyPlan } from "./copies";

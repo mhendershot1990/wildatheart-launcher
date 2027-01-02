@@ -3,25 +3,22 @@ import { app, BrowserWindow, ipcMain } from "electron";
 import { createCopies } from "../copies/copies";
 import { createRegister } from "../copies/register";
 import { createServerCopies } from "../copies/serverCopies";
-import { hasAgentKey, saveAgentKey } from "../copyd/agentKey";
 import {
   createElectronCopydService,
   electronServerClient,
   type SessionAccess,
 } from "../copyd/electron";
-import { unwrap } from "../copyd/serverClient";
-import type { OffloadOut } from "../copyd/types";
 import { readToken } from "../credentials";
 import { createProxies } from "../proxies/proxies";
-import { isResolveOpen, proxySetup, renderInResolve } from "../proxies/resolve";
+import { proxySetup, renderInResolve } from "../proxies/resolve";
+import { isResolveOpen } from "../resolveStatus";
 import { readSettings } from "../settings";
 import { createElectronUpdater, installUpdateOnQuit } from "../updater/electron";
 import { canSwapNow, type HelperStatus } from "../updater/swapGuard";
 import type { Updater } from "../updater/updater";
-import { engineHandlers } from "./handlers";
 import { EngineHolder } from "./holder";
 
-// Main-process wiring for wah-copyd and the updater (copyd/WIRING.md): one engine for the app's
+// Main-process wiring for wah-copyd and the updater: one engine for the app's
 // lifetime, its events pushed to every window, and the quit sequence that stops the helper.
 
 const session: SessionAccess = {
@@ -37,7 +34,7 @@ function broadcast(channel: string, value: unknown): void {
 }
 
 const engine = new EngineHolder({
-  create: () => createElectronCopydService(session),
+  create: createElectronCopydService,
   onEvent: (event) => {
     broadcast("copyd:event", event);
     register.onEvent(event);
@@ -74,12 +71,11 @@ function installQuit(): void {
   updater = createElectronUpdater(session, (s) => broadcast("updater:status", s));
   quitHook = updater
     ? installUpdateOnQuit(updater, {
-        // Ask while the helper still answers: no swap with unfinished jobs or unsent events.
+        // Ask while the helper still answers: no swap with unfinished copies.
         canSwap: () =>
           canSwapNow({
             helperStatus: async () =>
               (await engine.get()).request("status") as Promise<HelperStatus>,
-            senderPending: () => engine.current?.sender.current.pending ?? 0,
           }),
         stopHelper,
         onDeferred: (reason) => console.info(`Update held until a later quit: ${reason}`),
@@ -100,24 +96,15 @@ export function startEngine(): void {
   app.on("will-quit", proxies.quit);
 }
 
+const engineHandlers = {
+  "copyd:status": () => engine.status(),
+  "updater:status": () => updater?.current ?? null,
+  "updater:check": async () => (updater ? updater.checkNow() : null),
+  "updater:relaunch": async () =>
+    quitHook ? quitHook.relaunch() : { ok: false, reason: "updates only run in the installed app" },
+};
+
 export function registerEngineIpc(): void {
-  const handlers = engineHandlers({
-    engine,
-    agentKey: { save: saveAgentKey, has: hasAgentKey },
-    getOffload: async (uuid) => {
-      const server = electronServerClient(session, session.sessionToken);
-      const path = `/api/v1/offloads/${encodeURIComponent(uuid)}`;
-      return unwrap<OffloadOut>(await server.call("GET", path), "Loading the offload");
-    },
-    updater: {
-      status: () => updater?.current ?? null,
-      check: async () => (updater ? updater.checkNow() : null),
-      relaunch: async () =>
-        quitHook
-          ? quitHook.relaunch()
-          : { ok: false, reason: "updates only run in the installed app" },
-    },
-  });
   const { startAll, ...copies } = createCopies(() => engine.get());
   const serverCopies = createServerCopies({ ...onServer, startAll, onStarted: register.expect });
   const { registration, registerAgain } = register;
@@ -132,7 +119,7 @@ export function registerEngineIpc(): void {
     makeAgain,
     stopMaking,
   }).map(([name, fn]) => [`copies:${name}`, fn] as const);
-  for (const [channel, fn] of [...Object.entries(handlers), ...copyHandlers]) {
+  for (const [channel, fn] of [...Object.entries(engineHandlers), ...copyHandlers]) {
     ipcMain.handle(channel, (_event, ...args: unknown[]) =>
       (fn as (...a: unknown[]) => unknown)(...args),
     );
@@ -144,13 +131,7 @@ export function onServerEvent(type: string): void {
   if (type === "software.promoted") void updater?.checkNow();
 }
 
-/** After login: send events spooled while nobody was signed in. */
+/** After login: send what waited while nobody was signed in. */
 export function afterLogin(): void {
-  engine.resumeSender();
   void register.sendWaiting();
-}
-
-/** The server URL changed: nothing spooled for the old server may go to the new one. */
-export function onServerChanged(): void {
-  engine.pauseSender();
 }
