@@ -2,7 +2,7 @@ import { bridge, errorMessage } from "@/api/client";
 import { useCopyResult, useRegisterAgain, useRegistration } from "@/api/copies";
 import { useBridgeAction } from "@/api/mutations";
 import { Button } from "@/components/ui/Button";
-import { ShowInFinder } from "@/screens/offload/ShowInFinder";
+import { ShowInFinder } from "./ShowInFinder";
 import { cx } from "@/lib/cx";
 import { formatBytes, formatTime } from "@/lib/format";
 import type { CopyResult, Registration } from "../../../shared/copies";
@@ -22,10 +22,10 @@ function Actions({ job }: { job: JobDetail }) {
   return (
     <div className="ml-auto flex gap-2">
       {(job.state === "running" || job.state === "scheduled") && (
-        <Button onClick={run(() => bridge().copyd.pause(job.jobId))}>Pause</Button>
+        <Button onClick={run(() => bridge().copies.pause(job.jobId))}>Pause</Button>
       )}
       {(job.state === "paused" || job.state === "suspended") && (
-        <Button variant="primary" onClick={run(() => bridge().copyd.resume(job.jobId))}>
+        <Button variant="primary" onClick={run(() => bridge().copies.resume(job.jobId))}>
           Resume
         </Button>
       )}

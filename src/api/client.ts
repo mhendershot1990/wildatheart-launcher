@@ -29,18 +29,14 @@ export async function request<T>(req: ApiRequest): Promise<T> {
 export const get = <T>(path: string, query?: ApiRequest["query"]) =>
   request<T>({ method: "GET", path, query });
 
-/** A creating POST: always carries a fresh Idempotency-Key so retries never duplicate. */
-export const create = <T>(path: string, body: unknown) =>
-  request<T>({ method: "POST", path, body, idempotencyKey: crypto.randomUUID() });
-
 export const post = <T>(path: string, body?: unknown) => request<T>({ method: "POST", path, body });
 
 export const put = <T>(path: string, body: unknown) => request<T>({ method: "PUT", path, body });
 
 export const remove = (path: string) => request<null>({ method: "DELETE", path });
 
-export const patch = <T>(path: string, body: unknown, version?: number) =>
-  request<T>({ method: "PATCH", path, body, ifMatch: version });
+export const patch = <T>(path: string, body: unknown) =>
+  request<T>({ method: "PATCH", path, body });
 
 export function errorMessage(err: unknown): string {
   if (err instanceof ApiError && err.code === "network_error") return "Can't reach the server.";

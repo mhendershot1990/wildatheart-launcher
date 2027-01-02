@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Registration } from "../../shared/copies";
-import type { CopydClient } from "../copyd/flowContext";
+import type { CopydClient } from "../copyd/types";
 import type { ApiResult, ServerClient } from "../copyd/serverClient";
-import type { CopydEvent, JobDetail } from "../copyd/types";
+import type { CopydEvent, JobDetail } from "../../shared/copyd";
 import { readClips } from "./clipList";
 import { clipMessages, type ServerTag, tagOf } from "./clips";
 import { type Footage, footageOf } from "../proxies/footage";

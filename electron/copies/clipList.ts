@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import type { CopydClient } from "../copyd/flowContext";
+import type { CopydClient } from "../copyd/types";
 import { readNdjson } from "../copyd/ndjson";
 
 // The copy tool's sorting of a copy's files into clips.

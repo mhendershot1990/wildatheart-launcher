@@ -1,13 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { app } from "electron";
+import type { SwapDecision, UpdaterStatus } from "../../shared/copyd";
 import { electronServerClient, type SessionAccess } from "../copyd/electron";
 import { unwrap, type ServerClient } from "../copyd/serverClient";
 import { applyStagedLauncher, bundleOf, stageLauncher } from "./launcher";
 import type { SoftwareRelease } from "./nas";
 import { installedPluginVersion, installPlugin, PLUGINS_ROOT } from "./plugin";
-import type { SwapDecision } from "./swapGuard";
-import { createUpdater, type Updater, type UpdaterStatus } from "./updater";
+import { createUpdater, type Updater } from "./updater";
 import { defaultExec } from "./verify";
 
 // The real (Electron) wiring for the updater. Only a packaged, signed app updates itself.

@@ -3,7 +3,8 @@ import { EventEmitter } from "node:events";
 import readline from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import { createRpc, CopydRequestError, type Rpc } from "./rpc";
-import type { CopydEvent, JsonObject, ReadyEvent } from "./types";
+import type { CopydEvent, JsonObject } from "../../shared/copyd";
+import type { ReadyEvent } from "./types";
 
 // Supervises the wah-copyd child: spawn, wait for `ready`, JSON-lines requests, restart with
 // backoff when it dies unexpectedly, clean shutdown. The helper itself pauses running jobs on

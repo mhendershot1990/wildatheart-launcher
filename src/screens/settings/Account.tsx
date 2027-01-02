@@ -1,10 +1,10 @@
 import { useState } from "react";
+import { Link } from "react-router";
 import { useChangePassword } from "@/api/mutations";
 import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Field";
 import { Modal } from "@/components/ui/Modal";
 import { useSession } from "@/state/session";
-import { ConnectionFields } from "../login/ConnectionFields";
 import { Section } from "./fields";
 
 function PasswordModal({ onClose }: { onClose: () => void }) {
@@ -37,29 +37,34 @@ function PasswordModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function AccountSettings() {
+export function Account() {
   const { info, signOut } = useSession();
   const [changing, setChanging] = useState(false);
+  if (!info) {
+    return (
+      <Section title="Account" body="Only needed for Server Management.">
+        <Link to="/sign-in" className="text-[13px] underline">
+          Sign in
+        </Link>
+      </Section>
+    );
+  }
+  const { display_name, username, role } = info.user;
   return (
-    <>
-      <Section title="Account">
-        <p className="text-[13px]">
-          {info?.user.display_name}{" "}
-          <span className="text-muted">
-            ({info?.user.username}, {info?.user.role})
-          </span>
-        </p>
-        <div className="flex gap-2">
-          <Button onClick={() => setChanging(true)}>Change password</Button>
-          <Button variant="danger" onClick={() => void signOut()}>
-            Sign out
-          </Button>
-        </div>
-        {changing && <PasswordModal onClose={() => setChanging(false)} />}
-      </Section>
-      <Section title="Server" body="Changing the address signs you out.">
-        <ConnectionFields />
-      </Section>
-    </>
+    <Section title="Account">
+      <p className="text-[13px]">
+        {display_name}{" "}
+        <span className="text-muted">
+          ({username}, {role})
+        </span>
+      </p>
+      <div className="flex gap-2">
+        <Button onClick={() => setChanging(true)}>Change password</Button>
+        <Button variant="danger" onClick={() => void signOut()}>
+          Sign out
+        </Button>
+      </div>
+      {changing && <PasswordModal onClose={() => setChanging(false)} />}
+    </Section>
   );
 }

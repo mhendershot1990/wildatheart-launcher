@@ -1,5 +1,3 @@
-import type { ServerEvent } from "../shared/bridge";
-
 // A Server-Sent Events parser (WHATWG HTML §9.2) for the server's GET /api/v1/events stream:
 //
 //   : connected          comment (ignored)
@@ -11,6 +9,12 @@ import type { ServerEvent } from "../shared/bridge";
 //
 // Lines end in \n, \r\n or \r; a blank line dispatches the event. Blocks without data are not
 // dispatched. Chunks may split anywhere, including between \r and \n.
+
+export interface ServerEvent {
+  type: string;
+  id?: string;
+  data: unknown;
+}
 
 /** Until the server sends `retry:` (it does, on connect). */
 export const DEFAULT_RETRY_MS = 1_000;

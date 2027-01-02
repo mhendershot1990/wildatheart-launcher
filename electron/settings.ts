@@ -8,8 +8,6 @@ const DEFAULTS: LauncherSettings = {
   serverUrl: "https://wah-db.local",
   workstationId: "",
   resolveAppPath: "/Applications/DaVinci Resolve/DaVinci Resolve.app",
-  showInMenuBar: true,
-  notifications: true,
   proxyPreset: "",
   proxyProject: "Relay Proxies",
 };

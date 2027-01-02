@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { App } from "@/App";
 import { emitCopyd, installFakeBridge } from "@/test/fakeBridge";
-import { job } from "@/test/fixtures/offload";
+import { job } from "@/test/fixtures";
 
 afterEach(cleanup);
 
@@ -16,7 +16,6 @@ it("copies a folder without signing in", async () => {
     .mockResolvedValueOnce("/Volumes/NAS");
   window.location.hash = "#/";
   render(<App />);
-  fireEvent.click(await screen.findByText("Copy without a server"));
   fireEvent.click(await screen.findByText("Choose a card or folder…"));
   await screen.findByDisplayValue("A002");
   fireEvent.click(screen.getByText("Choose a folder…"));
@@ -43,7 +42,7 @@ it("shows a copy's progress, then its verified backups and what went wrong", asy
     ],
     hidden: 0,
   }));
-  window.location.hash = "#/copy";
+  window.location.hash = "#/";
   render(<App />);
   await screen.findAllByText("Copying, 0 of 10");
   emitCopyd({ event: "progress", jobId: "job-9", filesDone: 4, bytesDone: 400 });

@@ -1,69 +1,78 @@
 import { LogOut } from "lucide-react";
+import { Link, NavLink } from "react-router";
 import type { EventStreamState } from "../../../shared/bridge";
-import { useHealth, useSettings } from "@/api/queries";
-import { ResolveIndicator } from "@/components/resolve/ResolveIndicator";
-import { Dot } from "@/components/ui/StatusPill";
-import type { Tone } from "@/lib/status";
+import { useHealth } from "@/api/queries";
+import { Dot, type Tone } from "@/components/ui/Dot";
+import { cx } from "@/lib/cx";
 import { useSession } from "@/state/session";
-import { ProjectSwitcher } from "./ProjectSwitcher";
+
+const TABS = [
+  { to: "/", label: "Copy" },
+  { to: "/settings", label: "Settings" },
+];
 
 function ServerStatus({ live }: { live: EventStreamState }) {
   const health = useHealth();
-  const settings = useSettings();
-  const host = settings.data ? new URL(settings.data.serverUrl).host : "";
-  let tone: Tone = "idle";
-  let title = "Checking server…";
+  let [tone, title]: [Tone, string] = ["idle", "Checking server…"];
   if (health.isError) [tone, title] = ["err", "Server unreachable"];
   else if (health.data && !health.data.db_ok) [tone, title] = ["err", "Server database error"];
-  else if (health.data && live !== "open") [tone, title] = ["warn", "Live updates reconnecting"];
-  else if (health.data) [tone, title] = ["ok", `Connected · server ${health.data.version}`];
+  else if (health.data && live !== "open") [tone, title] = ["warn", "Reconnecting to the server"];
+  else if (health.data) [tone, title] = ["ok", `Connected, server ${health.data.version}`];
   return (
     <span className="flex items-center gap-1.5" title={title}>
-      <Dot tone={tone} />
-      {host}
+      <Dot tone={tone} /> Server
     </span>
   );
 }
 
-function initials(name: string): string {
-  return name
-    .split(" ")
-    .map((p) => p[0])
-    .join("")
-    .slice(0, 2);
+function Account({ live }: { live: EventStreamState }) {
+  const { status, info, signOut } = useSession();
+  if (status === "loading") return null;
+  if (!info) {
+    return (
+      <Link to="/sign-in" className="hover:text-fg">
+        Sign in
+      </Link>
+    );
+  }
+  return (
+    <>
+      <ServerStatus live={live} />
+      <span className="text-fg">{info.user.display_name}</span>
+      <button
+        type="button"
+        onClick={() => void signOut()}
+        className="hover:text-fg"
+        aria-label="Sign out"
+      >
+        <LogOut size={14} />
+      </button>
+    </>
+  );
 }
 
 export function TitleBar({ live }: { live: EventStreamState }) {
-  const { info, signOut } = useSession();
   return (
-    <header className="drag flex h-11 shrink-0 items-center gap-3 border-b border-line bg-panel pr-3 pl-20">
-      <div className="no-drag flex items-center gap-2">
-        <span className="text-[13px] font-semibold tracking-tight">Relay</span>
-        <span className="text-faint">/</span>
-        <ProjectSwitcher />
-      </div>
+    <header className="drag flex h-11 shrink-0 items-center gap-4 border-b border-line bg-panel pr-4 pl-20">
+      <span className="text-[13px] font-semibold tracking-tight">Relay</span>
+      <nav className="no-drag flex gap-1">
+        {TABS.map(({ to, label }) => (
+          <NavLink
+            key={to}
+            to={to}
+            className={({ isActive }) =>
+              cx(
+                "rounded-md px-3 py-1 text-[13px]",
+                isActive ? "bg-accent/12 text-fg" : "text-muted hover:bg-hover hover:text-fg",
+              )
+            }
+          >
+            {label}
+          </NavLink>
+        ))}
+      </nav>
       <div className="no-drag ml-auto flex items-center gap-4 text-xs text-muted">
-        <ResolveIndicator />
-        <ServerStatus live={live} />
-        {info && (
-          <span className="flex items-center gap-2">
-            <span className="flex size-6 items-center justify-center rounded-full bg-raised text-[11px] font-semibold text-fg">
-              {initials(info.user.display_name)}
-            </span>
-            <span className="text-fg">{info.user.display_name}</span>
-            <span className="rounded bg-raised px-1.5 py-0.5 text-[10px] uppercase">
-              {info.user.role}
-            </span>
-            <button
-              type="button"
-              onClick={() => void signOut()}
-              className="hover:text-fg"
-              aria-label="Sign out"
-            >
-              <LogOut size={14} />
-            </button>
-          </span>
-        )}
+        <Account live={live} />
       </div>
     </header>
   );

@@ -1,3 +1,4 @@
+import type { PackageStatus, UpdaterStatus } from "../../shared/copyd";
 import type { StagedLauncher } from "./launcher";
 import type { SoftwareRelease } from "./nas";
 import { compareVersions, UpdateRefused } from "./verify";
@@ -6,24 +7,6 @@ import { compareVersions, UpdateRefused } from "./verify";
 // stages the launcher (applied on quit) and installs the Resolve plugin. Any version different
 // from the promoted one is replaced, older included: promoting the previous build is the
 // documented rollback (dev-docs/07). Electron-free; see ./electron.ts for the real wiring.
-
-export type PackageState = "current" | "staged" | "installed" | "refused" | "error" | "skipped";
-
-export interface PackageStatus {
-  state: PackageState;
-  current: string | null;
-  promoted: string | null;
-  /** The promoted build is older than the running one: an admin rolled back. */
-  rollback?: boolean;
-  message?: string;
-}
-
-export interface UpdaterStatus {
-  checking: boolean;
-  lastCheckedAt: string | null;
-  launcher: PackageStatus;
-  plugin: PackageStatus;
-}
 
 export interface UpdaterDeps {
   /** GET /api/v1/software (promoted builds only). */

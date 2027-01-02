@@ -30,8 +30,6 @@ export function baseHeaders(): Record<string, string> {
 function requestHeaders(req: ApiRequest): Record<string, string> {
   const headers = baseHeaders();
   if (req.body !== undefined) headers["Content-Type"] = "application/json";
-  if (req.idempotencyKey) headers["Idempotency-Key"] = req.idempotencyKey;
-  if (req.ifMatch !== undefined) headers["If-Match"] = String(req.ifMatch);
   return headers;
 }
 

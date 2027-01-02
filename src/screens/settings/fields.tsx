@@ -1,15 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useUpdateSettings } from "@/api/mutations";
 import { useSettings } from "@/api/queries";
-import { Field, Input, Toggle } from "@/components/ui/Field";
-import type { LauncherSettings } from "../../../shared/bridge";
-
-type StringKey = {
-  [K in keyof LauncherSettings]: LauncherSettings[K] extends string ? K : never;
-}[keyof LauncherSettings];
-type BoolKey = {
-  [K in keyof LauncherSettings]: LauncherSettings[K] extends boolean ? K : never;
-}[keyof LauncherSettings];
+import { Field, Input } from "@/components/ui/Field";
 
 export function Section({
   title,
@@ -31,46 +23,26 @@ export function Section({
   );
 }
 
-/** A text setting saved to the workstation's settings file when the field loses focus. */
-interface InputProps {
-  name: StringKey;
-  label: string;
-  hint?: string;
-}
-
-export function SettingInput(props: InputProps) {
-  const settings = useSettings();
-  if (!settings.data) return null;
-  return <SettingInputField {...props} initial={settings.data[props.name]} />;
-}
-
-function SettingInputField({ name, label, hint, initial }: InputProps & { initial: string }) {
+function ResolveAppField({ initial }: { initial: string }) {
   const update = useUpdateSettings();
   const [value, setValue] = useState(initial);
-  const save = (next: string) => {
-    setValue(next);
-    if (next !== initial) update.mutate({ [name]: next });
+  const save = () => {
+    if (value !== initial) update.mutate({ resolveAppPath: value });
   };
   return (
-    <Field label={label} hint={hint}>
+    <Field label="App">
       <Input
         className="font-mono"
         value={value}
         onChange={(e) => setValue(e.target.value)}
-        onBlur={() => save(value)}
+        onBlur={save}
       />
     </Field>
   );
 }
 
-export function SettingToggle({ name, label }: { name: BoolKey; label: string }) {
-  const settings = useSettings();
-  const update = useUpdateSettings();
-  return (
-    <Toggle
-      checked={settings.data?.[name] ?? false}
-      onChange={(v) => update.mutate({ [name]: v })}
-      label={label}
-    />
-  );
+/** Where Resolve is installed, for when it isn't in the usual folder. */
+export function ResolveApp() {
+  const settings = useSettings().data;
+  return settings ? <ResolveAppField initial={settings.resolveAppPath} /> : null;
 }

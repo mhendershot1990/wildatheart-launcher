@@ -17,12 +17,10 @@ describe("checkServerUrl", () => {
 describe("onServerUrlChange", () => {
   const effects = () => ({
     clearSession: vi.fn(),
-    clearAgentKey: vi.fn(),
     stopEvents: vi.fn(),
-    pauseSender: vi.fn(),
   });
 
-  it("signs out, forgets the agent key and holds the sender when the server changes", () => {
+  it("signs out when the server changes", () => {
     const e = effects();
     expect(onServerUrlChange("https://a.local", "https://b.local", e)).toBe(true);
     for (const fn of Object.values(e)) expect(fn).toHaveBeenCalledOnce();

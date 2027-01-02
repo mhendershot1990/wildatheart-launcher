@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { readNdjson } from "../copyd/ndjson";
-import type { JobDetail, JsonObject } from "../copyd/types";
+import type { JobDetail, JsonObject } from "../../shared/copyd";
 import type { ProxyChoice } from "../../shared/proxies";
 import { type ClipLine, frameRanges, hideNumber, sequenceOf } from "./clipList";
 

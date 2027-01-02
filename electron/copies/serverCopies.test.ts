@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ServerCopy } from "../../shared/copies";
 import type { ApiResult, ServerClient } from "../copyd/serverClient";
-import type { JsonObject } from "../copyd/types";
+import type { JsonObject } from "../../shared/copyd";
 import type { ClipLine } from "./clipList";
 import { createRegister } from "./register";
 import { createServerCopies } from "./serverCopies";

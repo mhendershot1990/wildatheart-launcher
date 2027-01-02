@@ -3,6 +3,7 @@ import { useSession } from "@/state/session";
 import { errorMessage } from "./client";
 import { choices, paths } from "./endpoints";
 import { keys } from "./keys";
+import { useUpdateRequired } from "./queries";
 import { useRegisterThisMac } from "./thisMac";
 
 // What files can be and where they can go (GET /api/v2/choices), the same answer for every tool.
@@ -152,10 +153,10 @@ export function useServerReady(): { ready: boolean; signedOut: boolean; problem?
   const signedIn = useSession().status === "signed-in";
   const registered = useRegisterThisMac(signedIn);
   const top = useCopyChoices(undefined, signedIn && registered);
-  const mayWrite = top.data?.can_write ?? true;
-  return {
-    ready: signedIn && top.isSuccess && mayWrite,
-    signedOut: !signedIn,
-    problem: top.error ? errorMessage(top.error) : mayWrite ? undefined : "You can't add files",
-  };
+  const newer = useUpdateRequired();
+  let problem: string | undefined;
+  if (newer) problem = `The server needs Relay ${newer} or newer`;
+  else if (top.error) problem = errorMessage(top.error);
+  else if (top.data?.can_write === false) problem = "You can't add files";
+  return { ready: signedIn && top.isSuccess && !problem, signedOut: !signedIn, problem };
 }

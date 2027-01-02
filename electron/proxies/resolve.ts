@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import type { ProxySetup } from "../../shared/proxies";
-import { resolveStatus } from "../resolveStatus";
+import { isResolveInstalled, isResolveScriptingOff } from "../resolveStatus";
 import { readSettings } from "../settings";
 import script from "./render.lua?raw";
 
@@ -47,13 +47,13 @@ const XML: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apo
 export const presetNames = (xml: string): string[] =>
   [...xml.matchAll(PRESET)].map(([, name]) => name.replace(/&(\w+);/g, (all, c) => XML[c] ?? all));
 
-export async function proxySetup(): Promise<ProxySetup> {
-  const { installed, scripting } = await resolveStatus();
+export function proxySetup(): ProxySetup {
   const presets = fs.existsSync(PRESETS_FILE)
     ? presetNames(fs.readFileSync(PRESETS_FILE, "utf8"))
     : [];
-  if (!installed) return { presets, problem: "DaVinci Resolve isn't installed on this Mac." };
-  if (scripting.state === "off")
+  if (!isResolveInstalled())
+    return { presets, problem: "DaVinci Resolve isn't installed on this Mac." };
+  if (isResolveScriptingOff())
     return {
       presets,
       problem: "In Resolve, set Preferences, System, General, External scripting to Local.",
@@ -62,8 +62,6 @@ export async function proxySetup(): Promise<ProxySetup> {
     return { presets, problem: "Save a render preset in Resolve's local library first." };
   return { presets };
 }
-
-export const isResolveOpen = async () => (await resolveStatus()).running;
 
 /** As a Lua table. JSON's text is also Lua's. */
 export function toLua(value: unknown): string {

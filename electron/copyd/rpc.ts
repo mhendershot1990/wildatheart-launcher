@@ -1,4 +1,5 @@
-import type { CopydErrorBody, CopydEvent, JsonObject } from "./types";
+import type { CopydEvent, JsonObject } from "../../shared/copyd";
+import type { CopydErrorBody } from "./types";
 
 // The wah-copyd/1 request/response layer over newline-delimited JSON. Knows nothing about the
 // child process: `write` sends one line, `handleLine` is fed every stdout line.
