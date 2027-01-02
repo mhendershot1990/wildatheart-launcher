@@ -12,7 +12,7 @@ import type { Made } from "./resolve";
 vi.mock("electron", () => ({ app: {} }));
 
 const URL = "https://server";
-const CHOICE = { type: "small", label: "Small copies", preset: "P" };
+const CHOICE = { type: "small", label: "Small copies", preset: "P", project: "R" };
 
 let root: string;
 const at = (...names: string[]) => path.join(root, ...names);
@@ -74,7 +74,7 @@ it("makes, files and registers a proxy of each clip, and leaves nothing behind",
   proxies.add("j", "h", CHOICE, withFiles());
   await settled(proxies, "done");
   expect(proxies.proxyState("j")).toEqual({ state: "done", files: 2 });
-  expect(render.mock.calls[0][0].preset).toBe("P");
+  expect(render.mock.calls[0][0]).toMatchObject({ preset: "P", project: "R" });
   expect(server.registered).toEqual(
     ["C1", "C2"].map((name) => ({
       id: expect.any(String),

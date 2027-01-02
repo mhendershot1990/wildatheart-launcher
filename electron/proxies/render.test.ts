@@ -19,7 +19,10 @@ function run(...said: string[]) {
   const clips = [1, 2, 3, 4].map((n) => ({ file: `/n/${n}.mov`, folder: `/out/${n}` }));
   const progress = vi.fn();
   const signal = new AbortController().signal;
-  return { made: runScript(runner, { preset: "P", clips }, progress, signal), progress };
+  return {
+    made: runScript(runner, { preset: "P", project: "R", clips }, progress, signal),
+    progress,
+  };
 }
 
 it("hears what was made of each clip", async () => {
@@ -48,14 +51,20 @@ it("tells a Resolve that is in use from a real problem", async () => {
 it("says so when the script ends early", async () => {
   const signal = new AbortController().signal;
   await expect(
-    runScript("/usr/bin/true", { preset: "P", clips: [] }, vi.fn(), signal),
+    runScript("/usr/bin/true", { preset: "P", project: "R", clips: [] }, vi.fn(), signal),
   ).rejects.toThrow("Resolve stopped before it was done.");
 });
 
 it("writes a job the script can read", () => {
   const sequence = { FilePath: "/n/A.%04d.arx", StartIndex: 1, EndIndex: 9 };
-  expect(toLua({ preset: 'a "b"', clips: [{ file: "/n/é", sequence, folder: undefined }] })).toBe(
-    `{preset = "a \\"b\\"", clips = {{file = "/n/é", sequence = {FilePath = "/n/A.%04d.arx", StartIndex = 1, EndIndex = 9}}}}`,
+  expect(
+    toLua({
+      preset: 'a "b"',
+      project: "R",
+      clips: [{ file: "/n/é", sequence, folder: undefined }],
+    }),
+  ).toBe(
+    `{preset = "a \\"b\\"", project = "R", clips = {{file = "/n/é", sequence = {FilePath = "/n/A.%04d.arx", StartIndex = 1, EndIndex = 9}}}}`,
   );
 });
 

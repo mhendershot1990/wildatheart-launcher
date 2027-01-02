@@ -58,6 +58,8 @@ export interface LauncherSettings {
   notifications: boolean;
   /** The render preset that was last chosen for proxies. */
   proxyPreset: string;
+  /** The Resolve project proxies were last made in. */
+  proxyProject: string;
 }
 
 /** Mirrors the server's UserOut. */

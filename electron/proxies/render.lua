@@ -1,7 +1,6 @@
 -- Makes a file of each clip, in the Resolve that Relay started. Run by resolve.ts.
 -- The timecode and frame rate stay the camera's, because each is rendered as an individual clip.
 
-local PROJECT = "Relay Proxies"
 local INDIVIDUAL_CLIPS = 0
 local START_SECONDS = 180
 local BUSY = "busy"
@@ -63,8 +62,8 @@ end
 
 local function openProject(manager)
   manager:GotoRootFolder()
-  local project = manager:LoadProject(PROJECT) or manager:CreateProject(PROJECT)
-  return must(project, "Resolve couldn't open the project " .. PROJECT .. ".")
+  local project = manager:LoadProject(job.project) or manager:CreateProject(job.project)
+  return must(project, "Resolve couldn't open or make the project " .. job.project .. ".")
 end
 
 -- The clips Resolve can read, in order

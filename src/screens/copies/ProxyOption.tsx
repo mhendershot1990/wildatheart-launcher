@@ -3,7 +3,7 @@ import type { CopyChoices, TypeChoice } from "@/api/copyChoices";
 import { useUpdateSettings } from "@/api/mutations";
 import { useProxySetup } from "@/api/proxies";
 import { useSettings } from "@/api/queries";
-import { Select } from "@/components/ui/Field";
+import { Input, Select } from "@/components/ui/Field";
 import type { ServerCopy } from "../../../shared/copies";
 import type { ProxySetup } from "../../../shared/proxies";
 
@@ -42,6 +42,30 @@ function PresetSelect({
   );
 }
 
+/** A name that exists is opened; a new one makes a project. */
+function ProjectInput({
+  value,
+  onChange,
+  onDone,
+}: {
+  value: string;
+  onChange: (project: string) => void;
+  onDone: () => void;
+}) {
+  return (
+    <label className="flex items-center gap-2 text-muted">
+      Resolve project
+      <Input
+        className="w-48"
+        title="Type a new name to make a new project"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onBlur={onDone}
+      />
+    </label>
+  );
+}
+
 /** What can be made from these types, and whether this Mac can. */
 function useProxies(choices: CopyChoices, copied: string[]) {
   // The server says what can be made from what; the first one that fits is used.
@@ -57,17 +81,32 @@ function useProxies(choices: CopyChoices, copied: string[]) {
   };
 }
 
+/** The Resolve project: what is typed, or the last one used. */
+function useProject() {
+  const [typed, setTyped] = useState<string | null>(null);
+  const saved = useSettings().data?.proxyProject ?? "";
+  const update = useUpdateSettings();
+  const project = (typed ?? saved).trim();
+  const save = () => {
+    if (project) update.mutate({ proxyProject: project });
+  };
+  const input = <ProjectInput value={typed ?? saved} onChange={setTyped} onDone={save} />;
+  return { project, input };
+}
+
 /** "Make proxies when the copy is done", for copies whose clips can have them. */
 export function useProxyOption(choices: CopyChoices, copied: string[]) {
   const [isOn, setOn] = useState(false);
   const update = useUpdateSettings();
+  const { project, input } = useProject();
   const { type, presets, preset, problem, canMake } = useProxies(choices, copied);
   if (!type) return { option: null, isReady: true, addTo: (ask: ServerCopy) => ask };
   const isMaking = isOn && canMake;
+  const isFilledIn = preset !== undefined && project !== "";
 
   const addTo = (ask: ServerCopy): ServerCopy =>
-    isMaking && preset && type.made_from.includes(ask.type)
-      ? { ...ask, proxies: { type: type.key, label: type.label, preset } }
+    isMaking && isFilledIn && type.made_from.includes(ask.type)
+      ? { ...ask, proxies: { type: type.key, label: type.label, preset, project } }
       : ask;
 
   const option = (
@@ -82,14 +121,17 @@ export function useProxyOption(choices: CopyChoices, copied: string[]) {
         Make {type.label.toLowerCase()} when the copy is done
       </label>
       {isMaking && (
-        <PresetSelect
-          presets={presets}
-          value={preset ?? ""}
-          onChange={(proxyPreset) => update.mutate({ proxyPreset })}
-        />
+        <>
+          <PresetSelect
+            presets={presets}
+            value={preset ?? ""}
+            onChange={(proxyPreset) => update.mutate({ proxyPreset })}
+          />
+          {input}
+        </>
       )}
       {problem && <span className="text-muted">{problem}</span>}
     </div>
   );
-  return { option, addTo, isReady: !isMaking || preset !== undefined };
+  return { option, addTo, isReady: !isMaking || isFilledIn };
 }

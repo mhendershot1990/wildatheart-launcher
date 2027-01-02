@@ -138,6 +138,7 @@ const settings: LauncherSettings = {
   showInMenuBar: true,
   notifications: true,
   proxyPreset: "",
+  proxyProject: "Relay Proxies",
 };
 
 export const engineReady: CopydStatus = {
